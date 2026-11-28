@@ -2,7 +2,10 @@
 
 import * as React from "react"
 
-import { relayTokenAction } from "@/features/relay/actions"
+import {
+  relayTokenAction,
+  youtubeImportPendingAction,
+} from "@/features/relay/actions"
 
 import type {
   ExtensionToPage,
@@ -13,6 +16,7 @@ export type NimbusExtensionStatus =
   "checking" | "connected" | "missing" | "unsupported"
 
 const REPLY_TIMEOUT_MS = 1500
+const KEEP_ALIVE_MS = 60_000
 
 const listeners = new Set<() => void>()
 let status: NimbusExtensionStatus = "checking"
@@ -20,6 +24,7 @@ let started = false
 let token: string | null = null
 let lastPending: boolean | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
+let keepAlive: ReturnType<typeof setInterval> | undefined
 
 function setStatus(next: NimbusExtensionStatus) {
   if (status === next) return
@@ -87,8 +92,18 @@ async function start() {
   if (lastPending !== null) notifyPending(lastPending)
 }
 
+async function recheckPending() {
+  const result = await youtubeImportPendingAction()
+  if (!result.ok || lastPending !== true) return
+  notifyPending(result.value.pending)
+}
+
 export function notifyPending(pending: boolean) {
   lastPending = pending
+  clearInterval(keepAlive)
+  keepAlive = pending
+    ? setInterval(() => void recheckPending(), KEEP_ALIVE_MS)
+    : undefined
   if (status === "unsupported") return
   post({ source: "nimbus-page", type: "nimbus:pending", pending })
 }
@@ -96,6 +111,8 @@ export function notifyPending(pending: boolean) {
 export function resetNimbusExtension() {
   window.removeEventListener("message", onMessage)
   clearTimeout(timer)
+  clearInterval(keepAlive)
+  keepAlive = undefined
   started = false
   token = null
   lastPending = null
