@@ -1,11 +1,15 @@
 import "server-only"
 
-import { mkdir, rename } from "node:fs/promises"
+import { createWriteStream } from "node:fs"
+import { mkdir, rename, rm } from "node:fs/promises"
 import path from "node:path"
+import { pipeline } from "node:stream/promises"
 
 import type { Db } from "@/lib/db"
-import { AppError, isAppError } from "@/lib/errors"
+import { AppError, isAppError, toAppError } from "@/lib/errors"
+import type { Logger } from "@/lib/logger"
 import { storageKeys, type StorageAdapter } from "@/lib/storage"
+import type { UploadedPart } from "@/lib/storage/types"
 
 import { runFfmpeg } from "../render/ffmpeg-runner"
 import { isRelayHost, startRelayProxy } from "../relay/proxy"
@@ -33,6 +37,7 @@ type Upload = {
   partSize: number
   partCount: number
   format: ResolvedFormat
+  parts: UploadedPart[]
   completed: boolean
 }
 
@@ -40,6 +45,9 @@ const SOURCE_EXT = /^(mp4|mkv|webm|mov)$/
 
 // Short PUTs suit slow home links and the extension's service-worker lifetime.
 const RELAY_PART_BYTES = 16 * 1024 ** 2
+// Part URLs are signed as their task is created, so a slow import never
+// holds one past its expiry.
+const MAX_OUTSTANDING_PARTS = 8
 
 // yt-dlp's own socket timeout must outlast the session's, or its generic
 // "timed out" error would hide the relay one.
@@ -57,6 +65,7 @@ export class RelayDownloader implements Downloader {
       jobId: string
       ytDlp: YtDlpOptions
       storage: StorageAdapter
+      logger?: Logger
       firstPickupMs?: number
       timing?: Partial<Omit<RelayTiming, "firstPickupMs">>
     }
@@ -91,6 +100,7 @@ export class RelayDownloader implements Downloader {
       allowHost: isRelayHost,
       perform: (request, signal) => session.fetch(request, signal),
       signal: session.signal,
+      logger: this.options.logger,
     })
     try {
       return await run(
@@ -121,6 +131,11 @@ export class RelayDownloader implements Downloader {
     }
   }
 
+  // The streams and the merged file sit side by side until the merge ends.
+  scratchBytes(approxBytes: number) {
+    return 2 * approxBytes
+  }
+
   async download(input: DownloadInput): Promise<string> {
     const { storage } = this.options
     const session = this.session(input.signal, input.onWaiting)
@@ -140,24 +155,38 @@ export class RelayDownloader implements Downloader {
       for (const [index, format] of formats.entries()) {
         uploads.push(await this.open(index, format))
       }
-      const progress = transferProgress(total, input.onProgress)
-      await Promise.all(
-        uploads.map((upload) => this.transfer(session, upload, progress))
+      await this.transfer(
+        session,
+        uploads,
+        transferProgress(total, input.onProgress)
       )
       await mkdir(input.dir, { recursive: true })
+      // Read straight into the job's dir: the S3 media cache would keep a
+      // second copy of each stream around.
       const files = await Promise.all(
-        uploads.map((upload) =>
-          storage.localCopy(upload.key, input.dir, session.signal)
-        )
+        uploads.map(async (upload, index) => {
+          const file = path.join(
+            input.dir,
+            `stream-${index}.${upload.format.ext}`
+          )
+          await pipeline(storage.read(upload.key), createWriteStream(file), {
+            signal: session.signal,
+          })
+          return file
+        })
       )
       if (files.length === 1) {
         await rename(files[0]!, out)
       } else {
         const video = formats.findIndex((format) => format.video)
-        await runFfmpeg(
-          ["-i", files[video]!, "-i", files[1 - video]!, "-c", "copy", out],
-          { signal: session.signal }
-        )
+        try {
+          await runFfmpeg(
+            ["-i", files[video]!, "-i", files[1 - video]!, "-c", "copy", out],
+            { signal: session.signal }
+          )
+        } finally {
+          await Promise.all(files.map((file) => rm(file, { force: true })))
+        }
       }
       return out
     } catch (error) {
@@ -191,42 +220,76 @@ export class RelayDownloader implements Downloader {
       )
     }
     const { uploadId, partSize, partCount } = target
-    return { key, uploadId, partSize, partCount, format, completed: false }
+    return {
+      key,
+      uploadId,
+      partSize,
+      partCount,
+      format,
+      parts: [],
+      completed: false,
+    }
   }
 
   private async transfer(
     session: RelaySession,
-    upload: Upload,
+    uploads: Upload[],
     onPart: (bytes: number) => void
   ) {
+    const queue = uploads.flatMap((upload) =>
+      Array.from({ length: upload.partCount }, (_, i) => ({
+        upload,
+        partNumber: i + 1,
+      }))
+    )
+    const worker = async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        await this.sendPart(session, next.upload, next.partNumber)
+        onPart(partBytes(next.upload, next.partNumber))
+      }
+    }
+    const results = await Promise.allSettled(
+      Array.from(
+        { length: Math.min(MAX_OUTSTANDING_PARTS, queue.length) },
+        () =>
+          worker().catch(async (error: unknown) => {
+            queue.length = 0
+            await session.fail(toAppError(error))
+            throw error
+          })
+      )
+    )
+    const failed = results.find((result) => result.status === "rejected")
+    if (failed) throw failed.reason
+  }
+
+  private async sendPart(
+    session: RelaySession,
+    upload: Upload,
+    partNumber: number
+  ) {
+    const { storage } = this.options
     const { bytes, url } = upload.format
-    const signed = await this.options.storage.signUploadParts(
+    const parts = await storage.signUploadParts(
       upload.key,
       { uploadId: upload.uploadId, bytes, partSize: upload.partSize },
-      Array.from({ length: upload.partCount }, (_, i) => i + 1)
+      [partNumber]
     )
-    const parts = await Promise.all(
-      signed.map(async (part) => {
-        const result = await session.transfer({
-          url,
-          bytes,
-          partSize: upload.partSize,
-          parts: [part],
-        })
-        const uploaded = result.parts.find(
-          (candidate) => candidate.partNumber === part.partNumber
-        )
-        if (!uploaded) throw relayUnavailable()
-        onPart(partBytes(upload, part.partNumber))
-        return uploaded
-      })
+    const result = await session.transfer({
+      url,
+      bytes,
+      partSize: upload.partSize,
+      parts,
+    })
+    const uploaded = result.parts.find(
+      (candidate) => candidate.partNumber === partNumber
     )
-    await this.options.storage.completeUpload(
-      upload.key,
-      upload.uploadId,
-      parts
-    )
-    upload.completed = true
+    if (!uploaded) throw relayUnavailable()
+    upload.parts.push(uploaded)
+    if (upload.parts.length === upload.partCount) {
+      await storage.completeUpload(upload.key, upload.uploadId, upload.parts)
+      upload.completed = true
+    }
   }
 }
 
@@ -285,6 +348,7 @@ function sourceName(formats: ResolvedFormat[]) {
 export class FallbackDownloader implements Downloader {
   readonly id = "fallback"
   private relayed = false
+  private last: Downloader | undefined
 
   constructor(
     private readonly direct: Downloader,
@@ -296,16 +360,25 @@ export class FallbackDownloader implements Downloader {
     url: string,
     run: (downloader: Downloader) => Promise<T>
   ) {
-    if (!isYouTubeUrl(url)) return run(this.direct)
+    const through = (downloader: Downloader) => {
+      this.last = downloader
+      return run(downloader)
+    }
+    if (!isYouTubeUrl(url)) return through(this.direct)
     if (this.mode === "fallback" && !this.relayed) {
       try {
-        return await run(this.direct)
+        return await through(this.direct)
       } catch (error) {
         if (!isAppError(error) || error.details?.botCheck !== true) throw error
         this.relayed = true
       }
     }
-    return run(this.relay)
+    return through(this.relay)
+  }
+
+  scratchBytes(approxBytes: number) {
+    const next = this.last ?? this.direct
+    return next.scratchBytes?.(approxBytes) ?? approxBytes
   }
 
   info(

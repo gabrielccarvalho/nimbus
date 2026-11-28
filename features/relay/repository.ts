@@ -1,6 +1,6 @@
 import "server-only"
 
-import { and, asc, eq, inArray, lt, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, inArray, lt, or, sql } from "drizzle-orm"
 
 import { newId, now, withTransaction, type Db } from "@/lib/db"
 import { relayTasks } from "@/lib/db/schema"
@@ -42,7 +42,11 @@ export function relayRepository(db: Db) {
           .where(
             and(eq(relayTasks.userId, userId), eq(relayTasks.status, "pending"))
           )
-          .orderBy(asc(relayTasks.createdAt))
+          // A page fetch blocks yt-dlp; a transfer can wait behind it.
+          .orderBy(
+            desc(sql`${relayTasks.kind} = 'fetch'`),
+            asc(relayTasks.createdAt)
+          )
           .limit(limit)
           .for("update", { skipLocked: true })
         if (!next.length) return []
@@ -57,7 +61,9 @@ export function relayRepository(db: Db) {
           )
           .returning()
         return rows.sort(
-          (a, b) => a.createdAt.getTime() - b.createdAt.getTime()
+          (a, b) =>
+            Number(b.kind === "fetch") - Number(a.kind === "fetch") ||
+            a.createdAt.getTime() - b.createdAt.getTime()
         )
       })
     },
@@ -121,6 +127,24 @@ export function relayRepository(db: Db) {
           and(
             eq(relayTasks.userId, userId),
             inArray(relayTasks.status, ["pending", "claimed"])
+          )
+        )
+        .limit(1)
+      return row !== undefined
+    },
+
+    async activeSince(userId: string, since: Date): Promise<boolean> {
+      const [row] = await db
+        .select({ one: sql<number>`1` })
+        .from(relayTasks)
+        .where(
+          and(
+            eq(relayTasks.userId, userId),
+            or(
+              eq(relayTasks.status, "claimed"),
+              gt(relayTasks.claimedAt, since),
+              gt(relayTasks.finishedAt, since)
+            )
           )
         )
         .limit(1)

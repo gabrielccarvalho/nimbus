@@ -1,6 +1,8 @@
-import { readFile } from "node:fs/promises"
+import { readdir, readFile } from "node:fs/promises"
 import path from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
 
+import { and, eq, inArray } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { getDownloader } from "@/features/downloads"
@@ -13,9 +15,9 @@ import {
 import { YtDlpDownloader } from "@/features/downloads/yt-dlp"
 import { jobQueue } from "@/features/jobs/queue"
 import { relayRepository } from "@/features/relay/repository"
-import type { TransferRequest } from "@/features/relay/schema"
+import type { RelayTask, TransferRequest } from "@/features/relay/schema"
 import { runFfprobe } from "@/features/render/ffmpeg-runner"
-import { user } from "@/lib/db/schema"
+import { relayTasks, user } from "@/lib/db/schema"
 import { resetEnvCache } from "@/lib/env"
 import { AppError } from "@/lib/errors"
 import type { StorageAdapter } from "@/lib/storage/types"
@@ -80,6 +82,7 @@ function relay(
     firstPickupMs?: number
     fetchMs?: number
     transferMs?: number
+    pendingMs?: number
   } = {}
 ) {
   return new RelayDownloader({
@@ -93,6 +96,7 @@ function relay(
       pollMs: 10,
       ...(options.fetchMs && { fetchMs: options.fetchMs }),
       ...(options.transferMs && { transferMs: options.transferMs }),
+      ...(options.pendingMs && { pendingMs: options.pendingMs }),
     },
   })
 }
@@ -145,6 +149,7 @@ describe("RelayDownloader", () => {
       expect(calls.removed.sort()).toEqual([...calls.completed].sort())
       expect(calls.aborted).toEqual([])
       expect(calls.partBytes).toEqual([16 * 1024 ** 2, 16 * 1024 ** 2])
+      expect(await readdir(path.dirname(file))).toEqual(["source.mp4"])
       expect(progress.at(-1)).toBe(100)
       expect(waiting).toEqual([true, false])
       const transfers = extension.seen.filter((t) => t.kind === "transfer")
@@ -220,25 +225,181 @@ describe("RelayDownloader", () => {
     expect(calls.targets).toEqual([])
   })
 
-  it("gives a claimed part as long as its size needs at 256 KiB/s", async () => {
-    // 64 KiB parts get 250 ms, five times the 50 ms floor.
-    const download = async (transferDelayMs: number) => {
-      const ids = await setup()
-      const { storage, parts } = memoryStorage(64 * 1024)
-      const extension = fakeExtension(ids.userId, { parts, transferDelayMs })
-      try {
-        return await relay(ids, storage, { transferMs: 50 }).download({
-          url: YOUTUBE,
-          dir: path.join(env.scratchDir, `download-${transferDelayMs}`),
-          maxBytes: 1024 ** 3,
-        })
-      } finally {
-        await extension.stop()
-      }
+  it("lets slow parts through while parts keep finishing", async () => {
+    // 16 KiB parts allow 16 × 16 KiB at 256 KiB/s = 1 s without a finished
+    // part; each one here takes 300 ms, six times the 50 ms floor.
+    const ids = await setup()
+    const { storage, parts } = memoryStorage(16 * 1024)
+    const extension = fakeExtension(ids.userId, {
+      formats: [COMBINED],
+      parts,
+      transferDelayMs: 300,
+    })
+    try {
+      const file = await relay(ids, storage, { transferMs: 50 }).download({
+        url: YOUTUBE,
+        dir: path.join(env.scratchDir, "download"),
+        maxBytes: 1024 ** 3,
+      })
+      expect(await readFile(file)).toEqual(sources.get(COMBINED_URL))
+    } finally {
+      await extension.stop()
     }
+  })
 
-    expect(path.basename(await download(150))).toBe("source.mp4")
-    await expect(download(600)).rejects.toEqual(relayError)
+  it("fails once no part has finished for the stall window", async () => {
+    const ids = await setup()
+    const { storage } = memoryStorage(16 * 1024)
+    const extension = fakeExtension(ids.userId, {
+      formats: [COMBINED],
+      finish: (task) => task.kind === "fetch",
+    })
+    let claimedAt = 0
+    try {
+      const download = relay(ids, storage, { transferMs: 50 }).download({
+        url: YOUTUBE,
+        dir: path.join(env.scratchDir, "download"),
+        maxBytes: 1024 ** 3,
+      })
+      const failed = download.catch((error: unknown) => error)
+      while (!extension.seen.some((task) => task.kind === "transfer")) {
+        await sleep(5)
+      }
+      claimedAt = Date.now()
+      expect(await failed).toEqual(relayError)
+    } finally {
+      await extension.stop()
+    }
+    expect(Date.now() - claimedAt).toBeGreaterThanOrEqual(900)
+  })
+
+  it("signs each part only as its task is created, eight at most", async () => {
+    const ids = await setup()
+    const bytes = sources.get(COMBINED_URL)!.length
+    const { storage, parts } = memoryStorage(Math.ceil(bytes / 20))
+    const outstanding = async () =>
+      (
+        await env.db
+          .select({ id: relayTasks.id })
+          .from(relayTasks)
+          .where(
+            and(
+              eq(relayTasks.jobId, ids.jobId),
+              eq(relayTasks.kind, "transfer"),
+              inArray(relayTasks.status, ["pending", "claimed"])
+            )
+          )
+      ).length
+    const signedWith: number[] = []
+    const signedParts: number[][] = []
+    const sign = storage.signUploadParts.bind(storage)
+    storage.signUploadParts = async (key, upload, numbers) => {
+      signedWith.push(await outstanding())
+      signedParts.push([...numbers])
+      return sign(key, upload, numbers)
+    }
+    let peak = 0
+    let sampling = true
+    const sampler = (async () => {
+      while (sampling) {
+        peak = Math.max(peak, await outstanding())
+        await sleep(2)
+      }
+    })()
+    const extension = fakeExtension(ids.userId, {
+      formats: [COMBINED],
+      parts,
+      transferDelayMs: 20,
+    })
+    try {
+      const file = await relay(ids, storage).download({
+        url: YOUTUBE,
+        dir: path.join(env.scratchDir, "download"),
+        maxBytes: 1024 ** 3,
+      })
+      expect(await readFile(file)).toEqual(sources.get(COMBINED_URL))
+    } finally {
+      sampling = false
+      await sampler
+      await extension.stop()
+    }
+    expect(signedParts).toHaveLength(20)
+    expect(signedParts.every((numbers) => numbers.length === 1)).toBe(true)
+    expect(Math.max(...signedWith)).toBeLessThan(8)
+    expect(peak).toBeLessThanOrEqual(8)
+    expect(peak).toBeGreaterThan(1)
+  })
+
+  it("keeps a completed stream's cleanup apart from the open upload's", async () => {
+    const ids = await setup()
+    const { storage, parts, calls } = memoryStorage()
+    const held: RelayTask[] = []
+    const extension = fakeExtension(ids.userId, {
+      parts,
+      finish: (task) => {
+        const audio =
+          task.kind === "transfer" &&
+          (task.request as TransferRequest).url === AUDIO_URL
+        if (audio) held.push(task)
+        return !audio
+      },
+    })
+    try {
+      const download = relay(ids, storage).download({
+        url: YOUTUBE,
+        dir: path.join(env.scratchDir, "download"),
+        maxBytes: 1024 ** 3,
+      })
+      const failed = download.catch((error: unknown) => error)
+      while (!calls.completed.length) await sleep(5)
+      for (const task of held) {
+        await ids.repo.finish(task.id, ids.userId, { error: "network error" })
+      }
+      expect(await failed).toEqual(relayError)
+    } finally {
+      await extension.stop()
+    }
+    const [video, audio] = calls.targets
+    expect(calls.completed).toEqual([video])
+    expect(calls.removed).toEqual([video])
+    expect(calls.aborted).toEqual([audio])
+  })
+
+  it("serves a second import's fetches while the first one transfers", async () => {
+    const first = await setup()
+    const second = {
+      ...first,
+      jobId: (
+        await jobQueue(env.db).enqueue({ type: "download", projectId: null })
+      ).id,
+    }
+    const { storage, parts } = memoryStorage()
+    const extension = fakeExtension(first.userId, {
+      formats: [COMBINED],
+      transferDelayMs: 100,
+      parts,
+    })
+    const download = (ids: typeof first, index: number) =>
+      relay(ids, storage, { pendingMs: 50 }).download({
+        url: YOUTUBE,
+        dir: path.join(env.scratchDir, `download-${index}`),
+        maxBytes: 1024 ** 3,
+      })
+    try {
+      const running = download(first, 0)
+      while (!extension.seen.some((task) => task.kind === "transfer")) {
+        await sleep(5)
+      }
+      const files = await Promise.all([running, download(second, 1)])
+      expect(files.map((file) => path.basename(file))).toEqual([
+        "source.mp4",
+        "source.mp4",
+      ])
+    } finally {
+      await extension.stop()
+    }
+    const jobs = new Set(extension.seen.map((task) => task.jobId))
+    expect(jobs).toEqual(new Set([first.jobId, second.jobId]))
   })
 
   it("aborts open uploads when a transfer task fails", async () => {
@@ -298,6 +459,18 @@ describe("FallbackDownloader", () => {
     )
     await expect(missing.info(YOUTUBE)).rejects.toThrow("gone")
     expect(viaRelay.info).toHaveBeenCalledTimes(1)
+  })
+
+  it("budgets scratch disk for the downloader it used last", async () => {
+    const relayed = relay(await setup(), memoryStorage().storage)
+    expect(relayed.scratchBytes(100)).toBe(200)
+    const downloader = new FallbackDownloader(stub("direct", botCheck), relayed)
+    expect(downloader.scratchBytes(100)).toBe(100)
+    vi.spyOn(relayed, "info").mockResolvedValue(
+      {} as Awaited<ReturnType<Downloader["info"]>>
+    )
+    await downloader.info(YOUTUBE)
+    expect(downloader.scratchBytes(100)).toBe(200)
   })
 
   it("never relays other sites", async () => {

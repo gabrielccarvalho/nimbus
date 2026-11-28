@@ -10,7 +10,8 @@ import { downloadStep } from "@/features/pipeline/steps/download"
 import { jobQueue } from "@/features/jobs/queue"
 import { projectRepository } from "@/features/projects/repository"
 import { retryProject } from "@/features/projects/service"
-import { relayTasks, user } from "@/lib/db/schema"
+import { relayRepository } from "@/features/relay/repository"
+import { jobs, relayTasks, user } from "@/lib/db/schema"
 import { logger } from "@/lib/logger"
 
 import { fixtures } from "../../scripts/make-fixtures"
@@ -97,6 +98,7 @@ describe("download step through the relay", () => {
     expect(getDownloader).toHaveBeenCalledWith({
       relayUserId: userId,
       jobId: job.id,
+      logger: expect.anything(),
     })
     expect(extension.seen.length).toBeGreaterThan(0)
     const project = await projectRepository(env.db).getOrThrow(projectId)
@@ -122,6 +124,55 @@ describe("download step through the relay", () => {
     const job = await downloadJob(projectId)
     expect(job.status).toBe("succeeded")
     expect(extension.seen.length).toBeGreaterThan(0)
+    expect(await tasksFor(job.id)).toEqual([])
+  })
+
+  it("drops an earlier run's tasks before relaying again", async () => {
+    const { userId, projectId } = await importer()
+    const job = await downloadJob(projectId)
+    const repo = relayRepository(env.db)
+    const stale = await repo.create({
+      jobId: job.id,
+      userId,
+      kind: "fetch",
+      request: { method: "GET", url: YOUTUBE, headers: {}, body: null },
+    })
+    const run = downloadStep({
+      job,
+      db: env.db,
+      logger,
+      signal: new AbortController().signal,
+      scratch: path.join(env.scratchDir, "step"),
+      reportProgress: () => {},
+      reportDetail: () => {},
+    })
+    await vi.waitFor(async () => expect(await repo.get(stale.id)).toBeNull())
+    const extension = fakeExtension(env.db, sources, userId, {
+      parts: storage.parts,
+    })
+    try {
+      await run
+    } finally {
+      await extension.stop()
+    }
+    expect(extension.seen.length).toBeGreaterThan(0)
+    expect(extension.seen.map((task) => task.id)).not.toContain(stale.id)
+  })
+
+  it("drops a download's tasks when its expired lease is recovered", async () => {
+    const { userId, projectId } = await importer()
+    const job = await downloadJob(projectId)
+    await env.db
+      .update(jobs)
+      .set({ status: "running", leasedUntil: new Date(0) })
+      .where(eq(jobs.id, job.id))
+    await relayRepository(env.db).create({
+      jobId: job.id,
+      userId,
+      kind: "fetch",
+      request: { method: "GET", url: YOUTUBE, headers: {}, body: null },
+    })
+    expect(await jobQueue(env.db).recoverExpired()).toBe(1)
     expect(await tasksFor(job.id)).toEqual([])
   })
 

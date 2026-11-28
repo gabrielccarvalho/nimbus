@@ -67,6 +67,53 @@ describe("relayRepository", () => {
     expect(claimed.map((t) => t.id)).toEqual([second.id, first.id])
   })
 
+  it("claims fetches before transfers, then oldest first", async () => {
+    const { repo, owner, job, add } = await setup()
+    const transfer = await repo.create({
+      jobId: job.id,
+      userId: owner.id,
+      kind: "transfer",
+      request: {
+        url: "https://x.googlevideo.com/v",
+        bytes: 1,
+        partSize: 1,
+        parts: [],
+      },
+    })
+    const older = await add(owner.id)
+    const newer = await add(owner.id)
+    await env.db
+      .update(relayTasks)
+      .set({ createdAt: new Date(0) })
+      .where(eq(relayTasks.id, transfer.id))
+    await env.db
+      .update(relayTasks)
+      .set({ createdAt: new Date(1000) })
+      .where(eq(relayTasks.id, older.id))
+    expect((await repo.claim(owner.id, 2)).map((t) => t.id)).toEqual([
+      older.id,
+      newer.id,
+    ])
+    expect((await repo.claim(owner.id, 2)).map((t) => t.id)).toEqual([
+      transfer.id,
+    ])
+  })
+
+  it("activeSince sees any of the user's claimed or recently settled tasks", async () => {
+    const { repo, owner, other, add } = await setup()
+    const since = new Date(Date.now() - 60_000)
+    await add(owner.id)
+    expect(await repo.activeSince(owner.id, since)).toBe(false)
+    const [task] = await repo.claim(owner.id, 1)
+    expect(await repo.activeSince(owner.id, since)).toBe(true)
+    expect(await repo.activeSince(other.id, since)).toBe(false)
+    await repo.finish(task!.id, owner.id, { error: "x" })
+    expect(await repo.activeSince(owner.id, since)).toBe(true)
+    expect(await repo.activeSince(owner.id, new Date(Date.now() + 1000))).toBe(
+      false
+    )
+  })
+
   it("claimed tasks are not claimed twice", async () => {
     const { repo, owner, add } = await setup()
     await add(owner.id)

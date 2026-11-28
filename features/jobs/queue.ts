@@ -15,6 +15,7 @@ import {
 import { newId, now, withTransaction, type Db } from "@/lib/db"
 import { jobs } from "@/lib/db/schema"
 
+import { relayRepository } from "../relay/repository"
 import type { JobType } from "./schema"
 
 export type Job = typeof jobs.$inferSelect
@@ -295,6 +296,9 @@ export function jobQueue(db: Db) {
             )
           )
           .returning({ id: jobs.id })
+        if (updated.length && job.type === "download") {
+          await relayRepository(db).deleteForJob(job.id)
+        }
         recovered += updated.length
       }
       return recovered

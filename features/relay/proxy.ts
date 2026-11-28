@@ -6,6 +6,8 @@ import type { AddressInfo, Socket } from "node:net"
 import tls from "node:tls"
 import forge from "node-forge"
 
+import type { Logger } from "@/lib/logger"
+
 import type { RelayRequest, RelayResponse } from "./schema"
 
 export const RELAY_HOSTS = {
@@ -44,9 +46,15 @@ type Options = {
     signal: AbortSignal
   ) => Promise<RelayResponse>
   signal: AbortSignal
+  logger?: Pick<Logger, "warn">
 }
 
-export async function startRelayProxy({ allowHost, perform, signal }: Options) {
+export async function startRelayProxy({
+  allowHost,
+  perform,
+  signal,
+  logger,
+}: Options) {
   const certificates = leafCertificates()
   const sockets = new Set<Socket>()
   const tunnelHosts = new WeakMap<Socket, string>()
@@ -84,7 +92,11 @@ export async function startRelayProxy({ allowHost, perform, signal }: Options) {
         "content-length": body.length,
       })
       res.end(body)
-    } catch {
+    } catch (error) {
+      logger?.warn(
+        { err: error, host: URL.parse(url)?.host },
+        "relayed request failed"
+      )
       if (res.headersSent) res.destroy()
       else res.writeHead(502, { "content-length": 0 }).end()
     }

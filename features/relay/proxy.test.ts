@@ -26,16 +26,18 @@ async function proxy(
   const controller = new AbortController()
   controllers.push(controller)
   const mock = vi.fn(perform)
+  const logger = { warn: vi.fn() }
   const started = await startRelayProxy({
     allowHost: isRelayHost,
     perform: mock,
     signal: controller.signal,
+    logger,
   })
   const agent = new ProxyAgent({
     uri: started.url,
     requestTls: { rejectUnauthorized: false },
   })
-  return { ...started, perform: mock, agent, controller }
+  return { ...started, perform: mock, agent, controller, logger }
 }
 
 function connectStatus(proxyUrl: string, target: string) {
@@ -222,9 +224,10 @@ describe("startRelayProxy", () => {
     expect(await response.text()).toBe("plain")
   })
 
-  it("answers 502 when perform fails", async () => {
-    const { agent } = await proxy(async () => {
-      throw new Error("relay timed out")
+  it("logs a failed perform and answers 502", async () => {
+    const failure = new Error("relay timed out")
+    const { agent, logger } = await proxy(async () => {
+      throw failure
     })
 
     const response = await fetch("https://www.youtube.com/", {
@@ -233,6 +236,10 @@ describe("startRelayProxy", () => {
 
     expect(response.status).toBe(502)
     expect(await response.text()).toBe("")
+    expect(logger.warn).toHaveBeenCalledWith(
+      { err: failure, host: "www.youtube.com" },
+      "relayed request failed"
+    )
   })
 
   it("closes and aborts in-flight requests when the signal aborts", async () => {

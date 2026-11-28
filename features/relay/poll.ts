@@ -5,9 +5,9 @@ import { getDb } from "@/lib/db"
 import { relayRepository } from "./repository"
 import type { RelayTask } from "./schema"
 
-const MAX_TASKS = 4
+export const MAX_TASKS = 4
 
-type PollOptions = { intervalMs?: number; deadlineMs?: number }
+type PollOptions = { limit?: number; intervalMs?: number; deadlineMs?: number }
 
 function sleep(ms: number, signal: AbortSignal) {
   return new Promise<void>((resolve) => {
@@ -24,12 +24,16 @@ function sleep(ms: number, signal: AbortSignal) {
 export async function pollRelayTasks(
   userId: string,
   signal: AbortSignal,
-  { intervalMs = 1000, deadlineMs = 25_000 }: PollOptions = {}
+  {
+    limit = MAX_TASKS,
+    intervalMs = 1000,
+    deadlineMs = 25_000,
+  }: PollOptions = {}
 ): Promise<{ tasks: RelayTask[]; pending: boolean }> {
   const repo = relayRepository(getDb())
   const deadline = Date.now() + deadlineMs
   while (!signal.aborted) {
-    const tasks = await repo.claim(userId, MAX_TASKS)
+    const tasks = await repo.claim(userId, limit)
     if (tasks.length > 0) return { tasks, pending: true }
     if (Date.now() >= deadline) break
     await sleep(intervalMs, signal)

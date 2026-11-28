@@ -38,9 +38,11 @@ export const RELAY_TIMING: RelayTiming = {
 }
 
 const MIN_TRANSFER_BYTES_PER_SECOND = 256 * 1024
+// The extension runs 4 tasks at once and tries each part 4 times.
+const STALL_PARTS = 16
 
 type Waiter = {
-  limitMs: number
+  kind: RelayTaskKind
   since: number
   claimedAt: number | null
   resolve: (result: unknown) => void
@@ -55,6 +57,8 @@ export class RelaySession {
   private readonly waiters = new Map<string, Waiter>()
   private startedAt: number | null = null
   private lastActivity = 0
+  private transferProgressAt: number | null = null
+  private partSize = 0
   private claimed = false
   private polling = false
   private closed = false
@@ -77,26 +81,17 @@ export class RelaySession {
   }
 
   fetch(request: RelayRequest, signal?: AbortSignal) {
-    return this.run(
-      "fetch",
-      request,
-      this.options.timing.fetchMs,
-      signal
-    ) as Promise<RelayResponse>
+    return this.run("fetch", request, signal) as Promise<RelayResponse>
   }
 
   transfer(request: TransferRequest) {
-    const limitMs = Math.max(
-      this.options.timing.transferMs,
-      (request.partSize / MIN_TRANSFER_BYTES_PER_SECOND) * 1000
-    )
-    return this.run("transfer", request, limitMs) as Promise<TransferResult>
+    this.partSize = Math.max(this.partSize, request.partSize)
+    return this.run("transfer", request) as Promise<TransferResult>
   }
 
   private async run(
     kind: RelayTaskKind,
     request: RelayRequest | TransferRequest,
-    limitMs: number,
     signal?: AbortSignal
   ) {
     if (this.failure) throw this.failure
@@ -113,7 +108,7 @@ export class RelaySession {
     return new Promise((resolve, reject) => {
       if (this.failure) return reject(this.failure)
       this.waiters.set(task.id, {
-        limitMs,
+        kind,
         since: Date.now(),
         claimedAt: null,
         resolve,
@@ -137,7 +132,7 @@ export class RelaySession {
         await sleep(this.options.timing.pollMs, undefined, {
           signal: this.signal,
         })
-        this.check(await this.repo.getMany([...this.waiters.keys()]))
+        await this.check(await this.repo.getMany([...this.waiters.keys()]))
       }
     } catch (error) {
       if (this.closed) return
@@ -151,11 +146,19 @@ export class RelaySession {
     }
   }
 
-  private check(tasks: RelayTask[]) {
+  private stallMs() {
+    return Math.max(
+      this.options.timing.transferMs,
+      ((STALL_PARTS * this.partSize) / MIN_TRANSFER_BYTES_PER_SECOND) * 1000
+    )
+  }
+
+  private async check(tasks: RelayTask[]) {
     const { timing } = this.options
     const now = Date.now()
     const byId = new Map(tasks.map((task) => [task.id, task]))
     let inFlight = 0
+    let transfers = 0
     for (const [id, waiter] of this.waiters) {
       const status = byId.get(id)?.status
       if (status === "claimed" || status === "done") {
@@ -168,8 +171,15 @@ export class RelaySession {
           this.options.onWaiting?.(false)
         }
       }
-      if (status === "claimed") inFlight++
+      if (status === "claimed") {
+        inFlight++
+        if (waiter.kind === "transfer") transfers++
+      }
     }
+    this.transferProgressAt = transfers
+      ? (this.transferProgressAt ?? now)
+      : null
+    let waiting = false
     for (const [id, waiter] of this.waiters) {
       const task = byId.get(id)
       if (!task || task.status === "failed") {
@@ -178,17 +188,39 @@ export class RelaySession {
       if (task.status === "done") {
         this.waiters.delete(id)
         this.lastActivity = now
+        if (waiter.kind === "transfer" && this.transferProgressAt !== null) {
+          this.transferProgressAt = now
+        }
         waiter.resolve(task.result)
         continue
       }
-      const stale =
-        task.status === "claimed"
-          ? now - waiter.claimedAt! > waiter.limitMs
-          : !this.claimed
-            ? now - this.startedAt! > timing.firstPickupMs
-            : inFlight === 0 &&
-              now - Math.max(waiter.since, this.lastActivity) > timing.pendingMs
-      if (stale) return void this.fail(relayUnavailable())
+      if (task.status === "claimed") {
+        if (waiter.kind === "fetch" && now - waiter.claimedAt! > timing.fetchMs)
+          return void this.fail(relayUnavailable())
+      } else if (!this.claimed) {
+        if (now - this.startedAt! > timing.firstPickupMs)
+          return void this.fail(relayUnavailable())
+      } else if (
+        inFlight === 0 &&
+        now - Math.max(waiter.since, this.lastActivity) > timing.pendingMs
+      ) {
+        waiting = true
+      }
+    }
+    if (
+      this.transferProgressAt !== null &&
+      now - this.transferProgressAt > this.stallMs()
+    ) {
+      return void this.fail(relayUnavailable())
+    }
+    // Another import of the same user can keep the extension busy for a while.
+    if (waiting) {
+      const since = new Date(now - timing.pendingMs)
+      if (await this.repo.activeSince(this.options.userId, since)) {
+        this.lastActivity = now
+      } else {
+        return void this.fail(relayUnavailable())
+      }
     }
   }
 

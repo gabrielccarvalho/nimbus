@@ -35,4 +35,6 @@ export interface Downloader {
     onWaiting?: (waiting: boolean) => void
   ): Promise<VideoInfo>
   download(input: DownloadInput): Promise<string>
+  // Scratch disk a download of about approxBytes needs, approxBytes if unset.
+  scratchBytes?(approxBytes: number): number
 }

@@ -17,6 +17,7 @@ import {
   mimeFromFileName,
 } from "../../projects/media-type"
 import { assetRepository, projectRepository } from "../../projects/repository"
+import { relayRepository } from "../../relay/repository"
 import { runFfmpeg } from "../../render/ffmpeg-runner"
 import { projectNameSchema } from "../../projects/schema"
 import { normalizeLanguage } from "../../transcription/language"
@@ -69,9 +70,12 @@ export const downloadStep: JobHandler = async ({
   const env = getEnv()
   const storage = getStorage()
   const projects = projectRepository(db)
+  // A worker that died mid-import leaves its tasks for the extension to claim.
+  await relayRepository(db).deleteForJob(job.id)
   const downloader = getDownloader({
     relayUserId: project.importedBy,
     jobId: job.id,
+    logger,
   })
 
   const reportWaiting = (waitingForBrowser: boolean) =>
@@ -113,7 +117,7 @@ export const downloadStep: JobHandler = async ({
     await assertStorageAllowance(db, project.workspaceId, info.approxBytes)
     await assertDiskSpace(
       env.SCRATCH_DIR,
-      info.approxBytes,
+      downloader.scratchBytes?.(info.approxBytes) ?? info.approxBytes,
       "download this video"
     )
   }

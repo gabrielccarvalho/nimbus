@@ -77,6 +77,24 @@ describe("extension task routes", () => {
     expect(body.pending).toBe(true)
   })
 
+  it("GET claims no more tasks than the extension has room for", async () => {
+    const { owner, add } = await setup()
+    for (let i = 0; i < 6; i++) await add(owner)
+    const tasks = async (query: string) =>
+      (
+        await (
+          await GET(
+            new Request(`http://nimbus.test/api/extension/tasks${query}`, {
+              headers: bearer(owner),
+            })
+          )
+        ).json()
+      ).tasks
+    expect(await tasks("?limit=1")).toHaveLength(1)
+    expect(await tasks("?limit=9")).toHaveLength(4)
+    expect(await tasks("")).toHaveLength(1)
+  })
+
   it("GET without a token answers 401", async () => {
     expect((await poll()).status).toBe(401)
     expect((await poll({ authorization: "Bearer nope" })).status).toBe(401)

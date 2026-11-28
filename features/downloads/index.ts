@@ -2,6 +2,7 @@ import "server-only"
 
 import { getDb } from "@/lib/db"
 import { getEnv } from "@/lib/env"
+import type { Logger } from "@/lib/logger"
 import { getStorage } from "@/lib/storage"
 
 import { exportBrowserCookies } from "./browser-cookies"
@@ -13,7 +14,7 @@ import { FallbackDownloader, RelayDownloader, UnavailableRelay } from "./relay"
 import { YtDlpDownloader } from "./yt-dlp"
 
 export function getDownloader(
-  options: { relayUserId?: string | null; jobId?: string } = {}
+  options: { relayUserId?: string | null; jobId?: string; logger?: Logger } = {}
 ): Downloader {
   const env = getEnv()
   if (env.DOWNLOADER === "fake")
@@ -45,6 +46,7 @@ export function getDownloader(
         jobId: options.jobId,
         ytDlp: { binary: env.YTDLP_PATH, ffmpeg: env.FFMPEG_PATH },
         storage: getStorage(),
+        logger: options.logger,
       })
     : new UnavailableRelay()
   return new FallbackDownloader(direct, relay, mode)

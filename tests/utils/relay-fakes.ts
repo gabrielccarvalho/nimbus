@@ -1,5 +1,5 @@
-import { chmod, mkdir, writeFile } from "node:fs/promises"
-import path from "node:path"
+import { chmod, writeFile } from "node:fs/promises"
+import { Readable } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { relayRepository } from "@/features/relay/repository"
@@ -81,11 +81,8 @@ export function memoryStorage(partSize = 64 * 1024) {
     async abortUpload(key: string) {
       calls.aborted.push(key)
     },
-    async localCopy(key: string, dir: string) {
-      const file = path.join(dir, "in", key.replaceAll("/", "_"))
-      await mkdir(path.dirname(file), { recursive: true })
-      await writeFile(file, objects.get(key)!)
-      return file
+    read(key: string) {
+      return Readable.from([objects.get(key)!])
     },
     async remove(key: string) {
       objects.delete(key)
@@ -175,16 +172,20 @@ export function fakeExtension(
   }
   const seen: RelayTask[] = []
   const late: Promise<unknown>[] = []
+  // Like the extension, a slow transfer holds one of four slots.
+  let busy = 0
   const loop = (async () => {
     while (running) {
-      for (const task of await repo.claim(userId, 4)) {
+      const claimed = busy < 4 ? await repo.claim(userId, 4 - busy) : []
+      for (const task of claimed) {
         seen.push(task)
         if (options.finish && !options.finish(task)) continue
         if (task.kind === "transfer" && options.transferDelayMs) {
+          busy++
           late.push(
-            sleep(options.transferDelayMs).then(() =>
-              repo.finish(task.id, userId, answer(task))
-            )
+            sleep(options.transferDelayMs)
+              .then(() => repo.finish(task.id, userId, answer(task)))
+              .finally(() => busy--)
           )
           continue
         }
