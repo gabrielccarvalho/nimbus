@@ -29,6 +29,10 @@ export type DownloadProgress = {
 
 export interface Downloader {
   readonly id: string
-  info(url: string, signal?: AbortSignal): Promise<VideoInfo>
+  info(
+    url: string,
+    signal?: AbortSignal,
+    onWaiting?: (waiting: boolean) => void
+  ): Promise<VideoInfo>
   download(input: DownloadInput): Promise<string>
 }

@@ -6,10 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { RELAY_UNAVAILABLE, RelayDownloader } from "@/features/downloads/relay"
 import { importFromUrl } from "@/features/downloads/service"
+import { downloadStep } from "@/features/pipeline/steps/download"
 import { jobQueue } from "@/features/jobs/queue"
 import { projectRepository } from "@/features/projects/repository"
 import { retryProject } from "@/features/projects/service"
 import { relayTasks, user } from "@/lib/db/schema"
+import { logger } from "@/lib/logger"
 
 import { fixtures } from "../../scripts/make-fixtures"
 import { runJobs } from "../utils/pipeline"
@@ -144,5 +146,33 @@ describe("download step through the relay", () => {
         .filter((j) => j.status === "queued")
         .map((j) => j.type)
     ).toEqual(["download"])
+  })
+
+  it("reports the browser wait while reading video info", async () => {
+    const { userId, projectId } = await importer()
+    const job = await downloadJob(projectId)
+    const details: Record<string, unknown>[] = []
+    const run = downloadStep({
+      job,
+      db: env.db,
+      logger,
+      signal: new AbortController().signal,
+      scratch: path.join(env.scratchDir, "step"),
+      reportProgress: () => {},
+      reportDetail: (detail) => details.push(detail),
+    })
+    await vi.waitFor(() => expect(details).toHaveLength(1))
+    expect(details).toEqual([
+      expect.objectContaining({ waitingForBrowser: true }),
+    ])
+    const extension = fakeExtension(env.db, sources, userId, {
+      parts: storage.parts,
+    })
+    try {
+      await run
+    } finally {
+      await extension.stop()
+    }
+    expect(details[1]).toMatchObject({ waitingForBrowser: false })
   })
 })

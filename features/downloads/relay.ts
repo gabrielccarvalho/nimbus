@@ -101,8 +101,12 @@ export class RelayDownloader implements Downloader {
     }
   }
 
-  async info(url: string, signal?: AbortSignal): Promise<VideoInfo> {
-    const session = this.session(signal)
+  async info(
+    url: string,
+    signal?: AbortSignal,
+    onWaiting?: (waiting: boolean) => void
+  ): Promise<VideoInfo> {
+    const session = this.session(signal, onWaiting)
     try {
       return await this.throughProxy(session, (ytDlp) =>
         ytDlp.info(url, session.signal)
@@ -300,8 +304,14 @@ export class FallbackDownloader implements Downloader {
     return run(this.relay)
   }
 
-  info(url: string, signal?: AbortSignal) {
-    return this.attempt(url, (downloader) => downloader.info(url, signal))
+  info(
+    url: string,
+    signal?: AbortSignal,
+    onWaiting?: (waiting: boolean) => void
+  ) {
+    return this.attempt(url, (downloader) =>
+      downloader.info(url, signal, onWaiting)
+    )
   }
 
   download(input: DownloadInput) {

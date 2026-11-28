@@ -74,7 +74,16 @@ export const downloadStep: JobHandler = async ({
     jobId: job.id,
   })
 
-  const info = await downloader.info(project.sourceUrl, signal)
+  const reportWaiting = (waitingForBrowser: boolean) =>
+    reportDetail({
+      kind: "download",
+      waitingForBrowser,
+      downloadedBytes: 0,
+      totalBytes: null,
+      bytesPerSecond: null,
+      etaSeconds: null,
+    } satisfies StepDetail)
+  const info = await downloader.info(project.sourceUrl, signal, reportWaiting)
   if (info.isLive) {
     throw new AppError(
       "VALIDATION",
@@ -115,15 +124,7 @@ export const downloadStep: JobHandler = async ({
     dir: path.join(scratch, "download"),
     maxBytes: env.MAX_UPLOAD_BYTES,
     signal,
-    onWaiting: (waitingForBrowser) =>
-      reportDetail({
-        kind: "download",
-        waitingForBrowser,
-        downloadedBytes: 0,
-        totalBytes: null,
-        bytesPerSecond: null,
-        etaSeconds: null,
-      } satisfies StepDetail),
+    onWaiting: reportWaiting,
     onProgress: ({ percent, ...stats }) => {
       reportProgress(2 + percent * 0.98)
       reportDetail({ kind: "download", ...stats } satisfies StepDetail)
