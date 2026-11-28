@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { accountRepository } from "@/features/accounts/repository"
 import { importFromUrl } from "@/features/downloads/service"
+import { jobQueue } from "@/features/jobs/queue"
 import { projectRepository } from "@/features/projects/repository"
 import { user } from "@/lib/db/schema"
 
@@ -55,13 +56,22 @@ describe("importFromUrl", () => {
     ).toBeNull()
   })
 
-  it("lists the links of the importer's downloads", async () => {
+  it("lists the importer's queued download links and no one else's", async () => {
     const { userId, workspaceId } = await account()
     const other = await account()
-    await importFromUrl(env.db, url, {}, workspaceId, userId)
+    const { projectId } = await importFromUrl(
+      env.db,
+      url,
+      {},
+      workspaceId,
+      userId
+    )
     await importFromUrl(env.db, url + "x", {}, other.workspaceId, other.userId)
     expect(await projectRepository(env.db).downloadingUrls(userId)).toEqual([
       url,
+    ])
+    expect(await jobQueue(env.db).listForProject(projectId)).toMatchObject([
+      { type: "download", status: "queued" },
     ])
   })
 })
