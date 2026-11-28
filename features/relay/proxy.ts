@@ -8,12 +8,10 @@ import forge from "node-forge"
 
 import type { RelayRequest, RelayResponse } from "./schema"
 
-export const RELAY_HOSTS = [
-  "youtube.com",
-  "googlevideo.com",
-  "ytimg.com",
-  "youtubei.googleapis.com",
-]
+export const RELAY_HOSTS = {
+  withSubdomains: ["youtube.com", "googlevideo.com", "ytimg.com"],
+  exact: ["youtubei.googleapis.com"],
+}
 
 const HOP_BY_HOP = new Set([
   "connection",
@@ -31,8 +29,11 @@ const HOP_BY_HOP = new Set([
 
 export function isRelayHost(host: string) {
   const name = host.toLowerCase().replace(/\.$/, "")
-  return RELAY_HOSTS.some(
-    (domain) => name === domain || name.endsWith(`.${domain}`)
+  return (
+    RELAY_HOSTS.exact.includes(name) ||
+    RELAY_HOSTS.withSubdomains.some(
+      (domain) => name === domain || name.endsWith(`.${domain}`)
+    )
   )
 }
 
@@ -75,7 +76,9 @@ export async function startRelayProxy({ allowHost, perform, signal }: Options) {
       res.writeHead(response.status, {
         ...Object.fromEntries(
           Object.entries(response.headers).filter(
-            ([name]) => !HOP_BY_HOP.has(name.toLowerCase())
+            ([name]) =>
+              !HOP_BY_HOP.has(name.toLowerCase()) &&
+              name.toLowerCase() !== "content-encoding"
           )
         ),
         "content-length": body.length,

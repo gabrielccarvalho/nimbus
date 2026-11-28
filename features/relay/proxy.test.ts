@@ -85,6 +85,7 @@ describe("isRelayHost", () => {
     expect(isRelayHost("evilyoutube.com")).toBe(false)
     expect(isRelayHost("youtube.com.evil.net")).toBe(false)
     expect(isRelayHost("googleapis.com")).toBe(false)
+    expect(isRelayHost("foo.youtubei.googleapis.com")).toBe(false)
     expect(isRelayHost("169.254.169.254")).toBe(false)
   })
 })
@@ -163,6 +164,22 @@ describe("startRelayProxy", () => {
       expect.objectContaining({ url: "http://www.youtube.com/watch?v=x" }),
       expect.anything()
     )
+  })
+
+  it("drops content-encoding because the browser already decoded the body", async () => {
+    const { agent } = await proxy(async () => ({
+      status: 200,
+      headers: { "Content-Encoding": "gzip" },
+      body: Buffer.from("plain").toString("base64"),
+    }))
+
+    const response = await fetch("https://www.youtube.com/", {
+      dispatcher: agent,
+    })
+
+    expect(response.headers.get("content-encoding")).toBeNull()
+    expect(response.headers.get("content-length")).toBe("5")
+    expect(await response.text()).toBe("plain")
   })
 
   it("answers 502 when perform fails", async () => {
