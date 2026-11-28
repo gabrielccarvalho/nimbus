@@ -164,6 +164,68 @@ describe("useNimbusExtension", () => {
     await waitFor(() => expect(result.current.status).toBe("missing"))
     expect(posted).toEqual([])
   })
+
+  const pair = (token: string) => ({
+    source: "nimbus-page",
+    type: "nimbus:pair",
+    token,
+  })
+  const pending = {
+    source: "nimbus-page",
+    type: "nimbus:pending",
+    pending: true,
+  }
+
+  it("mints a new token before pending once the old one is 11 hours old", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const { result } = renderHook(() => useNimbusExtension())
+    await waitFor(() => expect(posted).toEqual([pair("tok")]))
+    act(() => {
+      vi.advanceTimersByTime(11 * 60 * 60_000 - 1000)
+    })
+    result.current.notifyPending(true)
+    expect(posted).toEqual([pair("tok"), pending])
+    expect(relayToken).toHaveBeenCalledTimes(1)
+
+    relayToken.mockResolvedValue({ ok: true, value: { token: "tok2" } })
+    act(() => {
+      vi.advanceTimersByTime(1000)
+    })
+    result.current.notifyPending(true)
+    await waitFor(() =>
+      expect(posted.slice(2)).toEqual([pair("tok2"), pending])
+    )
+    expect(relayToken).toHaveBeenCalledTimes(2)
+  })
+
+  it("answers hello with a new token once the old one is 11 hours old", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    renderHook(() => useNimbusExtension())
+    await waitFor(() => expect(posted).toEqual([pair("tok")]))
+    relayToken.mockResolvedValue({ ok: true, value: { token: "tok2" } })
+    act(() => {
+      vi.advanceTimersByTime(11 * 60 * 60_000)
+    })
+    fromExtension({ source: "nimbus-extension", type: "nimbus:hello" })
+    await waitFor(() => expect(posted).toEqual([pair("tok"), pair("tok2")]))
+  })
+
+  it("tries for a token again on the next pending after a failure", async () => {
+    relayToken.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "down" },
+    })
+    const { result } = renderHook(() => useNimbusExtension())
+    await waitFor(() => expect(result.current.status).toBe("missing"))
+    result.current.notifyPending(true)
+    await waitFor(() => expect(posted).toEqual([pair("tok"), pending]))
+    fromExtension({
+      source: "nimbus-extension",
+      type: "nimbus:paired",
+      ok: true,
+    })
+    expect(result.current.status).toBe("connected")
+  })
 })
 
 describe("isSupportedBrowser", () => {

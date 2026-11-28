@@ -17,11 +17,15 @@ export type NimbusExtensionStatus =
 
 const REPLY_TIMEOUT_MS = 1500
 const KEEP_ALIVE_MS = 60_000
+// The token lasts 12 h; an import page can stay open longer than that.
+const TOKEN_RENEW_MS = 11 * 60 * 60_000
 
 const listeners = new Set<() => void>()
 let status: NimbusExtensionStatus = "checking"
 let started = false
 let token: string | null = null
+let tokenAt = 0
+let minting: Promise<boolean> | null = null
 let lastPending: boolean | null = null
 let timer: ReturnType<typeof setTimeout> | undefined
 let keepAlive: ReturnType<typeof setInterval> | undefined
@@ -69,9 +73,35 @@ function onMessage(event: MessageEvent) {
     clearTimeout(timer)
     setStatus("connected")
   } else if (data.type === "nimbus:hello") {
-    sendPair()
-    if (lastPending !== null) notifyPending(lastPending)
+    whenTokenFresh(() => {
+      sendPair()
+      if (lastPending !== null) notifyPending(lastPending)
+    })
   }
+}
+
+function renewToken() {
+  minting = relayTokenAction()
+    .then((result) => {
+      if (!result.ok) return false
+      token = result.value.token
+      tokenAt = Date.now()
+      return true
+    })
+    .catch(() => false)
+    .finally(() => {
+      minting = null
+    })
+  return minting
+}
+
+function whenTokenFresh(run: (renewed: boolean) => void) {
+  const stale =
+    started &&
+    !minting &&
+    (token === null || Date.now() - tokenAt >= TOKEN_RENEW_MS)
+  if (!stale) return run(false)
+  void renewToken().then(run)
 }
 
 async function start() {
@@ -82,12 +112,10 @@ async function start() {
     return
   }
   window.addEventListener("message", onMessage)
-  const result = await relayTokenAction()
-  if (!result.ok) {
+  if (!(await renewToken())) {
     setStatus("missing")
     return
   }
-  token = result.value.token
   sendPair()
   if (lastPending !== null) notifyPending(lastPending)
 }
@@ -105,7 +133,18 @@ export function notifyPending(pending: boolean) {
     ? setInterval(() => void recheckPending(), KEEP_ALIVE_MS)
     : undefined
   if (status === "unsupported") return
-  post({ source: "nimbus-page", type: "nimbus:pending", pending })
+  if (!pending) {
+    post({ source: "nimbus-page", type: "nimbus:pending", pending })
+    return
+  }
+  whenTokenFresh((renewed) => {
+    if (renewed) sendPair()
+    post({
+      source: "nimbus-page",
+      type: "nimbus:pending",
+      pending: lastPending === true,
+    })
+  })
 }
 
 export function resetNimbusExtension() {
@@ -115,6 +154,8 @@ export function resetNimbusExtension() {
   keepAlive = undefined
   started = false
   token = null
+  tokenAt = 0
+  minting = null
   lastPending = null
   status = "checking"
   listeners.clear()
