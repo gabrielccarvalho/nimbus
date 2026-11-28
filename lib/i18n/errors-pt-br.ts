@@ -65,6 +65,8 @@ const projects: Record<string, string> = {
   "Minimum clip length must be shorter than the maximum":
     "A duração mínima do corte precisa ser menor que a máxima",
   "This upload link has expired": "Este link de envio expirou",
+  "Sign in to Nimbus again": "Entre no Nimbus novamente",
+  "Invalid request": "Requisição inválida",
   "The upload didn't arrive": "O envio não chegou",
   "The upload didn't finish. Try again.":
     "O envio não terminou. Tente de novo.",
