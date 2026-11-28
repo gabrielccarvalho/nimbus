@@ -15,7 +15,8 @@ export async function importFromUrl(
   db: Db,
   input: unknown,
   options: unknown = {},
-  workspaceId: string | null = null
+  workspaceId: string | null = null,
+  userId: string | null = null
 ) {
   const url = parseVideoUrl(input)
   await assertStorageAllowance(db, workspaceId)
@@ -31,6 +32,7 @@ export async function importFromUrl(
       name: placeholderName(url).slice(0, 120),
       settings,
       sourceUrl: url,
+      importedBy: userId,
     })
     await jobQueue(tx).enqueue({ type: "download", projectId })
   })

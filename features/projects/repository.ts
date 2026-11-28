@@ -48,6 +48,7 @@ export function projectRepository(db: Db) {
       name: string
       settings: ProjectSettings
       sourceUrl?: string
+      importedBy?: string | null
     }): Promise<Project> {
       const [row] = await db
         .insert(projects)
@@ -57,6 +58,7 @@ export function projectRepository(db: Db) {
           name: input.name,
           status: input.sourceUrl ? "downloading" : "uploaded",
           sourceUrl: input.sourceUrl ?? null,
+          importedBy: input.importedBy ?? null,
           settings: input.settings,
         })
         .returning()

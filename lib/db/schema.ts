@@ -213,6 +213,9 @@ export const projects = pgTable(
     error: text("error"),
     sourceAssetId: text("source_asset_id"),
     sourceUrl: text("source_url"),
+    importedBy: text("imported_by").references(() => user.id, {
+      onDelete: "set null",
+    }),
     sourceLanguage: text("source_language"),
     audienceHeatmap: jsonb("audience_heatmap").$type<AudiencePoint[]>(),
     settings: jsonb("settings").$type<ProjectSettings>().notNull(),
