@@ -22,6 +22,7 @@ export const STUB = `#!/bin/sh
 echo "$*" >> "$CALLS"
 proxy=""; prev=""; for a in "$@"; do [ "$prev" = "--proxy" ] && proxy="$a"; prev="$a"; done
 case "$*" in
+  *--proxy*relay-blocked*) echo "ERROR: [youtube] relay-blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
   *--proxy*--print*) curl -sfk --proxy "$proxy" "${YOUTUBE}&print=1" || exit 1 ;;
   *--proxy*) curl -sfk --proxy "$proxy" "${YOUTUBE}" || exit 1 ;;
   *blocked*) echo "ERROR: [youtube] blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;

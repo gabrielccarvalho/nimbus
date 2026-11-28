@@ -118,6 +118,7 @@ export class YtDlpDownloader implements Downloader {
     return describeYtDlpError(stderr, {
       withCookies: this.hasCookies(),
       viaExtension: this.options.viaExtension,
+      relayed: this.options.proxy !== undefined,
     })
   }
 

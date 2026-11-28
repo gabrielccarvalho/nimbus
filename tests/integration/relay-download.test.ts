@@ -346,6 +346,42 @@ describe("getDownloader", () => {
     ).rejects.toEqual(relayError)
   })
 
+  it("words the bot check for where the request ran", async () => {
+    const blocked = "https://www.youtube.com/watch?v=blocked"
+    const botCheck = async (values: Record<string, string>) => {
+      setEnv(values)
+      const error = await getDownloader()
+        .info(blocked)
+        .catch((e) => e)
+      return (error as AppError).message
+    }
+    for (const mode of ["fallback", "always"]) {
+      expect(await botCheck({ ...s3, YOUTUBE_VIA_EXTENSION: mode })).toMatch(
+        /Install the Nimbus extension/
+      )
+    }
+    expect(await botCheck({ ...s3, YOUTUBE_VIA_EXTENSION: "never" })).toMatch(
+      /YTDLP_COOKIES_FROM_BROWSER/
+    )
+    expect(
+      await botCheck({
+        STORAGE_BACKEND: "local",
+        YOUTUBE_VIA_EXTENSION: "always",
+      })
+    ).toMatch(/YTDLP_COOKIES_FROM_BROWSER/)
+
+    const ids = await setup()
+    setEnv({ ...s3, YOUTUBE_VIA_EXTENSION: "fallback" })
+    await expect(
+      getDownloader({ relayUserId: ids.userId, jobId: ids.jobId }).info(
+        "https://www.youtube.com/watch?v=relay-blocked"
+      )
+    ).rejects.toMatchObject({
+      message:
+        "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again.",
+    })
+  })
+
   it("returns the direct downloader for Twitch and with local storage", async () => {
     const ids = await setup()
     const options = { relayUserId: ids.userId, jobId: ids.jobId }

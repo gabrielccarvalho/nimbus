@@ -266,6 +266,17 @@ describe("describeYtDlpError", () => {
     expect(error.details).toEqual({ botCheck: true })
   })
 
+  it("asks the importer's browser when a relayed request is bot-checked", () => {
+    const error = describeYtDlpError(
+      "ERROR: [youtube] abc: Sign in to confirm you're not a bot",
+      { relayed: true, withCookies: true }
+    )
+    expect(error.message).toBe(
+      "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again."
+    )
+    expect(error.details).toEqual({ botCheck: true })
+  })
+
   it("marks the bot check so it can be retried through the browser", () => {
     expect(
       describeYtDlpError(

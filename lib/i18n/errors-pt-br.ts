@@ -97,6 +97,8 @@ const downloads: Record<string, string> = {
     "O YouTube pede login para confirmar que não é um robô. Defina YTDLP_COOKIES_FROM_BROWSER com um navegador em que você está conectado (dia, chrome, safari, firefox, ...) no .env.local, reinicie e tente de novo.",
   "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and import the link again.":
     "O YouTube quer confirmar que não é um robô. Instale a extensão do Nimbus e importe o link de novo.",
+  "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again.":
+    "O YouTube está pedindo ao seu navegador para confirmar que não é um robô. Abra o YouTube neste navegador e importe o link de novo.",
   "This video is private": "Este vídeo é privado",
   "This video is for channel members only":
     "Este vídeo é só para membros do canal",
