@@ -211,6 +211,13 @@
       "when": 1795883198681,
       "tag": "0029_remarkable_black_widow",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1795883543994,
+      "tag": "0030_secret_masque",
+      "breakpoints": true
     }
   ]
 }

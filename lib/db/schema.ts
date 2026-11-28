@@ -27,6 +27,14 @@ import type { TextOverlay } from "@/features/captions/overlay"
 import type { CaptionOverrides, ClipStatus } from "@/features/clips/schema"
 import type { Beat, ClipEffects } from "@/features/effects/schema"
 import type { JobStatus, JobType } from "@/features/jobs/schema"
+import type {
+  RelayRequest,
+  RelayResponse,
+  RelayTaskKind,
+  RelayTaskStatus,
+  TransferRequest,
+  TransferResult,
+} from "@/features/relay/schema"
 import { FILL_LAYOUT, type LayoutInput } from "@/features/layout/schema"
 import type { PlanId, UsageKind } from "@/features/accounts/schema"
 import type { AudioMix, MusicTrackStatus } from "@/features/music/schema"
@@ -547,6 +555,34 @@ export const jobs = pgTable(
   (t) => [
     index("jobs_status_run_after_idx").on(t.status, t.runAfter),
     index("jobs_project_idx").on(t.projectId),
+  ]
+)
+
+export const relayTasks = pgTable(
+  "relay_tasks",
+  {
+    id: text("id").primaryKey(),
+    jobId: text("job_id")
+      .notNull()
+      .references(() => jobs.id, { onDelete: "cascade" }),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<RelayTaskKind>().notNull(),
+    request: jsonb("request").$type<RelayRequest | TransferRequest>().notNull(),
+    status: text("status")
+      .$type<RelayTaskStatus>()
+      .notNull()
+      .default("pending"),
+    result: jsonb("result").$type<RelayResponse | TransferResult>(),
+    error: text("error"),
+    createdAt: timestamptz("created_at").notNull().defaultNow(),
+    claimedAt: timestamptz("claimed_at"),
+    finishedAt: timestamptz("finished_at"),
+  },
+  (t) => [
+    index("relay_tasks_user_status_idx").on(t.userId, t.status, t.createdAt),
+    index("relay_tasks_job_idx").on(t.jobId),
   ]
 )
 
