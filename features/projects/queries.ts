@@ -6,6 +6,7 @@ import { getDb, type Db } from "@/lib/db"
 import { mediaUrl, slugify } from "@/lib/format"
 
 import { getSession, requireViewer } from "../accounts/session"
+import { isYouTubeUrl } from "../downloads/url"
 import { claudeAvailable, transcriptionAvailable } from "../accounts/usage"
 import { normalizeLoudness } from "../analysis/loudness"
 import { signalsRepository } from "../analysis/repository"
@@ -79,6 +80,13 @@ export async function listRecentProjects(limit = 5) {
 export async function countProjects() {
   await connection()
   return projectRepository(getDb()).count(await viewerWorkspaceId())
+}
+
+export async function hasDownloadingYouTubeImport() {
+  await connection()
+  const { user } = await requireViewer()
+  const urls = await projectRepository(getDb()).downloadingUrls(user.id)
+  return urls.some(isYouTubeUrl)
 }
 
 export async function getProject(id: string) {

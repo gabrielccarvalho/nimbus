@@ -23,6 +23,7 @@ import { getMessages } from "@/lib/i18n/server"
 import { requireViewer } from "@/features/accounts/session"
 import { listProjects } from "@/features/projects/queries"
 import { getImportDefaults } from "@/features/settings/queries"
+import { relaysYouTube } from "@/features/relay/enabled"
 import { getEnv } from "@/lib/env"
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -44,6 +45,7 @@ export default async function ProjectsPage() {
     getMessages(shell),
   ])
   const t = messages.home
+  const env = getEnv()
   const items = projects.map((p) => ({
     id: p.id,
     name: p.name,
@@ -80,9 +82,17 @@ export default async function ProjectsPage() {
           {t.lede} <b className="font-medium text-foreground">{t.promise}</b>
         </PageLede>
         <ImportCard
-          maxBytes={getEnv().MAX_UPLOAD_BYTES}
+          maxBytes={env.MAX_UPLOAD_BYTES}
           defaults={defaults.defaults}
           claudeAvailable={defaults.claudeAvailable}
+          extension={
+            relaysYouTube()
+              ? {
+                  chromeUrl: env.NEXT_PUBLIC_NIMBUS_EXTENSION_CHROME_URL,
+                  firefoxUrl: env.NEXT_PUBLIC_NIMBUS_EXTENSION_FIREFOX_URL,
+                }
+              : undefined
+          }
         />
         {waiting && <NeedsYouBanner project={waiting} />}
         {items.length === 0 ? (

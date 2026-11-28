@@ -49,6 +49,8 @@ const envFields = z.object({
   YOUTUBE_VIA_EXTENSION: z
     .enum(["never", "fallback", "always"])
     .default("fallback"),
+  NEXT_PUBLIC_NIMBUS_EXTENSION_CHROME_URL: z.url().optional(),
+  NEXT_PUBLIC_NIMBUS_EXTENSION_FIREFOX_URL: z.url().optional(),
   FAKE_DOWNLOAD_FILE: z.string().min(1).optional(),
   HIGHLIGHT_SELECTOR: z
     .enum(["anthropic", "manual", "heuristic"])

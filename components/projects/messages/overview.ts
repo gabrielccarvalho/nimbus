@@ -87,6 +87,13 @@ export const overview = defineMessages({
       defaultOption: (name: string) => `Default · ${name}`,
       rights: "Only import videos you own or have the rights to use.",
       started: "Download started",
+      extension: {
+        install: "Install the Nimbus extension to import from YouTube",
+        chrome: "Chrome",
+        firefox: "Firefox",
+        unsupported:
+          "Import YouTube links from Chrome or Firefox, or upload the file",
+      },
     },
     uploader: {
       rejections: {
@@ -463,6 +470,13 @@ export const overview = defineMessages({
       defaultOption: (name: string) => `Padrão · ${name}`,
       rights: "Importe só vídeos que são seus ou que você tem direito de usar.",
       started: "Download iniciado",
+      extension: {
+        install: "Instale a extensão do Nimbus para importar do YouTube",
+        chrome: "Chrome",
+        firefox: "Firefox",
+        unsupported:
+          "Importe links do YouTube pelo Chrome ou Firefox, ou envie o arquivo",
+      },
     },
     uploader: {
       rejections: {

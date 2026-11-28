@@ -24,12 +24,14 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Spinner } from "@/components/ui/spinner"
+import { isYouTubeUrl } from "@/features/downloads/url"
 import { importFromUrlAction } from "@/features/downloads/actions"
 import type { ImportOptions, SelectorMode } from "@/features/projects/schema"
 import { formatBytes } from "@/lib/format"
 import { useLocale } from "@/lib/i18n/client"
 import { common } from "@/lib/i18n/common"
 
+import { notifyPending, useNimbusExtension } from "./nimbus-extension"
 import { overview } from "./messages/overview"
 import { ACCEPT, UploadProgress, useRecordingUpload } from "./project-uploader"
 
@@ -77,14 +79,55 @@ function OptionSelect({
   )
 }
 
+function ExtensionPrompt({
+  chromeUrl,
+  firefoxUrl,
+}: {
+  chromeUrl?: string
+  firefoxUrl?: string
+}) {
+  const { status } = useNimbusExtension()
+  const t = overview[useLocale()].importCard.extension
+  if (status === "unsupported") {
+    return <p className="text-[13px] text-tertiary">{t.unsupported}</p>
+  }
+  if (status !== "missing") return null
+  return (
+    <p className="text-[13px] text-tertiary">
+      {t.install}
+      {[
+        [t.chrome, chromeUrl],
+        [t.firefox, firefoxUrl],
+      ].map(
+        ([label, href]) =>
+          href && (
+            <React.Fragment key={label}>
+              {" · "}
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="font-medium text-foreground underline underline-offset-3"
+              >
+                {label}
+              </a>
+            </React.Fragment>
+          )
+      )}
+    </p>
+  )
+}
+
 export function ImportCard({
   maxBytes,
   defaults,
   claudeAvailable,
+  extension,
 }: {
   maxBytes: number
   defaults: { language: string; selectorMode: SelectorMode }
   claudeAvailable: boolean
+  extension?: { chromeUrl?: string; firefoxUrl?: string }
 }) {
   const router = useRouter()
   const [options, setOptions] = React.useState<ImportOptions>({})
@@ -122,6 +165,7 @@ export function ImportCard({
         return
       }
       setError(null)
+      if (extension && isYouTubeUrl(url)) notifyPending(true)
       toast.success(t.started)
       router.push(`/projects/${result.value.projectId}`)
     })
@@ -196,6 +240,9 @@ export function ImportCard({
                   {t.browse}
                 </DropzoneTrigger>
               </div>
+              {extension && isYouTubeUrl(url) && (
+                <ExtensionPrompt {...extension} />
+              )}
               {error && <FieldError>{error}</FieldError>}
             </form>
           </>

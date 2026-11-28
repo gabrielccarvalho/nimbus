@@ -145,6 +145,19 @@ export function projectRepository(db: Db) {
       return row?.count ?? 0
     },
 
+    async downloadingUrls(importedBy: string) {
+      const rows = await db
+        .select({ sourceUrl: projects.sourceUrl })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.importedBy, importedBy),
+            eq(projects.status, "downloading")
+          )
+        )
+      return rows.flatMap((row) => (row.sourceUrl ? [row.sourceUrl] : []))
+    },
+
     async searchIndex(workspaceId: string, { limit = 500 } = {}) {
       const [projectRows, clipRows] = await Promise.all([
         db

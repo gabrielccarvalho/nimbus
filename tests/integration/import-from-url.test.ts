@@ -54,4 +54,14 @@ describe("importFromUrl", () => {
       (await projectRepository(env.db).get(projectId))?.importedBy
     ).toBeNull()
   })
+
+  it("lists the links of the importer's downloads", async () => {
+    const { userId, workspaceId } = await account()
+    const other = await account()
+    await importFromUrl(env.db, url, {}, workspaceId, userId)
+    await importFromUrl(env.db, url + "x", {}, other.workspaceId, other.userId)
+    expect(await projectRepository(env.db).downloadingUrls(userId)).toEqual([
+      url,
+    ])
+  })
 })
