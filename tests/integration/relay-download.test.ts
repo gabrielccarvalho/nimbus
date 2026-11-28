@@ -180,6 +180,7 @@ function fakeExtension(
     formats?: Format[]
     parts?: Map<string, Buffer>
     transfer?: "fail"
+    transferDelayMs?: number
     finish?: (task: RelayTask) => boolean
   } = {}
 ) {
@@ -213,11 +214,20 @@ function fakeExtension(
     }
   }
   const seen: RelayTask[] = []
+  const late: Promise<unknown>[] = []
   const loop = (async () => {
     while (running) {
       for (const task of await repo.claim(userId, 4)) {
         seen.push(task)
         if (options.finish && !options.finish(task)) continue
+        if (task.kind === "transfer" && options.transferDelayMs) {
+          late.push(
+            sleep(options.transferDelayMs).then(() =>
+              repo.finish(task.id, userId, answer(task))
+            )
+          )
+          continue
+        }
         await repo.finish(task.id, userId, answer(task))
       }
       await sleep(5)
@@ -228,6 +238,7 @@ function fakeExtension(
     async stop() {
       running = false
       await loop
+      await Promise.allSettled(late)
     },
   }
   return extension
@@ -236,7 +247,11 @@ function fakeExtension(
 function relay(
   ids: { userId: string; jobId: string },
   storage: StorageAdapter,
-  options: { firstPickupMs?: number; fetchMs?: number } = {}
+  options: {
+    firstPickupMs?: number
+    fetchMs?: number
+    transferMs?: number
+  } = {}
 ) {
   return new RelayDownloader({
     db: env.db,
@@ -248,6 +263,7 @@ function relay(
     timing: {
       pollMs: 10,
       ...(options.fetchMs && { fetchMs: options.fetchMs }),
+      ...(options.transferMs && { transferMs: options.transferMs }),
     },
   })
 }
@@ -372,6 +388,27 @@ describe("RelayDownloader", () => {
     expect(await ids.repo.claim(ids.userId, 10)).toEqual([])
     expect(extension.seen.every((t) => t.kind === "fetch")).toBe(true)
     expect(calls.targets).toEqual([])
+  })
+
+  it("gives a claimed part as long as its size needs at 256 KiB/s", async () => {
+    // 64 KiB parts get 250 ms, five times the 50 ms floor.
+    const download = async (transferDelayMs: number) => {
+      const ids = await setup()
+      const { storage, parts } = memoryStorage(64 * 1024)
+      const extension = fakeExtension(ids.userId, { parts, transferDelayMs })
+      try {
+        return await relay(ids, storage, { transferMs: 50 }).download({
+          url: YOUTUBE,
+          dir: path.join(env.scratchDir, `download-${transferDelayMs}`),
+          maxBytes: 1024 ** 3,
+        })
+      } finally {
+        await extension.stop()
+      }
+    }
+
+    expect(path.basename(await download(150))).toBe("source.mp4")
+    await expect(download(600)).rejects.toEqual(relayError)
   })
 
   it("aborts open uploads when a transfer task fails", async () => {

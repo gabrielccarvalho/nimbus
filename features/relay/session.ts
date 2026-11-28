@@ -37,8 +37,10 @@ export const RELAY_TIMING: RelayTiming = {
   pollMs: 300,
 }
 
+const MIN_TRANSFER_BYTES_PER_SECOND = 256 * 1024
+
 type Waiter = {
-  kind: RelayTaskKind
+  limitMs: number
   since: number
   claimedAt: number | null
   resolve: (result: unknown) => void
@@ -75,16 +77,26 @@ export class RelaySession {
   }
 
   fetch(request: RelayRequest, signal?: AbortSignal) {
-    return this.run("fetch", request, signal) as Promise<RelayResponse>
+    return this.run(
+      "fetch",
+      request,
+      this.options.timing.fetchMs,
+      signal
+    ) as Promise<RelayResponse>
   }
 
   transfer(request: TransferRequest) {
-    return this.run("transfer", request) as Promise<TransferResult>
+    const limitMs = Math.max(
+      this.options.timing.transferMs,
+      (request.partSize / MIN_TRANSFER_BYTES_PER_SECOND) * 1000
+    )
+    return this.run("transfer", request, limitMs) as Promise<TransferResult>
   }
 
   private async run(
     kind: RelayTaskKind,
     request: RelayRequest | TransferRequest,
+    limitMs: number,
     signal?: AbortSignal
   ) {
     if (this.failure) throw this.failure
@@ -101,7 +113,7 @@ export class RelaySession {
     return new Promise((resolve, reject) => {
       if (this.failure) return reject(this.failure)
       this.waiters.set(task.id, {
-        kind,
+        limitMs,
         since: Date.now(),
         claimedAt: null,
         resolve,
@@ -169,10 +181,9 @@ export class RelaySession {
         waiter.resolve(task.result)
         continue
       }
-      const limit = waiter.kind === "fetch" ? timing.fetchMs : timing.transferMs
       const stale =
         task.status === "claimed"
-          ? now - waiter.claimedAt! > limit
+          ? now - waiter.claimedAt! > waiter.limitMs
           : !this.claimed
             ? now - this.startedAt! > timing.firstPickupMs
             : inFlight === 0 &&
