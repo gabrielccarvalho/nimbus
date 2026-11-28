@@ -104,3 +104,13 @@ The owner picked the extension route; the relay was the recommended build and th
 - YouTube can bind media URLs or require tokens in ways the browser fetch doesn't satisfy (for example SABR-only formats or a media PO token). yt-dlp's client choice usually avoids those; if it stops, the extension would need the media token too.
 - Chrome store rejection (see Distribution).
 - Long transfers depend on the browser staying open; closing it fails the step, and a retry resumes from the parts already uploaded only if the builder keeps the multipart upload open across retries.
+
+## Changed during the build
+
+- **Pairing** is a content script on `https://heycamps.dev` and `http://localhost:3000` plus `window.postMessage`, not `externally_connectable`, which Firefox lacks. The content script checks `event.source` and the origin and relays to the background script. There are no extension ids to configure; the store links come from `NEXT_PUBLIC_NIMBUS_EXTENSION_CHROME_URL` and `_FIREFOX_URL`.
+- **Token**: the HMAC is domain-separated from upload tokens, though it uses the same `NIMBUS_SECRET_KEY`. A 401 from the task routes makes the extension drop the token and stop polling until the page pairs it again.
+- **Keep-alive**: the page asks the server every 60 seconds, through a server action, whether an import is queued or running, and tells the extension. The extension keeps polling while it heard "pending" in the last 2 minutes or the server's last answer said so, so a worker started after the page still finds it awake.
+- **Waiting**: first pickup 10 minutes. After the first claim, a task pending for 2 minutes with nothing moving, or claimed and not finished (fetch 60 s; transfer `max(5 min, part size / 256 KiB/s)`), fails the step with the install-the-extension error.
+- **Transfers**: one `transfer` task per multipart part, for per-part progress and timeouts.
+- **Permissions**: no cookies permission; host permissions are the YouTube hosts, the two Nimbus origins and `https://*.r2.cloudflarestorage.com/*`.
+- **Hosted bot-check copy** tells people to install the extension instead of editing `.env.local`.

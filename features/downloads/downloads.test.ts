@@ -255,6 +255,17 @@ describe("describeYtDlpError", () => {
     expect(error.message).toMatch(/still wants a sign-in/)
   })
 
+  it("points hosted instances at the extension instead of cookies", () => {
+    const error = describeYtDlpError(
+      "ERROR: [youtube] abc: Sign in to confirm you're not a bot",
+      { viaExtension: true }
+    )
+    expect(error.message).toBe(
+      "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and import the link again."
+    )
+    expect(error.details).toEqual({ botCheck: true })
+  })
+
   it("marks the bot check so it can be retried through the browser", () => {
     expect(
       describeYtDlpError(

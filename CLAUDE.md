@@ -65,21 +65,22 @@ Don't silence it. Fix the code, or add the path to that rule's `allow` map with 
 
 ## Commands
 
-| Command                                    | Purpose                                           |
-| ------------------------------------------ | ------------------------------------------------- |
-| `pnpm dev`                                 | Next + worker (concurrently)                      |
-| `pnpm lint` / `pnpm typecheck`             | Quality gates                                     |
-| `pnpm check:guidelines`                    | Architecture, design-system and page rules        |
-| `pnpm test`                                | Unit + integration                                |
-| `pnpm test:unit` / `pnpm test:integration` | Single layer                                      |
-| `pnpm test:e2e`                            | Playwright (fake transcriber, heuristic selector) |
-| `pnpm test:heavy`                          | Real Groq (skips without `GROQ_API_KEY`)          |
-| `pnpm test:s3`                             | Storage contract on MinIO (skips if down)         |
-| `pnpm test:coverage`                       | Coverage with thresholds                          |
-| `pnpm run doctor`                          | System dependency check                           |
-| `pnpm db:generate` / `pnpm db:migrate`     | Drizzle migrations                                |
-| `pnpm storage:push`                        | Copy `DATA_DIR` media into the S3 bucket          |
-| `pnpm fixtures`                            | Generate test videos                              |
+| Command                                    | Purpose                                                |
+| ------------------------------------------ | ------------------------------------------------------ |
+| `pnpm dev`                                 | Next + worker (concurrently)                           |
+| `pnpm lint` / `pnpm typecheck`             | Quality gates                                          |
+| `pnpm check:guidelines`                    | Architecture, design-system and page rules             |
+| `pnpm test`                                | Unit + integration                                     |
+| `pnpm test:unit` / `pnpm test:integration` | Single layer                                           |
+| `pnpm test:e2e`                            | Playwright (fake transcriber, heuristic selector)      |
+| `pnpm test:heavy`                          | Real Groq (skips without `GROQ_API_KEY`)               |
+| `pnpm test:s3`                             | Storage contract on MinIO (skips if down)              |
+| `pnpm test:coverage`                       | Coverage with thresholds                               |
+| `pnpm run doctor`                          | System dependency check                                |
+| `pnpm db:generate` / `pnpm db:migrate`     | Drizzle migrations                                     |
+| `pnpm storage:push`                        | Copy `DATA_DIR` media into the S3 bucket               |
+| `pnpm extension:build`                     | Build the browser extension zips into `extension/dist` |
+| `pnpm fixtures`                            | Generate test videos                                   |
 
 ## Docs
 

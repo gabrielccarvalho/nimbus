@@ -1,5 +1,5 @@
 import { createWriteStream } from "node:fs"
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { cp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 import { pipeline } from "node:stream/promises"
 import { fileURLToPath } from "node:url"
@@ -35,9 +35,22 @@ function forBrowser(manifest: Manifest, browser: "chrome" | "firefox") {
       }
 }
 
+async function files(dir: string, prefix = ""): Promise<string[]> {
+  const found: string[] = []
+  for (const entry of (await readdir(dir, { withFileTypes: true })).sort(
+    (a, b) => a.name.localeCompare(b.name)
+  )) {
+    const name = `${prefix}${entry.name}`
+    if (entry.isDirectory())
+      found.push(...(await files(path.join(dir, entry.name), `${name}/`)))
+    else found.push(name)
+  }
+  return found
+}
+
 async function zip(dir: string, out: string) {
   const file = new yazl.ZipFile()
-  for (const name of (await readdir(dir)).sort())
+  for (const name of await files(dir))
     file.addBuffer(await readFile(path.join(dir, name)), name, {
       mtime: ZIP_MTIME,
     })
@@ -64,6 +77,9 @@ for (const browser of ["chrome", "firefox"] as const) {
     target: ["chrome120", "firefox140"],
     legalComments: "none",
     logLevel: "warning",
+  })
+  await cp(path.join(root, "icons"), path.join(outdir, "icons"), {
+    recursive: true,
   })
   await writeFile(
     path.join(outdir, "manifest.json"),

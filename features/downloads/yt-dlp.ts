@@ -36,6 +36,7 @@ export type YtDlpOptions = {
   cookiesFromBrowser?: string
   cookiesFile?: string
   exportCookies?: () => Promise<ExportedCookies>
+  viaExtension?: boolean
   // Relay mode: a request may wait timeoutMs for the importer's browser, and
   // the relay session rather than a fixed timeout ends a stalled call.
   proxy?: { url: string; timeoutMs: number }
@@ -114,7 +115,10 @@ export class YtDlpDownloader implements Downloader {
   }
 
   private describeError(stderr: string) {
-    return describeYtDlpError(stderr, { withCookies: this.hasCookies() })
+    return describeYtDlpError(stderr, {
+      withCookies: this.hasCookies(),
+      viaExtension: this.options.viaExtension,
+    })
   }
 
   async info(url: string, signal?: AbortSignal): Promise<VideoInfo> {

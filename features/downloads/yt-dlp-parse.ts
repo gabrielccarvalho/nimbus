@@ -231,14 +231,19 @@ export function ytDlpAgeDays(version: string, now = new Date()): number | null {
 
 export function describeYtDlpError(
   stderr: string,
-  { withCookies = false }: { withCookies?: boolean } = {}
+  {
+    withCookies = false,
+    viaExtension = false,
+  }: { withCookies?: boolean; viaExtension?: boolean } = {}
 ): AppError {
   if (/not a bot/i.test(stderr)) {
     return new AppError(
       "DEPENDENCY_MISSING",
-      withCookies
-        ? "YouTube still wants a sign-in to confirm this isn't a bot. Sign in to YouTube in the browser set in YTDLP_COOKIES_FROM_BROWSER (or refresh YTDLP_COOKIES) and try again."
-        : "YouTube wants a sign-in to confirm this isn't a bot. Set YTDLP_COOKIES_FROM_BROWSER to a browser you're signed in to (dia, chrome, safari, firefox, ...) in .env.local, restart, and try again.",
+      viaExtension
+        ? "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and import the link again."
+        : withCookies
+          ? "YouTube still wants a sign-in to confirm this isn't a bot. Sign in to YouTube in the browser set in YTDLP_COOKIES_FROM_BROWSER (or refresh YTDLP_COOKIES) and try again."
+          : "YouTube wants a sign-in to confirm this isn't a bot. Set YTDLP_COOKIES_FROM_BROWSER to a browser you're signed in to (dia, chrome, safari, firefox, ...) in .env.local, restart, and try again.",
       { details: { botCheck: true } }
     )
   }

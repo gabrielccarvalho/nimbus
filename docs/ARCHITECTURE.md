@@ -111,6 +111,8 @@ components/
   <domain>/          app-specific composites (projects, clips, captions, layout-fields…)
                      each with its messages.ts: the en-US and pt-BR text of that area
 features/<name>/     domain logic per feature
+                     features/relay: the YouTube relay (proxy, tasks, session, extension token)
+extension/           the Nimbus browser extension (Chrome and Firefox), built by `pnpm extension:build`
 lib/                 db, env, logger, storage, sse, result/errors, i18n, utils
 worker/              worker entry point
 scripts/             doctor, fixtures, migrations, storage push
@@ -119,6 +121,12 @@ docs/
 ```
 
 Import direction: `app → components → features → lib`. `features` never imports `app` or `components`. `lib` never imports runtime code from `features`; the one exception is `lib/db/schema.ts`, which imports domain _types_ (`import type`) for JSON columns.
+
+## YouTube relay
+
+On hosted instances YouTube answers datacenter addresses with a bot check, so the worker doesn't download YouTube links itself (ADR-0096). `features/downloads/relay.ts` runs yt-dlp through the local proxy in `features/relay/proxy.ts`, which writes each request as a `relay_tasks` row. The browser extension of the user who imported the link (`projects.imported_by`) picks the rows up from `GET /api/extension/tasks`, performs them from the user's connection and posts the result to `POST /api/extension/tasks/[id]`; for the media itself it uploads each part to the bucket with a presigned URL. Worker and extension never talk directly: Vercel Daemons take no inbound connections, so everything goes through the web app and Postgres.
+
+The extension authenticates with a token (`features/relay/token.ts`): an HMAC of the user id and expiry, 12 hours, domain-separated from the upload tokens although both use `NIMBUS_SECRET_KEY`. It is not a cookie, and a 401 makes the extension forget it. Pairing is a content script on `https://heycamps.dev` and `http://localhost:3000`: the page posts a message with `window.postMessage`, the content script checks `event.source` and origin and passes it on. `externally_connectable` would need no content script but Firefox doesn't support it. The page re-checks every 60 seconds, through a server action, whether an import is waiting, so the extension polls only then and Neon can sleep. The extension needs no cookies and fetches only the hosts it lists (`*.youtube.com`, `*.googlevideo.com`, `*.ytimg.com`, `youtubei.googleapis.com`) with `credentials: "omit"`.
 
 ## Adapter interfaces
 

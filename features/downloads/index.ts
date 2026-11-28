@@ -21,7 +21,11 @@ export function getDownloader(
   const browser = env.YTDLP_COOKIES_FROM_BROWSER
     ? parseBrowserSpec(env.YTDLP_COOKIES_FROM_BROWSER)
     : null
+  const mode =
+    env.STORAGE_BACKEND === "s3" ? env.YOUTUBE_VIA_EXTENSION : "never"
+  const viaExtension = mode !== "never"
   const direct = new YtDlpDownloader({
+    viaExtension,
     binary: env.YTDLP_PATH,
     ffmpeg: env.FFMPEG_PATH,
     cookiesFromBrowser: browser ? undefined : env.YTDLP_COOKIES_FROM_BROWSER,
@@ -32,13 +36,7 @@ export function getDownloader(
         : undefined),
     exportCookies: browser ? () => exportBrowserCookies(browser) : undefined,
   })
-  if (
-    !options.jobId ||
-    env.STORAGE_BACKEND !== "s3" ||
-    env.YOUTUBE_VIA_EXTENSION === "never"
-  ) {
-    return direct
-  }
+  if (!options.jobId || mode === "never") return direct
   // The importer's browser never gets the server's YouTube cookies.
   const relay = options.relayUserId
     ? new RelayDownloader({
@@ -49,5 +47,5 @@ export function getDownloader(
         storage: getStorage(),
       })
     : new UnavailableRelay()
-  return new FallbackDownloader(direct, relay, env.YOUTUBE_VIA_EXTENSION)
+  return new FallbackDownloader(direct, relay, mode)
 }

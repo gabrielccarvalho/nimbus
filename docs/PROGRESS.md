@@ -554,12 +554,24 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] The transcript is saved after every chunk; a skipped run keeps the words received, and never replaces a transcript that reaches further
 - [x] Resume from the last saved chunk on a retry or re-run, unless the audio track or language setting changed (migration 0028)
 
+### Phase 53: YouTube imports through the Nimbus extension (ADR-0096, ADR-0097)
+
+- [x] `projects.imported_by` records who imported a link; relay tasks route to that user only
+- [x] Local proxy hands yt-dlp's requests to `relay_tasks`; the importer's browser performs them and uploads the streams to the bucket in parts; the worker merges and goes on to probe
+- [x] `YOUTUBE_VIA_EXTENSION` (`never | fallback | always`), a waiting state on the overview with timeouts, hosted bot-check copy that points at the extension
+- [x] Extension in `extension/` for Chrome and Firefox (content-script pairing, host allowlist, no cookies), `pnpm extension:build`, icons
+- [x] Import card prompts for the extension on YouTube links and links the store pages
+- [ ] Production end to end on https://heycamps.dev with the unpacked extension, `YOUTUBE_VIA_EXTENSION=always` and the worker scaled up
+- [ ] Extension reviewed and published on the Chrome Web Store and Firefox Add-ons (needs the owner's developer accounts; Chrome may reject it, see ADR-0096)
+
 ### Phase 50: Link previews (ADR-0091)
 
 - [x] One 1200×630 preview image from `next/og`, Open Graph and Twitter tags in the request's language, crawlers let through the proxy
 - [ ] Checked in the real apps: WhatsApp, Discord, X, LinkedIn (needs the production URL; LinkedIn's Post Inspector and X's card validator refresh their caches)
 
 ### Not verified
+
+- The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 
 - Joined clips on a real recording: rendering was checked with real ffmpeg on the 20 s fixture, and the editor through component tests, not by hand in a browser. How long the preview stalls at a cut on a multi-hour proxy is unknown.
 - Whether Claude proposes good joined clips: the prompt change was tested against parsing and post-processing only, no real selection was run.
