@@ -51,6 +51,16 @@ export function isPublicUrl(input: string) {
   }
 }
 
+export function isYouTubeUrl(input: string) {
+  const host = URL.parse(input)?.hostname.toLowerCase()
+  if (!host) return false
+  return (
+    host === "youtu.be" ||
+    host === "youtube.com" ||
+    host.endsWith(".youtube.com")
+  )
+}
+
 export function placeholderName(url: string) {
   const { hostname, pathname, searchParams } = new URL(url)
   const site = hostname.replace(/^(www|m)\./, "")

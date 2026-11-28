@@ -43,6 +43,59 @@ export function parseInfo(json: string): VideoInfo {
   }
 }
 
+export type ResolvedFormat = {
+  url: string
+  bytes: number
+  ext: string
+  video: boolean
+  audio: boolean
+}
+
+const RESOLVE_FIELDS = "url,filesize,vcodec,acodec,ext,protocol"
+
+// The first line lists the merged formats, the second the single selected one.
+export const RESOLVE_TEMPLATES = [
+  `%(requested_formats.:.{${RESOLVE_FIELDS}})j`,
+  `%(.{${RESOLVE_FIELDS}})j`,
+]
+
+export function parseResolvedFormats(stdout: string): ResolvedFormat[] {
+  let requested: unknown
+  let selected: unknown
+  try {
+    const [first, second] = stdout.trim().split(/\r?\n/)
+    requested = JSON.parse(first ?? "")
+    selected = JSON.parse(second ?? "")
+  } catch {
+    throw new AppError("EXTERNAL", "yt-dlp returned unreadable video details")
+  }
+  const raw =
+    Array.isArray(requested) && requested.length > 0 ? requested : [selected]
+  return raw.map((format) => {
+    const { url, filesize, vcodec, acodec, ext, protocol } = (format ??
+      {}) as Record<string, unknown>
+    if (typeof url !== "string" || typeof ext !== "string") {
+      throw new AppError("EXTERNAL", "yt-dlp returned unreadable video details")
+    }
+    if (protocol !== "https" && protocol !== "http") {
+      throw new AppError(
+        "UNSUPPORTED_MEDIA",
+        "This video's formats can't be fetched through the browser"
+      )
+    }
+    const bytes =
+      typeof filesize === "number" && filesize > 0
+        ? filesize
+        : Number(URL.parse(url)?.searchParams.get("clen"))
+    if (!Number.isSafeInteger(bytes) || bytes <= 0) {
+      throw new AppError("EXTERNAL", "YouTube didn't report this video's size")
+    }
+    const has = (codec: unknown) =>
+      typeof codec === "string" && codec !== "none"
+    return { url, bytes, ext, video: has(vcodec), audio: has(acodec) }
+  })
+}
+
 export function parseHeatmap(raw: unknown): AudiencePoint[] {
   if (!Array.isArray(raw)) return []
   const points: AudiencePoint[] = []
@@ -185,7 +238,8 @@ export function describeYtDlpError(
       "DEPENDENCY_MISSING",
       withCookies
         ? "YouTube still wants a sign-in to confirm this isn't a bot. Sign in to YouTube in the browser set in YTDLP_COOKIES_FROM_BROWSER (or refresh YTDLP_COOKIES) and try again."
-        : "YouTube wants a sign-in to confirm this isn't a bot. Set YTDLP_COOKIES_FROM_BROWSER to a browser you're signed in to (dia, chrome, safari, firefox, ...) in .env.local, restart, and try again."
+        : "YouTube wants a sign-in to confirm this isn't a bot. Set YTDLP_COOKIES_FROM_BROWSER to a browser you're signed in to (dia, chrome, safari, firefox, ...) in .env.local, restart, and try again.",
+      { details: { botCheck: true } }
     )
   }
   for (const [pattern, code, message] of KNOWN_ERRORS) {

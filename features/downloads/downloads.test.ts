@@ -1,12 +1,18 @@
 import { describe, expect, it, vi } from "vitest"
 
 import type { DownloadProgress } from "./downloader"
-import { isPublicUrl, parseVideoUrl, placeholderName } from "./url"
+import {
+  isPublicUrl,
+  isYouTubeUrl,
+  parseVideoUrl,
+  placeholderName,
+} from "./url"
 import {
   describeYtDlpError,
   parseHeatmap,
   parseInfo,
   parseProgressLine,
+  parseResolvedFormats,
   downloadProgress,
   ytDlpAgeDays,
 } from "./yt-dlp-parse"
@@ -160,6 +166,19 @@ describe("progress", () => {
   })
 })
 
+describe("isYouTubeUrl", () => {
+  it.each([
+    ["https://www.youtube.com/watch?v=abc", true],
+    ["https://m.youtube.com/watch?v=abc", true],
+    ["https://youtu.be/abc", true],
+    ["https://www.twitch.tv/videos/1", false],
+    ["https://notyoutube.com/watch?v=abc", false],
+    ["not a url", false],
+  ])("%s → %s", (url, expected) => {
+    expect(isYouTubeUrl(url)).toBe(expected)
+  })
+})
+
 describe("ytDlpAgeDays", () => {
   it("reads the release date from the version", () => {
     const now = new Date("2026-11-27T12:00:00Z")
@@ -234,5 +253,65 @@ describe("describeYtDlpError", () => {
     )
     expect(error.code).toBe("DEPENDENCY_MISSING")
     expect(error.message).toMatch(/still wants a sign-in/)
+  })
+
+  it("marks the bot check so it can be retried through the browser", () => {
+    expect(
+      describeYtDlpError(
+        "ERROR: [youtube] abc: Sign in to confirm you're not a bot"
+      ).details
+    ).toEqual({ botCheck: true })
+    expect(
+      describeYtDlpError("ERROR: Video unavailable").details
+    ).toBeUndefined()
+  })
+})
+
+describe("parseResolvedFormats", () => {
+  const video = {
+    url: "https://rr1.googlevideo.com/videoplayback?itag=137&clen=1000",
+    filesize: 900,
+    vcodec: "avc1.640028",
+    acodec: "none",
+    ext: "mp4",
+    protocol: "https",
+  }
+  const audio = {
+    url: "https://rr1.googlevideo.com/videoplayback?itag=140&clen=200",
+    vcodec: "none",
+    acodec: "mp4a.40.2",
+    ext: "m4a",
+    protocol: "https",
+  }
+
+  it("reads the requested video and audio formats", () => {
+    const stdout = `${JSON.stringify([video, audio])}\n${JSON.stringify({ ext: "mp4" })}\n`
+    expect(parseResolvedFormats(stdout)).toEqual([
+      { url: video.url, bytes: 900, ext: "mp4", video: true, audio: false },
+      { url: audio.url, bytes: 200, ext: "m4a", video: false, audio: true },
+    ])
+  })
+
+  it("falls back to the single selected format", () => {
+    const single = {
+      ...video,
+      url: "https://x.googlevideo.com/v?itag=18",
+      acodec: "mp4a.40.2",
+    }
+    expect(parseResolvedFormats(`[]\n${JSON.stringify(single)}\n`)).toEqual([
+      { url: single.url, bytes: 900, ext: "mp4", video: true, audio: true },
+    ])
+  })
+
+  it("refuses formats without an exact size or over a manifest", () => {
+    const unsized = { ...audio, url: "https://x.googlevideo.com/v?itag=140" }
+    expect(() =>
+      parseResolvedFormats(`[]\n${JSON.stringify(unsized)}`)
+    ).toThrow(/didn't report/)
+    const manifest = { ...video, protocol: "m3u8_native" }
+    expect(() =>
+      parseResolvedFormats(`[]\n${JSON.stringify(manifest)}`)
+    ).toThrow(/can't be fetched through the browser/)
+    expect(() => parseResolvedFormats("nonsense")).toThrow(/unreadable/)
   })
 })

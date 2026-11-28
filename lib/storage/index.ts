@@ -74,6 +74,8 @@ export const storageKeys = {
     `music/${workspaceId}/${trackId}.${ext}`,
   musicPrefix: (workspaceId: string) => `music/${workspaceId}`,
   uploadTemp: (id: string) => `tmp/uploads/${id}.part`,
+  relayStream: (jobId: string, index: number) =>
+    `tmp/downloads/${jobId}/relay-${index}.part`,
 }
 
 const SERVABLE_KEY =

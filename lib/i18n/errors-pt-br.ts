@@ -113,6 +113,14 @@ const downloads: Record<string, string> = {
     "O yt-dlp não encontrou nada que consiga reproduzir neste vídeo, o que normalmente quer dizer que ele está desatualizado. Atualize (brew upgrade yt-dlp) e tente de novo.",
   "Download failed": "Falha no download",
   "Download was cancelled": "O download foi cancelado",
+  "Open Nimbus in a browser with the Nimbus extension installed, then try again.":
+    "Abra o Nimbus em um navegador com a extensão do Nimbus instalada e tente de novo.",
+  "Importing through the browser needs S3 storage":
+    "Importar pelo navegador exige armazenamento S3",
+  "This video's formats can't be fetched through the browser":
+    "Os formatos deste vídeo não podem ser baixados pelo navegador",
+  "YouTube didn't report this video's size":
+    "O YouTube não informou o tamanho deste vídeo",
 }
 
 const pipeline: Record<string, string> = {

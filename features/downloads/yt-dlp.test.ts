@@ -18,6 +18,7 @@ case "$*" in
   *--cookies*blocked*) echo "ERROR: [youtube] blocked: Requested format is not available. Use --list-formats for a list of available formats" >&2; exit 1 ;;
   *blocked*) echo "ERROR: [youtube] blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
   *--cookies*) echo "ERROR: [youtube] abc: Requested format is not available. Use --list-formats for a list of available formats" >&2; exit 1 ;;
+  *--print*) echo '[{"url":"https://rr1.googlevideo.com/v?itag=18","filesize":10,"vcodec":"avc1","acodec":"mp4a","ext":"mp4","protocol":"https"}]'; echo '{}' ;;
   *--format*) out=""; prev=""; for a in "$@"; do [ "$prev" = "--paths" ] && out="$a"; prev="$a"; done; : > "$out/source.mp4" ;;
   *) echo '{"id":"abc","title":"Clip","duration":60}' ;;
 esac
@@ -36,11 +37,15 @@ afterEach(async () => {
   await rm(dir, { recursive: true, force: true })
 })
 
-function downloader(cookiesFile?: string) {
+function downloader(
+  cookiesFile?: string,
+  proxy?: { url: string; timeoutMs: number }
+) {
   return new YtDlpDownloader({
     binary: path.join(dir, "yt-dlp"),
     ffmpeg: "ffmpeg",
     cookiesFile,
+    proxy,
   })
 }
 
@@ -84,5 +89,35 @@ describe("YtDlpDownloader", () => {
 
     const lines = (await readFile(calls, "utf8")).trim().split("\n")
     expect(lines).toHaveLength(1)
+  })
+  it("sends every call through the proxy without checking certificates", async () => {
+    await downloader(undefined, {
+      url: "http://127.0.0.1:9",
+      timeoutMs: 90_000,
+    }).info("https://www.youtube.com/watch?v=abc")
+
+    const [line] = (await readFile(calls, "utf8")).trim().split("\n")
+    expect(line).toContain(
+      "--proxy http://127.0.0.1:9 --no-check-certificates --socket-timeout 90"
+    )
+  })
+
+  it("resolves the selected formats without downloading", async () => {
+    const formats = await downloader().resolve(
+      "https://www.youtube.com/watch?v=abc"
+    )
+
+    expect(formats).toEqual([
+      {
+        url: "https://rr1.googlevideo.com/v?itag=18",
+        bytes: 10,
+        ext: "mp4",
+        video: true,
+        audio: true,
+      },
+    ])
+    const [line] = (await readFile(calls, "utf8")).trim().split("\n")
+    expect(line).toContain("--format bv*[height<=1080]")
+    expect(line).not.toContain("--paths")
   })
 })

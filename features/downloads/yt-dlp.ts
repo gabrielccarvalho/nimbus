@@ -11,8 +11,11 @@ import type { DownloadInput, Downloader, VideoInfo } from "./downloader"
 import {
   describeYtDlpError,
   parseInfo,
+  parseResolvedFormats,
   PROGRESS_TEMPLATE,
+  RESOLVE_TEMPLATES,
   downloadProgress,
+  type ResolvedFormat,
 } from "./yt-dlp-parse"
 
 const FORMAT = [
@@ -27,18 +30,21 @@ const INFO_TIMEOUT_MS = 60_000
 // Signed-in requests can get no playable formats from YouTube while anonymous ones do.
 const NO_FORMATS = /Requested format is not available/i
 
+export type YtDlpOptions = {
+  binary: string
+  ffmpeg: string
+  cookiesFromBrowser?: string
+  cookiesFile?: string
+  exportCookies?: () => Promise<ExportedCookies>
+  // Relay mode: a request may wait timeoutMs for the importer's browser, and
+  // the relay session rather than a fixed timeout ends a stalled call.
+  proxy?: { url: string; timeoutMs: number }
+}
+
 export class YtDlpDownloader implements Downloader {
   readonly id = "yt-dlp"
 
-  constructor(
-    private readonly options: {
-      binary: string
-      ffmpeg: string
-      cookiesFromBrowser?: string
-      cookiesFile?: string
-      exportCookies?: () => Promise<ExportedCookies>
-    }
-  ) {}
+  constructor(private readonly options: YtDlpOptions) {}
 
   private hasCookies() {
     return Boolean(
@@ -83,6 +89,16 @@ export class YtDlpDownloader implements Downloader {
     if (this.options.ffmpeg.includes("/")) {
       args.push("--ffmpeg-location", this.options.ffmpeg)
     }
+    const { proxy } = this.options
+    if (proxy) {
+      args.push(
+        "--proxy",
+        proxy.url,
+        "--no-check-certificates",
+        "--socket-timeout",
+        String(Math.ceil(proxy.timeoutMs / 1000))
+      )
+    }
     if (anonymous) return args
     if (this.options.cookiesFromBrowser) {
       args.push("--cookies-from-browser", this.options.cookiesFromBrowser)
@@ -93,6 +109,10 @@ export class YtDlpDownloader implements Downloader {
     return args
   }
 
+  private infoTimeoutMs() {
+    return this.options.proxy ? undefined : INFO_TIMEOUT_MS
+  }
+
   private describeError(stderr: string) {
     return describeYtDlpError(stderr, { withCookies: this.hasCookies() })
   }
@@ -100,10 +120,24 @@ export class YtDlpDownloader implements Downloader {
   async info(url: string, signal?: AbortSignal): Promise<VideoInfo> {
     const result = await this.run(
       ["--flat-playlist", "--dump-single-json", "--skip-download", url],
-      { signal, timeoutMs: INFO_TIMEOUT_MS, stderrTailBytes: 8192 }
+      { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
     )
     if (result.code !== 0) throw this.describeError(result.stderrTail)
     return parseInfo(result.stdout)
+  }
+
+  async resolve(url: string, signal?: AbortSignal): Promise<ResolvedFormat[]> {
+    const result = await this.run(
+      [
+        "--format",
+        FORMAT,
+        ...RESOLVE_TEMPLATES.flatMap((template) => ["--print", template]),
+        url,
+      ],
+      { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
+    )
+    if (result.code !== 0) throw this.describeError(result.stderrTail)
+    return parseResolvedFormats(result.stdout)
   }
 
   async download({

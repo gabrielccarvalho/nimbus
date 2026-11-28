@@ -16,6 +16,7 @@ export type DownloadInput = {
   maxBytes: number
   signal?: AbortSignal
   onProgress?: (progress: DownloadProgress) => void
+  onWaiting?: (waiting: boolean) => void
 }
 
 export type DownloadProgress = {

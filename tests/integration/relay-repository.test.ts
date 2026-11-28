@@ -129,4 +129,36 @@ describe("relayRepository", () => {
     expect(await repo.get(old.id)).toBeNull()
     expect(await repo.get(fresh.id)).not.toBeNull()
   })
+
+  it("getMany returns the tasks it was asked for", async () => {
+    const { repo, owner, add } = await setup()
+    const first = await add(owner.id)
+    await add(owner.id)
+    const third = await add(owner.id)
+    const tasks = await repo.getMany([first.id, third.id])
+    expect(tasks.map((t) => t.id).sort()).toEqual([first.id, third.id].sort())
+    expect(await repo.getMany([])).toEqual([])
+  })
+
+  it("failOpen fails the job's unfinished tasks and keeps finished ones", async () => {
+    const { repo, owner, job, add } = await setup()
+    const done = await add(owner.id)
+    await repo.claim(owner.id, 1)
+    const result = { status: 200, headers: {}, body: "" }
+    await repo.finish(done.id, owner.id, { result })
+    const claimed = await add(owner.id)
+    await repo.claim(owner.id, 1)
+    const pending = await add(owner.id)
+
+    await repo.failOpen(job.id, "gone")
+
+    expect(await repo.get(done.id)).toMatchObject({ status: "done" })
+    for (const task of [claimed, pending]) {
+      expect(await repo.get(task.id)).toMatchObject({
+        status: "failed",
+        error: "gone",
+      })
+    }
+    expect(await repo.claim(owner.id, 10)).toEqual([])
+  })
 })

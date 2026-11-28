@@ -173,6 +173,8 @@ const indirect: Record<string, string> = {
     "Google's own text, or YouTube returned N",
   "features/transcription/groq.ts message":
     "Groq's own text, or Groq returned N",
+  "features/relay/session.ts RELAY_UNAVAILABLE":
+    "the relay error, in the downloads catalog",
 }
 
 const builders: { file: string; from: string; to: string; before: RegExp }[] = [

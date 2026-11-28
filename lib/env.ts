@@ -46,6 +46,9 @@ const envFields = z.object({
   YTDLP_COOKIES: z.string().min(1).optional(),
   YTDLP_COOKIES_TEXT: z.string().min(1).optional(),
   DOWNLOADER: z.enum(["yt-dlp", "fake"]).default("yt-dlp"),
+  YOUTUBE_VIA_EXTENSION: z
+    .enum(["never", "fallback", "always"])
+    .default("fallback"),
   FAKE_DOWNLOAD_FILE: z.string().min(1).optional(),
   HIGHLIGHT_SELECTOR: z
     .enum(["anthropic", "manual", "heuristic"])

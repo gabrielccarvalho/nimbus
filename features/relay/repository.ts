@@ -93,6 +93,26 @@ export function relayRepository(db: Db) {
       return row ?? null
     },
 
+    getMany(ids: readonly string[]): Promise<RelayTask[]> {
+      if (!ids.length) return Promise.resolve([])
+      return db
+        .select()
+        .from(relayTasks)
+        .where(inArray(relayTasks.id, [...ids]))
+    },
+
+    async failOpen(jobId: string, error: string): Promise<void> {
+      await db
+        .update(relayTasks)
+        .set({ status: "failed", error, finishedAt: now() })
+        .where(
+          and(
+            eq(relayTasks.jobId, jobId),
+            inArray(relayTasks.status, ["pending", "claimed"])
+          )
+        )
+    },
+
     async hasPending(userId: string): Promise<boolean> {
       const [row] = await db
         .select({ one: sql<number>`1` })
