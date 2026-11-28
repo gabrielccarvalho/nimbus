@@ -27,6 +27,8 @@ async function sendPart(
     credentials: "omit",
   })
   if (!download.ok) throw new Error(`download answered ${download.status}`)
+  if (!download.url || !isAllowed(download.url, "download"))
+    throw new Error("download redirected to a host that is not allowed")
   const body = new Uint8Array(await download.arrayBuffer())
   const expected = end - start + 1
   if (body.byteLength !== expected)
@@ -36,6 +38,7 @@ async function sendPart(
     method: "PUT",
     body,
     credentials: "omit",
+    redirect: "error",
   })
   if (!upload.ok) throw new Error(`upload answered ${upload.status}`)
   const etag = upload.headers.get("etag")

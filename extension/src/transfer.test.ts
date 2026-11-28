@@ -25,6 +25,12 @@ function rangeLength(init: RequestInit | undefined) {
   return Number(match[2]) - Number(match[1]) + 1
 }
 
+function video(body: BodyInit, url = VIDEO) {
+  const response = new Response(body, { status: 206 })
+  Object.defineProperty(response, "url", { value: url })
+  return response
+}
+
 function fakeStorage() {
   return vi.fn<typeof fetch>(async (url, init) => {
     if (init?.method === "PUT")
@@ -33,7 +39,7 @@ function fakeStorage() {
           etag: `"etag-${new URL(String(url)).searchParams.get("n")}"`,
         },
       })
-    return new Response(new Uint8Array(rangeLength(init)), { status: 206 })
+    return video(new Uint8Array(rangeLength(init)))
   })
 }
 
@@ -76,7 +82,11 @@ describe("transfer", () => {
     )
     const [putUrl, put] = fetch.mock.calls[1]!
     expect(putUrl).toBe("https://a.r2.cloudflarestorage.com/b/k?n=3")
-    expect(put).toMatchObject({ method: "PUT", credentials: "omit" })
+    expect(put).toMatchObject({
+      method: "PUT",
+      credentials: "omit",
+      redirect: "error",
+    })
     expect((put!.body as Uint8Array).byteLength).toBe(2 * MiB)
   })
 
@@ -122,8 +132,8 @@ describe("transfer", () => {
   })
 
   it("retries when the download is shorter than the range", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(
-      async () => new Response(new Uint8Array(10), { status: 206 })
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      video(new Uint8Array(10))
     )
     await expect(
       transfer(request(), { fetch, sleep: noSleep })
@@ -135,7 +145,7 @@ describe("transfer", () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) =>
       init?.method === "PUT"
         ? new Response(null)
-        : new Response(new Uint8Array(rangeLength(init)), { status: 206 })
+        : video(new Uint8Array(rangeLength(init)))
     )
     await expect(
       transfer(request(), { fetch, sleep: noSleep })
@@ -159,6 +169,18 @@ describe("transfer", () => {
       )
     ).rejects.toThrow(/not allowed/)
     expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("fails a part whose download redirected off the allowlist without uploading", async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) =>
+      video(new Uint8Array(rangeLength(init)), "https://169.254.169.254/x")
+    )
+    await expect(
+      transfer(request(), { fetch, sleep: noSleep })
+    ).rejects.toThrow(/not allowed/)
+    expect(fetch.mock.calls.some(([, init]) => init?.method === "PUT")).toBe(
+      false
+    )
   })
 
   it("refuses a part past the end of the file", async () => {

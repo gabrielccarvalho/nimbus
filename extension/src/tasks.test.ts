@@ -117,11 +117,13 @@ describe("runTask", () => {
   })
 
   it("runs a transfer task and reports its parts", async () => {
-    const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) =>
-      init?.method === "PUT"
-        ? new Response(null, { headers: { etag: '"e1"' } })
-        : new Response(new Uint8Array(4), { status: 206 })
-    )
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
+      if (init?.method === "PUT")
+        return new Response(null, { headers: { etag: '"e1"' } })
+      const response = new Response(new Uint8Array(4), { status: 206 })
+      Object.defineProperty(response, "url", { value: String(url) })
+      return response
+    })
     const outcome = await runTask(
       {
         id: "t2",
