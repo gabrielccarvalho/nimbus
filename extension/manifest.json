@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "Nimbus",
+  "version": "0.1.0",
+  "description": "Lets Nimbus import YouTube links through your browser while an import is waiting.",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": [
+    "https://*.youtube.com/*",
+    "https://youtube.com/*",
+    "https://*.googlevideo.com/*",
+    "https://*.ytimg.com/*",
+    "https://youtubei.googleapis.com/*",
+    "https://heycamps.dev/*",
+    "http://localhost:3000/*",
+    "https://*.r2.cloudflarestorage.com/*"
+  ],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://heycamps.dev/*", "http://localhost:3000/*"],
+      "js": ["content.js"]
+    }
+  ],
+  "minimum_chrome_version": "120",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "extension@heycamps.dev",
+      "strict_min_version": "140.0",
+      "data_collection_permissions": { "required": ["websiteContent"] }
+    }
+  }
+}

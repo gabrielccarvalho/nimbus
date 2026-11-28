@@ -53,7 +53,10 @@ export default defineConfig({
         test: {
           name: "unit",
           environment: "node",
-          include: ["{features,lib,scripts,worker}/**/*.test.ts"],
+          include: [
+            "{features,lib,scripts,worker}/**/*.test.ts",
+            "extension/src/**/*.test.ts",
+          ],
         },
       },
       {
