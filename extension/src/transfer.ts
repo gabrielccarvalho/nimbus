@@ -3,6 +3,8 @@ import type { TransferRequest, TransferResult } from "./protocol"
 
 const RETRIES = 3
 const RETRY_DELAY_MS = 2000
+// yt-dlp's http_chunk_size: googlevideo throttles longer ranges.
+const RANGE_BYTES = 10 * 1024 * 1024
 
 export type TransferDeps = {
   fetch: typeof fetch
@@ -16,13 +18,13 @@ export function partRange(partNumber: number, partSize: number, bytes: number) {
   return { start, end: Math.min(partNumber * partSize, bytes) - 1 }
 }
 
-async function sendPart(
-  request: TransferRequest,
-  part: TransferRequest["parts"][number],
-  { start, end }: { start: number; end: number },
+async function downloadRange(
+  url: string,
+  start: number,
+  end: number,
   { fetch }: TransferDeps
 ) {
-  const download = await fetch(request.url, {
+  const download = await fetch(url, {
     headers: { Range: `bytes=${start}-${end}` },
     credentials: "omit",
   })
@@ -33,8 +35,32 @@ async function sendPart(
   const expected = end - start + 1
   if (body.byteLength !== expected)
     throw new Error(`expected ${expected} bytes, got ${body.byteLength}`)
+  return body
+}
 
-  const upload = await fetch(part.url, {
+async function sendPart(
+  request: TransferRequest,
+  part: TransferRequest["parts"][number],
+  { start, end }: { start: number; end: number },
+  deps: TransferDeps
+) {
+  const chunks: Uint8Array[] = []
+  for (let from = start; from <= end; from += RANGE_BYTES) {
+    const to = Math.min(from + RANGE_BYTES, end + 1) - 1
+    chunks.push(await downloadRange(request.url, from, to, deps))
+  }
+  const expected = end - start + 1
+  const received = chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0)
+  if (received !== expected)
+    throw new Error(`part has ${received} bytes, expected ${expected}`)
+  const body = new Uint8Array(expected)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+
+  const upload = await deps.fetch(part.url, {
     method: "PUT",
     body,
     credentials: "omit",

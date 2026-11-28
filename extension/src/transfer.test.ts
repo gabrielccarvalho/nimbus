@@ -90,6 +90,59 @@ describe("transfer", () => {
     expect((put!.body as Uint8Array).byteLength).toBe(2 * MiB)
   })
 
+  it("downloads a large part in ranges of at most 10 MiB and PUTs it once", async () => {
+    const fetch = fakeStorage()
+    await transfer(
+      request({
+        bytes: 40 * MiB,
+        partSize: 16 * MiB,
+        parts: [
+          { partNumber: 2, url: "https://a.r2.cloudflarestorage.com/b/k?n=2" },
+        ],
+      }),
+      { fetch, sleep: noSleep }
+    )
+
+    const ranges = fetch.mock.calls
+      .filter(([, init]) => init?.method !== "PUT")
+      .map(([, init]) => new Headers(init!.headers).get("range"))
+    expect(ranges).toEqual([
+      `bytes=${16 * MiB}-${26 * MiB - 1}`,
+      `bytes=${26 * MiB}-${32 * MiB - 1}`,
+    ])
+    const puts = fetch.mock.calls.filter(([, init]) => init?.method === "PUT")
+    expect(puts).toHaveLength(1)
+    expect((puts[0]![1]!.body as Uint8Array).byteLength).toBe(16 * MiB)
+  })
+
+  it("checks every range's length and final host", async () => {
+    const big = request({ bytes: 16 * MiB, partSize: 16 * MiB })
+    let gets = 0
+    const short = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+      if (init?.method === "PUT") return new Response(null)
+      gets += 1
+      return video(new Uint8Array(rangeLength(init) - (gets % 2 === 0 ? 1 : 0)))
+    })
+    await expect(
+      transfer(big, { fetch: short, sleep: noSleep })
+    ).rejects.toThrow(`expected ${6 * MiB} bytes, got ${6 * MiB - 1}`)
+
+    gets = 0
+    const redirected = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
+      gets += 1
+      return video(
+        new Uint8Array(rangeLength(init)),
+        gets % 2 === 0 ? "https://169.254.169.254/x" : VIDEO
+      )
+    })
+    await expect(
+      transfer(big, { fetch: redirected, sleep: noSleep })
+    ).rejects.toThrow(/not allowed/)
+    expect(
+      redirected.mock.calls.some(([, init]) => init?.method === "PUT")
+    ).toBe(false)
+  })
+
   it("reports ETags in part order", async () => {
     const result = await transfer(
       request({
