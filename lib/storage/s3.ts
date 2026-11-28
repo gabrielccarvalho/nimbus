@@ -49,6 +49,7 @@ import type {
 
 const PART_BYTES = 16 * 1024 ** 2
 const UPLOAD_PART_BYTES = 64 * 1024 ** 2
+const MIN_PART_BYTES = 5 * 1024 ** 2
 const MAX_PARTS = 10_000
 const READ_URL_SECONDS = 4 * 60 * 60
 const UPLOAD_URL_SECONDS = 60 * 60
@@ -442,7 +443,7 @@ export class S3Storage implements StorageAdapter {
 
   async uploadTarget(
     key: string,
-    options: { bytes: number; contentType: string }
+    options: { bytes: number; contentType: string; partBytes?: number }
   ): Promise<UploadTarget> {
     const { UploadId } = await this.client.send(
       new CreateMultipartUploadCommand({
@@ -452,7 +453,9 @@ export class S3Storage implements StorageAdapter {
       })
     )
     const partSize = Math.max(
-      this.uploadPartBytes,
+      options.partBytes === undefined
+        ? this.uploadPartBytes
+        : Math.max(MIN_PART_BYTES, options.partBytes),
       Math.ceil(options.bytes / MAX_PARTS)
     )
     return {

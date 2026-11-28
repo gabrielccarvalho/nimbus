@@ -144,6 +144,7 @@ describe("RelayDownloader", () => {
       expect(calls.completed).toHaveLength(2)
       expect(calls.removed.sort()).toEqual([...calls.completed].sort())
       expect(calls.aborted).toEqual([])
+      expect(calls.partBytes).toEqual([16 * 1024 ** 2, 16 * 1024 ** 2])
       expect(progress.at(-1)).toBe(100)
       expect(waiting).toEqual([true, false])
       const transfers = extension.seen.filter((t) => t.kind === "transfer")

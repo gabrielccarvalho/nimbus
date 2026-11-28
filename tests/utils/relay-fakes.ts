@@ -38,10 +38,15 @@ export function memoryStorage(partSize = 64 * 1024) {
     completed: [] as string[],
     aborted: [] as string[],
     removed: [] as string[],
+    partBytes: [] as Array<number | undefined>,
   }
   const storage = {
-    async uploadTarget(key: string, { bytes }: { bytes: number }) {
+    async uploadTarget(
+      key: string,
+      { bytes, partBytes }: { bytes: number; partBytes?: number }
+    ) {
       calls.targets.push(key)
+      calls.partBytes.push(partBytes)
       return {
         kind: "multipart" as const,
         uploadId: `upload-${calls.targets.length}`,

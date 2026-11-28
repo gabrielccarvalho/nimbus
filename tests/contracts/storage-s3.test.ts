@@ -188,6 +188,31 @@ describe.skipIf(!reachable)("S3Storage", () => {
     await storage.abortUpload("up/huger.bin", bigger.uploadId)
   })
 
+  it("takes a caller's part size within the 5 MiB and 10,000-part limits", async () => {
+    const storage = make()
+    const sized = async (bytes: number, partBytes: number) => {
+      const target = await storage.uploadTarget("up/sized.bin", {
+        bytes,
+        contentType: "application/octet-stream",
+        partBytes,
+      })
+      if (target?.kind !== "multipart") throw new Error("expected multipart")
+      await storage.abortUpload("up/sized.bin", target.uploadId)
+      return target
+    }
+    expect(await sized(100 * 1024 ** 2, 16 * 1024 ** 2)).toMatchObject({
+      partSize: 16 * 1024 ** 2,
+      partCount: 7,
+    })
+    expect(await sized(100 * 1024 ** 2, 1024)).toMatchObject({
+      partSize: 5 * 1024 ** 2,
+      partCount: 20,
+    })
+    expect(
+      (await sized(10_001 * 16 * 1024 ** 2, 16 * 1024 ** 2)).partCount
+    ).toBeLessThanOrEqual(10_000)
+  })
+
   it("sweep removes stale upload temps from S3", async () => {
     const storage = make()
     await storage.writeBuffer(storageKeys.uploadTemp("abandoned"), "x")

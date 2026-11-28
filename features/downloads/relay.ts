@@ -38,6 +38,9 @@ type Upload = {
 
 const SOURCE_EXT = /^(mp4|mkv|webm|mov)$/
 
+// Short PUTs suit slow home links and the extension's service-worker lifetime.
+const RELAY_PART_BYTES = 16 * 1024 ** 2
+
 // yt-dlp's own socket timeout must outlast the session's, or its generic
 // "timed out" error would hide the relay one.
 const REQUEST_MARGIN_MS = 30_000
@@ -179,6 +182,7 @@ export class RelayDownloader implements Downloader {
     const target = await this.options.storage.uploadTarget(key, {
       bytes: format.bytes,
       contentType: "application/octet-stream",
+      partBytes: RELAY_PART_BYTES,
     })
     if (target?.kind !== "multipart") {
       throw new AppError(

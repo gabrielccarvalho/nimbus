@@ -39,7 +39,7 @@ export interface StorageAdapter {
   // null means the browser uploads through the app's own route.
   uploadTarget(
     key: string,
-    options: { bytes: number; contentType: string }
+    options: { bytes: number; contentType: string; partBytes?: number }
   ): Promise<UploadTarget | null>
   signUploadParts(
     key: string,
