@@ -15,11 +15,13 @@ function setup(
 ) {
   let clock = 0
   let polls = 0
+  const limits: string[] = []
   const posted: Array<{ url: string; body: unknown; auth: string | null }> = []
   const fetch = vi.fn<typeof globalThis.fetch>(async (input, init) => {
     const url = String(input)
-    if (url === TASKS) {
+    if (url.split("?")[0] === TASKS) {
       polls += 1
+      limits.push(new URL(url).searchParams.get("limit") ?? "")
       options.onPoll?.(polls, relay)
       clock += options.stepMs ?? 25_000
       const next = answer(polls)
@@ -42,7 +44,7 @@ function setup(
     sleep: async () => {},
     onActive,
   })
-  return { relay, fetch, posted, onActive, polls: () => polls }
+  return { relay, fetch, posted, onActive, limits, polls: () => polls }
 }
 
 const idle: PollAnswer = { tasks: [], pending: false }
@@ -95,8 +97,8 @@ describe("relay polling", () => {
     await relay.pending(true, NIMBUS)
     await relay.wake()
     const [url, init] = fetch.mock.calls[0]!
-    expect(url).toBe(TASKS)
-    expect(init).toMatchObject({ credentials: "omit" })
+    expect(url).toBe(`${TASKS}?limit=4`)
+    expect(init).toMatchObject({ credentials: "omit", redirect: "error" })
     expect(new Headers(init!.headers).get("authorization")).toBe("Bearer tok")
   })
 
@@ -177,8 +179,8 @@ describe("relay tasks", () => {
   })
 
   it("drops the token and stops on a 401 when posting a result", async () => {
-    const { relay, polls, fetch } = setup(() => ({
-      tasks: [fetchTask("a")],
+    const { relay, polls, fetch } = setup((n) => ({
+      tasks: [fetchTask(`t${n}`)],
       pending: true,
     }))
     const base = fetch.getMockImplementation()!
@@ -190,8 +192,63 @@ describe("relay tasks", () => {
     await relay.pair("tok", NIMBUS)
     await relay.pending(true, NIMBUS)
     await relay.wake()
-    expect(polls()).toBe(1)
+    expect(polls()).toBeLessThanOrEqual(4)
     expect(relay.paired()).toBe(false)
+    const after = polls()
+    await relay.pending(true, NIMBUS)
+    await relay.wake()
+    expect(polls()).toBe(after)
+  })
+
+  it("refills a free slot without waiting for the rest of the batch", async () => {
+    const slow = ["a", "b", "c"].map(fetchTask)
+    const { relay, fetch, limits, posted } = setup(
+      (n) =>
+        n === 1
+          ? { tasks: [...slow, fetchTask("fast")], pending: true }
+          : n === 2
+            ? { tasks: [fetchTask("e")], pending: true }
+            : idle,
+      { stepMs: 50_000 }
+    )
+    const events: string[] = []
+    const base = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (input, init) => {
+      const url = String(input)
+      if (!url.startsWith("https://www.youtube.com/")) return base(input, init)
+      const id = new URL(url).searchParams.get("v")!
+      events.push(`start ${id}`)
+      await new Promise((r) => setTimeout(r, id === "fast" ? 1 : 30))
+      events.push(`end ${id}`)
+      return new Response("page")
+    })
+    await relay.pair("tok", NIMBUS)
+    await relay.pending(true, NIMBUS)
+    await relay.wake()
+
+    expect(limits.slice(0, 2)).toEqual(["4", "1"])
+    expect(events.indexOf("start e")).toBeLessThan(events.indexOf("end a"))
+    expect(posted).toHaveLength(5)
+  })
+
+  it("retries a result the server failed to take", async () => {
+    const { relay, fetch, posted } = setup(
+      (n) => (n === 1 ? { tasks: [fetchTask("a")], pending: true } : idle),
+      { stepMs: 200_000 }
+    )
+    let failures = 2
+    const base = fetch.getMockImplementation()!
+    fetch.mockImplementation(async (input, init) => {
+      const response = await base(input, init)
+      if (String(input).startsWith(`${TASKS}/`) && failures-- > 0)
+        return new Response(null, { status: 502 })
+      return response
+    })
+    await relay.pair("tok", NIMBUS)
+    await relay.pending(true, NIMBUS)
+    await relay.wake()
+    expect(posted).toHaveLength(3)
+    expect(relay.paired()).toBe(true)
   })
 
   it("forgets the server's pending answer after a failed poll", async () => {

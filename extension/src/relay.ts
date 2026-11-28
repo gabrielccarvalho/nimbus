@@ -5,6 +5,8 @@ import { runTask } from "./tasks"
 const PAGE_PING_TTL_MS = 2 * 60_000
 const MAX_CONCURRENT = 4
 const RETRY_MS = 5000
+const RESULT_RETRIES = 3
+const RESULT_RETRY_MS = 1000
 
 export type RelayState = {
   token: string | null
@@ -25,23 +27,6 @@ export type RelayDeps = {
 class Unpaired extends Error {}
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
-
-async function runAll<T>(
-  items: T[],
-  run: (item: T) => Promise<void>
-): Promise<unknown[]> {
-  const queue = [...items]
-  const errors: unknown[] = []
-  const workers = Array.from(
-    { length: Math.min(MAX_CONCURRENT, queue.length) },
-    async () => {
-      for (let item = queue.shift(); item !== undefined; item = queue.shift())
-        await run(item).catch((error: unknown) => errors.push(error))
-    }
-  )
-  await Promise.all(workers)
-  return errors
-}
 
 export function createRelay(deps: RelayDeps) {
   const { fetch, now = Date.now, sleep = wait } = deps
@@ -81,6 +66,7 @@ export function createRelay(deps: RelayDeps) {
       headers: { ...init.headers, Authorization: `Bearer ${token}` },
       credentials: "omit",
       cache: "no-store",
+      redirect: "error",
     })
     if (response.status === 401) throw new Unpaired()
     if (!response.ok) throw new Error(`Nimbus answered ${response.status}`)
@@ -89,15 +75,23 @@ export function createRelay(deps: RelayDeps) {
 
   async function settle(task: RelayTask, token: string, origin: string) {
     const outcome = await runTask(task, { fetch, sleep })
-    await call(
-      token,
-      `${origin}/api/extension/tasks/${encodeURIComponent(task.id)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(outcome),
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await call(
+          token,
+          `${origin}/api/extension/tasks/${encodeURIComponent(task.id)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(outcome),
+          }
+        )
+        return
+      } catch (error) {
+        if (error instanceof Unpaired || attempt === RESULT_RETRIES) throw error
+        await sleep(RESULT_RETRY_MS * (attempt + 1))
       }
-    )
+    }
   }
 
   function unpair(token: string) {
@@ -107,13 +101,22 @@ export function createRelay(deps: RelayDeps) {
 
   async function loop() {
     deps.onActive?.(true)
+    const active = new Set<Promise<void>>()
+    let unpaired = false
     try {
-      while (shouldPoll()) {
+      while (!unpaired && shouldPoll()) {
+        if (active.size >= MAX_CONCURRENT) {
+          await Promise.race(active)
+          continue
+        }
         const token = state.token!
         const origin = state.origin!
         let answer: PollAnswer
         try {
-          const response = await call(token, `${origin}/api/extension/tasks`)
+          const response = await call(
+            token,
+            `${origin}/api/extension/tasks?limit=${MAX_CONCURRENT - active.size}`
+          )
           answer = (await response.json()) as PollAnswer
           if (!Array.isArray(answer.tasks)) throw new Error("Bad answer")
         } catch (error) {
@@ -128,14 +131,18 @@ export function createRelay(deps: RelayDeps) {
         }
         state = { ...state, serverPending: answer.pending === true }
         await persist()
-        const errors = await runAll(answer.tasks, (task) =>
-          settle(task, token, origin)
-        )
-        if (errors.some((error) => error instanceof Unpaired)) {
-          unpair(token)
-          break
+        for (const task of answer.tasks) {
+          const run: Promise<void> = settle(task, token, origin)
+            .catch((error: unknown) => {
+              if (!(error instanceof Unpaired)) return
+              unpaired = true
+              unpair(token)
+            })
+            .finally(() => active.delete(run))
+          active.add(run)
         }
       }
+      await Promise.all(active)
     } finally {
       await persist()
       deps.onActive?.(false)
