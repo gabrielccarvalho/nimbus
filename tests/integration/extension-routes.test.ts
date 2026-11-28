@@ -103,6 +103,24 @@ describe("extension task routes", () => {
     expect(await (await res).json()).toEqual({ tasks: [], pending: false })
   })
 
+  it("GET does not claim a task that appears after the client left", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] })
+    const { repo, owner, add } = await setup()
+    const controller = new AbortController()
+    const res = GET(
+      new Request("http://nimbus.test/api/extension/tasks", {
+        headers: bearer(owner),
+        signal: controller.signal,
+      })
+    )
+    await vi.advanceTimersByTimeAsync(100)
+    const task = await add(owner)
+    controller.abort()
+    await vi.advanceTimersByTimeAsync(2_000)
+    expect((await (await res).json()).tasks).toEqual([])
+    expect(await repo.get(task.id)).toMatchObject({ status: "pending" })
+  })
+
   it("POST records a result and answers 204", async () => {
     const { repo, owner, add } = await setup()
     const task = await add(owner)

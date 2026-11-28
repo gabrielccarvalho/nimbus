@@ -28,10 +28,10 @@ export async function pollRelayTasks(
 ): Promise<{ tasks: RelayTask[]; pending: boolean }> {
   const repo = relayRepository(getDb())
   const deadline = Date.now() + deadlineMs
-  for (;;) {
+  while (!signal.aborted) {
     const tasks = await repo.claim(userId, MAX_TASKS)
     if (tasks.length > 0) return { tasks, pending: true }
-    if (signal.aborted || Date.now() >= deadline) break
+    if (Date.now() >= deadline) break
     await sleep(intervalMs, signal)
   }
   return { tasks: [], pending: await repo.hasPending(userId) }

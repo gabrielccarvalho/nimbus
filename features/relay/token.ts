@@ -14,6 +14,7 @@ const unauthorized = () =>
 
 function sign(payload: string) {
   return createHmac("sha256", getEnv().NIMBUS_SECRET_KEY)
+    .update("relay.")
     .update(payload)
     .digest()
 }
