@@ -1,6 +1,5 @@
-import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
+import { readFile } from "node:fs/promises"
 import path from "node:path"
-import { setTimeout as sleep } from "node:timers/promises"
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -14,37 +13,25 @@ import {
 import { YtDlpDownloader } from "@/features/downloads/yt-dlp"
 import { jobQueue } from "@/features/jobs/queue"
 import { relayRepository } from "@/features/relay/repository"
-import type {
-  RelayRequest,
-  RelayTask,
-  TransferRequest,
-} from "@/features/relay/schema"
+import type { TransferRequest } from "@/features/relay/schema"
 import { runFfprobe } from "@/features/render/ffmpeg-runner"
 import { user } from "@/lib/db/schema"
 import { resetEnvCache } from "@/lib/env"
 import { AppError } from "@/lib/errors"
-import type { StorageAdapter, UploadedPart } from "@/lib/storage/types"
+import type { StorageAdapter } from "@/lib/storage/types"
 
 import { fixtures } from "../../scripts/make-fixtures"
+import {
+  AUDIO_URL,
+  COMBINED,
+  COMBINED_URL,
+  VIDEO_URL,
+  YOUTUBE,
+  fakeExtension as startExtension,
+  memoryStorage,
+  writeYtDlpStub,
+} from "../utils/relay-fakes"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
-
-const VIDEO_URL = "https://rr1.googlevideo.com/videoplayback?itag=137"
-const AUDIO_URL = "https://rr1.googlevideo.com/videoplayback?itag=140"
-const COMBINED_URL = "https://rr1.googlevideo.com/videoplayback?itag=18"
-const YOUTUBE = "https://www.youtube.com/watch?v=abc"
-
-// Through a proxy it fetches the page with curl and prints what the relay
-// answered; without one it behaves like a direct yt-dlp.
-const STUB = `#!/bin/sh
-echo "$*" >> "$CALLS"
-proxy=""; prev=""; for a in "$@"; do [ "$prev" = "--proxy" ] && proxy="$a"; prev="$a"; done
-case "$*" in
-  *--proxy*--print*) curl -sfk --proxy "$proxy" "${YOUTUBE}&print=1" || exit 1 ;;
-  *--proxy*) curl -sfk --proxy "$proxy" "${YOUTUBE}" || exit 1 ;;
-  *blocked*) echo "ERROR: [youtube] blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
-  *) echo '{"id":"abc","title":"Direct","duration":60}' ;;
-esac
-`
 
 let env: TestEnv
 let script: string
@@ -55,8 +42,7 @@ beforeEach(async () => {
   env = await createTestEnv()
   script = path.join(env.scratchDir, "yt-dlp")
   calls = path.join(env.scratchDir, "calls.txt")
-  await writeFile(script, STUB)
-  await chmod(script, 0o755)
+  await writeYtDlpStub(script)
   vi.stubEnv("CALLS", calls)
   sources = new Map([
     [VIDEO_URL, await readFile(fixtures.noAudio)],
@@ -82,167 +68,10 @@ async function setup() {
   return { userId: id, jobId: job.id, repo: relayRepository(env.db) }
 }
 
-function memoryStorage(partSize = 64 * 1024) {
-  const objects = new Map<string, Buffer>()
-  const parts = new Map<string, Buffer>()
-  const calls = {
-    targets: [] as string[],
-    completed: [] as string[],
-    aborted: [] as string[],
-    removed: [] as string[],
-  }
-  const storage = {
-    async uploadTarget(key: string, { bytes }: { bytes: number }) {
-      calls.targets.push(key)
-      return {
-        kind: "multipart" as const,
-        uploadId: `upload-${calls.targets.length}`,
-        partSize,
-        partCount: Math.max(1, Math.ceil(bytes / partSize)),
-      }
-    },
-    async signUploadParts(
-      _key: string,
-      upload: { uploadId: string },
-      numbers: readonly number[]
-    ) {
-      return numbers.map((partNumber) => ({
-        partNumber,
-        url: `memory://${upload.uploadId}/${partNumber}`,
-      }))
-    },
-    async completeUpload(
-      key: string,
-      uploadId: string,
-      list: readonly UploadedPart[]
-    ) {
-      const sorted = [...list].sort((a, b) => a.partNumber - b.partNumber)
-      objects.set(
-        key,
-        Buffer.concat(
-          sorted.map((p) => parts.get(`memory://${uploadId}/${p.partNumber}`)!)
-        )
-      )
-      calls.completed.push(key)
-    },
-    async abortUpload(key: string) {
-      calls.aborted.push(key)
-    },
-    async localCopy(key: string, dir: string) {
-      const file = path.join(dir, "in", key.replaceAll("/", "_"))
-      await mkdir(path.dirname(file), { recursive: true })
-      await writeFile(file, objects.get(key)!)
-      return file
-    },
-    async remove(key: string) {
-      objects.delete(key)
-      calls.removed.push(key)
-    },
-  }
-  return { storage: storage as unknown as StorageAdapter, parts, calls }
-}
-
-type Format = { url: string; ext: string; vcodec: string; acodec: string }
-
-const VIDEO: Format = {
-  url: VIDEO_URL,
-  ext: "mp4",
-  vcodec: "avc1.64001f",
-  acodec: "none",
-}
-const AUDIO: Format = {
-  url: AUDIO_URL,
-  ext: "m4a",
-  vcodec: "none",
-  acodec: "mp4a.40.2",
-}
-const COMBINED: Format = {
-  url: COMBINED_URL,
-  ext: "mp4",
-  vcodec: "avc1.64001f",
-  acodec: "mp4a.40.2",
-}
-
-function printed(formats: Format[]) {
-  const sized = formats.map((format) => ({
-    ...format,
-    filesize: sources.get(format.url)!.length,
-    protocol: "https",
-  }))
-  return sized.length === 1
-    ? `[]\n${JSON.stringify(sized[0])}\n`
-    : `${JSON.stringify(sized)}\n{}\n`
-}
-
-function fakeExtension(
+const fakeExtension = (
   userId: string,
-  options: {
-    formats?: Format[]
-    parts?: Map<string, Buffer>
-    transfer?: "fail"
-    transferDelayMs?: number
-    finish?: (task: RelayTask) => boolean
-  } = {}
-) {
-  const repo = relayRepository(env.db)
-  let running = true
-  const answer = (task: RelayTask) => {
-    if (task.kind === "fetch") {
-      const { url } = task.request as RelayRequest
-      const body = url.includes("print=1")
-        ? printed(options.formats ?? [VIDEO, AUDIO])
-        : JSON.stringify({ id: "abc", title: "Relayed", duration: 60 })
-      return {
-        result: {
-          status: 200,
-          headers: { "content-type": "application/json" },
-          body: Buffer.from(body).toString("base64"),
-        },
-      }
-    }
-    if (options.transfer === "fail") return { error: "network error" }
-    const request = task.request as TransferRequest
-    const [part] = request.parts
-    const start = (part!.partNumber - 1) * request.partSize
-    const end = Math.min(start + request.partSize, request.bytes)
-    options.parts?.set(
-      part!.url,
-      sources.get(request.url)!.subarray(start, end)
-    )
-    return {
-      result: { parts: [{ partNumber: part!.partNumber, etag: `e${start}` }] },
-    }
-  }
-  const seen: RelayTask[] = []
-  const late: Promise<unknown>[] = []
-  const loop = (async () => {
-    while (running) {
-      for (const task of await repo.claim(userId, 4)) {
-        seen.push(task)
-        if (options.finish && !options.finish(task)) continue
-        if (task.kind === "transfer" && options.transferDelayMs) {
-          late.push(
-            sleep(options.transferDelayMs).then(() =>
-              repo.finish(task.id, userId, answer(task))
-            )
-          )
-          continue
-        }
-        await repo.finish(task.id, userId, answer(task))
-      }
-      await sleep(5)
-    }
-  })()
-  const extension = {
-    seen,
-    async stop() {
-      running = false
-      await loop
-      await Promise.allSettled(late)
-    },
-  }
-  return extension
-}
+  options?: Parameters<typeof startExtension>[3]
+) => startExtension(env.db, sources, userId, options)
 
 function relay(
   ids: { userId: string; jobId: string },

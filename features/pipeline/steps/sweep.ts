@@ -6,6 +6,7 @@ import { assets, jobs, musicTracks, projects } from "@/lib/db/schema"
 import { getStorage, type StorageAdapter } from "@/lib/storage"
 
 import type { JobContext, JobHandler } from "../../jobs/worker-loop"
+import { relayRepository } from "../../relay/repository"
 import { planSweep, SWEEP_MIN_AGE_MS, type SweepFile } from "../sweep-plan"
 import { throwIfAborted } from "./common"
 
@@ -67,6 +68,10 @@ export async function sweep(
     new Date(nowMs - SWEEP_MIN_AGE_MS.upload)
   )
   if (aborted > 0) logger.info({ aborted }, "aborted stale uploads")
+  const relayTasks = await relayRepository(db).deleteOlderThan(
+    new Date(nowMs - SWEEP_MIN_AGE_MS.relayTask)
+  )
+  if (relayTasks > 0) logger.info({ relayTasks }, "swept stale relay tasks")
   reportProgress(100)
 }
 

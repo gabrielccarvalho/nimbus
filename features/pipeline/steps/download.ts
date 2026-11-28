@@ -69,7 +69,10 @@ export const downloadStep: JobHandler = async ({
   const env = getEnv()
   const storage = getStorage()
   const projects = projectRepository(db)
-  const downloader = getDownloader()
+  const downloader = getDownloader({
+    relayUserId: project.importedBy,
+    jobId: job.id,
+  })
 
   const info = await downloader.info(project.sourceUrl, signal)
   if (info.isLive) {
@@ -112,6 +115,15 @@ export const downloadStep: JobHandler = async ({
     dir: path.join(scratch, "download"),
     maxBytes: env.MAX_UPLOAD_BYTES,
     signal,
+    onWaiting: (waitingForBrowser) =>
+      reportDetail({
+        kind: "download",
+        waitingForBrowser,
+        downloadedBytes: 0,
+        totalBytes: null,
+        bytesPerSecond: null,
+        etaSeconds: null,
+      } satisfies StepDetail),
     onProgress: ({ percent, ...stats }) => {
       reportProgress(2 + percent * 0.98)
       reportDetail({ kind: "download", ...stats } satisfies StepDetail)

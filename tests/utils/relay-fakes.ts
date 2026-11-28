@@ -1,0 +1,204 @@
+import { chmod, mkdir, writeFile } from "node:fs/promises"
+import path from "node:path"
+import { setTimeout as sleep } from "node:timers/promises"
+
+import { relayRepository } from "@/features/relay/repository"
+import type {
+  RelayRequest,
+  RelayTask,
+  TransferRequest,
+} from "@/features/relay/schema"
+import type { Db } from "@/lib/db"
+import type { StorageAdapter, UploadedPart } from "@/lib/storage/types"
+
+export const VIDEO_URL = "https://rr1.googlevideo.com/videoplayback?itag=137"
+export const AUDIO_URL = "https://rr1.googlevideo.com/videoplayback?itag=140"
+export const COMBINED_URL = "https://rr1.googlevideo.com/videoplayback?itag=18"
+export const YOUTUBE = "https://www.youtube.com/watch?v=abc"
+
+// Through a proxy it fetches the page with curl and prints what the relay
+// answered; without one it behaves like a direct yt-dlp.
+export const STUB = `#!/bin/sh
+echo "$*" >> "$CALLS"
+proxy=""; prev=""; for a in "$@"; do [ "$prev" = "--proxy" ] && proxy="$a"; prev="$a"; done
+case "$*" in
+  *--proxy*--print*) curl -sfk --proxy "$proxy" "${YOUTUBE}&print=1" || exit 1 ;;
+  *--proxy*) curl -sfk --proxy "$proxy" "${YOUTUBE}" || exit 1 ;;
+  *blocked*) echo "ERROR: [youtube] blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
+  *) echo '{"id":"abc","title":"Direct","duration":60}' ;;
+esac
+`
+
+export function memoryStorage(partSize = 64 * 1024) {
+  const objects = new Map<string, Buffer>()
+  const parts = new Map<string, Buffer>()
+  const calls = {
+    targets: [] as string[],
+    completed: [] as string[],
+    aborted: [] as string[],
+    removed: [] as string[],
+  }
+  const storage = {
+    async uploadTarget(key: string, { bytes }: { bytes: number }) {
+      calls.targets.push(key)
+      return {
+        kind: "multipart" as const,
+        uploadId: `upload-${calls.targets.length}`,
+        partSize,
+        partCount: Math.max(1, Math.ceil(bytes / partSize)),
+      }
+    },
+    async signUploadParts(
+      _key: string,
+      upload: { uploadId: string },
+      numbers: readonly number[]
+    ) {
+      return numbers.map((partNumber) => ({
+        partNumber,
+        url: `memory://${upload.uploadId}/${partNumber}`,
+      }))
+    },
+    async completeUpload(
+      key: string,
+      uploadId: string,
+      list: readonly UploadedPart[]
+    ) {
+      const sorted = [...list].sort((a, b) => a.partNumber - b.partNumber)
+      objects.set(
+        key,
+        Buffer.concat(
+          sorted.map((p) => parts.get(`memory://${uploadId}/${p.partNumber}`)!)
+        )
+      )
+      calls.completed.push(key)
+    },
+    async abortUpload(key: string) {
+      calls.aborted.push(key)
+    },
+    async localCopy(key: string, dir: string) {
+      const file = path.join(dir, "in", key.replaceAll("/", "_"))
+      await mkdir(path.dirname(file), { recursive: true })
+      await writeFile(file, objects.get(key)!)
+      return file
+    },
+    async remove(key: string) {
+      objects.delete(key)
+      calls.removed.push(key)
+    },
+  }
+  return { storage: storage as unknown as StorageAdapter, parts, calls }
+}
+
+export type Format = {
+  url: string
+  ext: string
+  vcodec: string
+  acodec: string
+}
+
+export const VIDEO: Format = {
+  url: VIDEO_URL,
+  ext: "mp4",
+  vcodec: "avc1.64001f",
+  acodec: "none",
+}
+export const AUDIO: Format = {
+  url: AUDIO_URL,
+  ext: "m4a",
+  vcodec: "none",
+  acodec: "mp4a.40.2",
+}
+export const COMBINED: Format = {
+  url: COMBINED_URL,
+  ext: "mp4",
+  vcodec: "avc1.64001f",
+  acodec: "mp4a.40.2",
+}
+
+export function printed(formats: Format[], sources: Map<string, Buffer>) {
+  const sized = formats.map((format) => ({
+    ...format,
+    filesize: sources.get(format.url)!.length,
+    protocol: "https",
+  }))
+  return sized.length === 1
+    ? `[]\n${JSON.stringify(sized[0])}\n`
+    : `${JSON.stringify(sized)}\n{}\n`
+}
+
+export function fakeExtension(
+  db: Db,
+  sources: Map<string, Buffer>,
+  userId: string,
+  options: {
+    formats?: Format[]
+    parts?: Map<string, Buffer>
+    transfer?: "fail"
+    transferDelayMs?: number
+    finish?: (task: RelayTask) => boolean
+  } = {}
+) {
+  const repo = relayRepository(db)
+  let running = true
+  const answer = (task: RelayTask) => {
+    if (task.kind === "fetch") {
+      const { url } = task.request as RelayRequest
+      const body = url.includes("print=1")
+        ? printed(options.formats ?? [VIDEO, AUDIO], sources)
+        : JSON.stringify({ id: "abc", title: "Relayed", duration: 60 })
+      return {
+        result: {
+          status: 200,
+          headers: { "content-type": "application/json" },
+          body: Buffer.from(body).toString("base64"),
+        },
+      }
+    }
+    if (options.transfer === "fail") return { error: "network error" }
+    const request = task.request as TransferRequest
+    const [part] = request.parts
+    const start = (part!.partNumber - 1) * request.partSize
+    const end = Math.min(start + request.partSize, request.bytes)
+    options.parts?.set(
+      part!.url,
+      sources.get(request.url)!.subarray(start, end)
+    )
+    return {
+      result: { parts: [{ partNumber: part!.partNumber, etag: `e${start}` }] },
+    }
+  }
+  const seen: RelayTask[] = []
+  const late: Promise<unknown>[] = []
+  const loop = (async () => {
+    while (running) {
+      for (const task of await repo.claim(userId, 4)) {
+        seen.push(task)
+        if (options.finish && !options.finish(task)) continue
+        if (task.kind === "transfer" && options.transferDelayMs) {
+          late.push(
+            sleep(options.transferDelayMs).then(() =>
+              repo.finish(task.id, userId, answer(task))
+            )
+          )
+          continue
+        }
+        await repo.finish(task.id, userId, answer(task))
+      }
+      await sleep(5)
+    }
+  })()
+  const extension = {
+    seen,
+    async stop() {
+      running = false
+      await loop
+      await Promise.allSettled(late)
+    },
+  }
+  return extension
+}
+
+export async function writeYtDlpStub(file: string) {
+  await writeFile(file, STUB)
+  await chmod(file, 0o755)
+}

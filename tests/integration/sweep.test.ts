@@ -1,9 +1,12 @@
 import { utimes } from "node:fs/promises"
 import path from "node:path"
 
+import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { jobQueue } from "@/features/jobs/queue"
+import { relayRepository } from "@/features/relay/repository"
+import { relayTasks, user } from "@/lib/db/schema"
 import { getStorage, storageKeys } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
@@ -53,5 +56,39 @@ describe("sweep", () => {
         .sort()
     )
     expect(after.some((key) => key.endsWith("source.mp4"))).toBe(true)
+  })
+
+  it("deletes relay tasks older than a day", async () => {
+    const userId = crypto.randomUUID()
+    await env.db
+      .insert(user)
+      .values({ id: userId, name: "Ada", email: `${userId}@example.com` })
+    const job = await jobQueue(env.db).enqueue({
+      type: "download",
+      projectId: null,
+    })
+    const repo = relayRepository(env.db)
+    const add = () =>
+      repo.create({
+        jobId: job.id,
+        userId,
+        kind: "fetch",
+        request: {
+          method: "GET",
+          url: "https://www.youtube.com/",
+          headers: {},
+          body: null,
+        },
+      })
+    const old = await add()
+    const fresh = await add()
+    await env.db
+      .update(relayTasks)
+      .set({ createdAt: new Date(Date.now() - 25 * 60 * 60_000) })
+      .where(eq(relayTasks.id, old.id))
+    await jobQueue(env.db).enqueue({ type: "sweep", projectId: null })
+    await runJobs(env.db, ["sweep"])
+    expect(await repo.get(old.id)).toBeNull()
+    expect(await repo.get(fresh.id)).not.toBeNull()
   })
 })

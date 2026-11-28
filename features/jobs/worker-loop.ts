@@ -5,6 +5,8 @@ import { AppError, isRetryable, toAppError } from "@/lib/errors"
 import type { Logger } from "@/lib/logger"
 import { withScratch } from "@/lib/storage/scratch"
 
+import { relayRepository } from "../relay/repository"
+
 import { jobQueue, type Job } from "./queue"
 import { RENDER_JOB_TYPES, type JobType } from "./schema"
 
@@ -240,6 +242,13 @@ export function createWorker(options: WorkerOptions) {
         )
       }
     } finally {
+      if (job.type === "download") {
+        await relayRepository(db)
+          .deleteForJob(job.id)
+          .catch((error: unknown) =>
+            log.warn({ err: error }, "couldn't delete the relay tasks")
+          )
+      }
       clearInterval(heartbeat)
       clearTimeout(stall)
       clearTimeout(cap)

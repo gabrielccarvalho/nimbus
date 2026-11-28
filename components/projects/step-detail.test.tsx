@@ -47,6 +47,22 @@ const running = (detail: StepDetail, status?: ProjectSnapshot["status"]) =>
   )
 
 describe("StepDetailView", () => {
+  it("says the download is waiting for the browser", () => {
+    running(
+      {
+        kind: "download",
+        waitingForBrowser: true,
+        downloadedBytes: 0,
+        totalBytes: null,
+        bytesPerSecond: null,
+        etaSeconds: null,
+      },
+      "downloading"
+    )
+    expect(screen.getByText("Waiting for your browser")).toBeInTheDocument()
+    expect(screen.queryByTestId("download-bytes")).not.toBeInTheDocument()
+  })
+
   it("shows download size, speed and time left", () => {
     running(
       {

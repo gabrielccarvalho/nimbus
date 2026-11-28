@@ -6,6 +6,7 @@ import { languageSourceSchema, skipReasonSchema } from "../transcription/schema"
 export const stepDetailSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("download"),
+    waitingForBrowser: z.boolean().optional(),
     downloadedBytes: z.number(),
     totalBytes: z.number().nullable(),
     bytesPerSecond: z.number().nullable(),

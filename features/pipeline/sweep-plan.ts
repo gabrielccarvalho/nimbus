@@ -4,6 +4,7 @@ export const SWEEP_MIN_AGE_MS = {
   upload: 24 * 60 * 60_000,
   orphan: 60 * 60_000,
   work: 7 * 60 * 60_000,
+  relayTask: 24 * 60 * 60_000,
 }
 
 export type SweepFile = { key: string; mtimeMs: number }

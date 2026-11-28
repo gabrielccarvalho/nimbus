@@ -204,6 +204,7 @@ export const overview = defineMessages({
       render: (quality: string) => `Approved clips only · ${quality} quality`,
     },
     stepDetail: {
+      waitingForBrowser: "Waiting for your browser",
       downloaded: (done: string, total: string | null) =>
         total ? `${done} of ${total}` : done,
       perSecond: (size: string) => `${size}/s`,
@@ -588,6 +589,7 @@ export const overview = defineMessages({
       render: (quality: string) => `Só cortes aprovados · qualidade ${quality}`,
     },
     stepDetail: {
+      waitingForBrowser: "Aguardando seu navegador",
       downloaded: (done: string, total: string | null) =>
         total ? `${done} de ${total}` : done,
       perSecond: (size: string) => `${size}/s`,

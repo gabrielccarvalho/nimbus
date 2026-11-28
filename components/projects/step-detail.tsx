@@ -72,6 +72,13 @@ function Facts({ children }: { children: React.ReactNode }) {
 function DownloadDetail({ detail }: { detail: Detail<"download"> }) {
   const t = useMessages(overview).stepDetail
   const locale = useLocale()
+  if (detail.waitingForBrowser) {
+    return (
+      <Facts>
+        <span>{t.waitingForBrowser}</span>
+      </Facts>
+    )
+  }
   return (
     <Facts>
       <span data-testid="download-bytes">
