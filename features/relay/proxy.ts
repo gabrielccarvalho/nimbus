@@ -92,8 +92,15 @@ export async function startRelayProxy({ allowHost, perform, signal }: Options) {
 
   const tunnelled = http.createServer((req, res) => {
     const host = tunnelHosts.get(req.socket)
-    if (!host) return forbid(res)
-    void relay(req, res, new URL(req.url ?? "/", `https://${host}`).href)
+    const target = req.url ?? ""
+    const url =
+      target.startsWith("/") && !target.startsWith("//")
+        ? URL.parse(target, `https://${host}`)
+        : null
+    if (!host || url?.protocol !== "https:" || url.hostname !== host) {
+      return forbid(res)
+    }
+    void relay(req, res, url.href)
   })
 
   const server = http.createServer((req, res) => {
@@ -117,6 +124,7 @@ export async function startRelayProxy({ allowHost, perform, signal }: Options) {
   server.on(
     "connect",
     (req: http.IncomingMessage, socket: Socket, head: Buffer) => {
+      socket.on("error", () => socket.destroy())
       const target = URL.parse(`http://${req.url ?? ""}`)
       if (!target || target.port !== "443" || !allowHost(target.hostname)) {
         socket.end("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")

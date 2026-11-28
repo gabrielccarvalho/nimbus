@@ -1,4 +1,6 @@
 import http from "node:http"
+import net from "node:net"
+import tls from "node:tls"
 import { ProxyAgent, fetch } from "undici"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -65,6 +67,40 @@ function plainStatus(proxyUrl: string, target: string) {
     request.on("response", (response) => {
       response.resume()
       resolve(response.statusCode ?? 0)
+    })
+    request.on("error", reject)
+    request.end()
+  })
+}
+
+function tunnelledStatus(proxyUrl: string, target: string) {
+  return new Promise<number>((resolve, reject) => {
+    const { hostname, port } = new URL(proxyUrl)
+    const request = http.request({
+      host: hostname,
+      port,
+      method: "CONNECT",
+      path: "www.youtube.com:443",
+    })
+    request.on("connect", (_response, socket) => {
+      const secure = tls.connect({
+        socket,
+        servername: "www.youtube.com",
+        rejectUnauthorized: false,
+      })
+      let received = ""
+      secure.on("data", (chunk: Buffer) => {
+        received += chunk.toString()
+        const status = /^HTTP\/1\.1 (\d{3})/.exec(received)
+        if (status) {
+          secure.destroy()
+          resolve(Number(status[1]))
+        }
+      })
+      secure.on("error", reject)
+      secure.write(
+        `GET ${target} HTTP/1.1\r\nHost: www.youtube.com\r\nConnection: close\r\n\r\n`
+      )
     })
     request.on("error", reject)
     request.end()
@@ -153,6 +189,10 @@ describe("startRelayProxy", () => {
     expect(await connectStatus(url, "www.youtube.com:8443")).toBe(403)
     expect(await plainStatus(url, "http://169.254.169.254/latest")).toBe(403)
     expect(await plainStatus(url, "/relative")).toBe(403)
+    expect(
+      await tunnelledStatus(url, "http://169.254.169.254/latest/meta-data")
+    ).toBe(403)
+    expect(await tunnelledStatus(url, "//169.254.169.254/latest")).toBe(403)
     expect(perform).not.toHaveBeenCalled()
   })
 
@@ -212,6 +252,19 @@ describe("startRelayProxy", () => {
     await expect(pending).rejects.toThrow()
     expect(seen?.aborted).toBe(true)
     await expect(connectStatus(url, "www.youtube.com:443")).rejects.toThrow()
+  })
+
+  it("survives a client that resets after a refused CONNECT", async () => {
+    const { url } = await proxy()
+    const { hostname, port } = new URL(url)
+
+    const socket = net.connect(Number(port), hostname)
+    await new Promise((resolve) => socket.once("connect", resolve))
+    socket.write("CONNECT 169.254.169.254:443 HTTP/1.1\r\nHost: x\r\n\r\n")
+    socket.resetAndDestroy()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+
+    expect(await plainStatus(url, "http://www.youtube.com/")).toBe(200)
   })
 
   it("resolves close once its sockets are gone", async () => {
