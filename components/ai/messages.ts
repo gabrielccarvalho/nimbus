@@ -44,6 +44,7 @@ export const aiVideo = defineMessages({
         script: "Write the script",
         review: "Review the script",
         voice: "Voice",
+        footage: "Find footage",
       } satisfies Record<AiPipelineStep["id"], string>,
       searching: (done: number, total: number) =>
         `Searching YouTube · ${done} of ${total}`,
@@ -167,6 +168,7 @@ export const aiVideo = defineMessages({
         script: "Escrever o roteiro",
         review: "Revisar o roteiro",
         voice: "Narração",
+        footage: "Buscar imagens",
       },
       searching: (done: number, total: number) =>
         `Buscando no YouTube · ${done} de ${total}`,

@@ -4,6 +4,7 @@ import { withTransaction, type Db } from "@/lib/db"
 import { AppError, toUserMessage } from "@/lib/errors"
 
 import { refundAiVideo } from "../ai/metering"
+import { AI_DRAFT_STEPS } from "../ai/schema"
 import { clipRepository } from "../clips/repository"
 import { jobQueue, type Job } from "../jobs/queue"
 import type { JobType } from "../jobs/schema"
@@ -17,12 +18,14 @@ import { analyzeStep } from "./steps/analyze"
 import { analyzePerformanceStep } from "./steps/analyze-performance"
 import { downloadStep } from "./steps/download"
 import { settleRendering } from "../render/service"
+import { jobTypeForStep } from "./state-machine"
 import { probeStep } from "./steps/probe"
 import { publishClipStep } from "./steps/publish-clip"
 import { renderClipStep } from "./steps/render-clip"
 import { renderEditStep } from "./steps/render-edit"
 import { researchStep } from "./steps/research"
 import { selectStep } from "./steps/select"
+import { sourceStep } from "./steps/source"
 import { sweepStep } from "./steps/sweep"
 import { syncChannelStep } from "./steps/sync-channel"
 import { syncStatsStep } from "./steps/sync-stats"
@@ -51,9 +54,12 @@ export const pipelineHandlers: JobHandlers = {
   research: researchStep,
   write_script: writeScriptStep,
   voice: voiceStep,
+  source: sourceStep,
 }
 
-export const AI_DRAFT_JOB_TYPES: ReadonlySet<JobType> = new Set(["voice"])
+export const AI_DRAFT_JOB_TYPES: ReadonlySet<JobType> = new Set(
+  AI_DRAFT_STEPS.map((step) => jobTypeForStep(step)!)
+)
 
 const MINUTE = 60_000
 
@@ -81,6 +87,7 @@ export function jobStallTimeoutMs(job: Job): number {
     case "sync_channel":
     case "probe_music":
     case "voice":
+    case "source":
       return 5 * MINUTE
   }
 }

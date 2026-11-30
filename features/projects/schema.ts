@@ -19,6 +19,7 @@ export const projectStatuses = [
   "scripting",
   "awaiting_script",
   "voicing",
+  "sourcing",
 ] as const
 
 export const projectStatusSchema = z.enum(projectStatuses)

@@ -276,13 +276,17 @@ One transaction then upserts the project's `ai_research` row (incrementing `runs
 
 Go (`startAiVideo`) enqueues it in the transaction that charges the AI video and moves the project to `voicing`; a retry of a failed `voicing` charges again before it enqueues. Voicing is step 3 of the spec: in step 2 the handler (`features/pipeline/steps/voice.ts`) fails at once, without a retry, with "Voicing isn't built yet. Your script is saved and this AI video wasn't counted." Its final failure (`AI_DRAFT_JOB_TYPES` in `onJobFinalFailure`) refunds the AI video (`refundAiVideo`) and marks the project failed in one transaction. A cancel doesn't refund. Stall timeout 5 min.
 
+## 18. source (`sourcing`, AI videos)
+
+Voicing moves the project to `sourcing` and enqueues `source`. Finding footage is step 4 of the spec: until then the handler (`features/pipeline/steps/source.ts`, ADR-0105) fails at once, without a retry, with `SOURCING_STUB_MESSAGE` ("Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted."). `sourcing` is in `AI_DRAFT_STEPS`, so its final failure refunds the AI video in the transaction that marks the project failed, as for `voice`. The voiceover stays on the failed project. Stall timeout 5 min.
+
 ## Progress
 
 `-progress pipe:1` emits `key=value` blocks ending in `progress=continue|end`. The pure parser (`features/render/progress-parser.ts`) reads `out_time_us` (or `out_time_ms`, which is also microseconds) and returns `min(100, out_time / expected_duration · 100)`. The runner throttles DB writes to at most one per 500 ms.
 
 ## Cancellation and timeouts
 
-The runner accepts an `AbortSignal`. Abort sends `SIGTERM`, then `SIGKILL` after 3 s. Jobs fail when they stop making progress, not after a fixed time, so a 7-hour recording isn't killed for being long: any `reportProgress` or `reportDetail` call resets the watchdog. Limits without progress (`jobStallTimeoutMs`): download, transcribe, edit renders, publishing and script writing 30 min; highlights 20 min; probe, analysis, clip renders, uploads imports and research 15 min; sweep and stats batches 10 min; stats and channel syncs, music probes and voicing 5 min. Every job is also capped at 24 h in total. The worker re-queues jobs whose lease expired (their worker died) on startup and every lease interval after that. The last 4 KB of stderr is stored in `jobs.error` on failure.
+The runner accepts an `AbortSignal`. Abort sends `SIGTERM`, then `SIGKILL` after 3 s. Jobs fail when they stop making progress, not after a fixed time, so a 7-hour recording isn't killed for being long: any `reportProgress` or `reportDetail` call resets the watchdog. Limits without progress (`jobStallTimeoutMs`): download, transcribe, edit renders, publishing and script writing 30 min; highlights 20 min; probe, analysis, clip renders, uploads imports and research 15 min; sweep and stats batches 10 min; stats and channel syncs, music probes, voicing and sourcing 5 min. Every job is also capped at 24 h in total. The worker re-queues jobs whose lease expired (their worker died) on startup and every lease interval after that. The last 4 KB of stderr is stored in `jobs.error` on failure.
 
 ## Captions (`features/captions`)
 

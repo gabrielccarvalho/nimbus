@@ -92,6 +92,8 @@ const projects: Record<string, string> = {
   "Pick an angle first": "Escolha um ângulo primeiro",
   "This script was sent to voicing and can't change now":
     "Este roteiro foi para a narração e não pode mais mudar",
+  "This script was voiced and can't change now":
+    "Este roteiro já foi narrado e não pode mudar agora",
   "Every scene needs narration": "Toda cena precisa de narração",
   "Invalid script": "Roteiro inválido",
   "Invalid script version": "Versão do roteiro inválida",
@@ -104,6 +106,8 @@ const projects: Record<string, string> = {
   "This script can't change now": "Este roteiro não pode mudar agora",
   "Voicing isn't built yet. Your script is saved and this AI video wasn't counted.":
     "A narração ainda não está pronta. Seu roteiro está salvo e este vídeo com IA não foi contado.",
+  "Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted.":
+    "A busca de imagens ainda não está pronta. Sua narração está salva e este vídeo com IA não foi contado.",
 }
 
 const downloads: Record<string, string> = {

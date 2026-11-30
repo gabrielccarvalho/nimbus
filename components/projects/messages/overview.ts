@@ -31,6 +31,7 @@ export const overview = defineMessages({
         scripting: "Writing the script",
         awaiting_script: "Review the script",
         voicing: "Voicing",
+        sourcing: "Finding footage",
       },
       stepFailed: {
         downloading: "Downloading failed",
@@ -49,6 +50,7 @@ export const overview = defineMessages({
         scripting: "Writing the script failed",
         awaiting_script: "Failed",
         voicing: "Voicing failed",
+        sourcing: "Finding footage failed",
       },
       clip: {
         candidate: "To review",
@@ -425,6 +427,7 @@ export const overview = defineMessages({
         scripting: "Escrevendo o roteiro",
         awaiting_script: "Revise o roteiro",
         voicing: "Narrando",
+        sourcing: "Buscando imagens",
       },
       stepFailed: {
         downloading: "Falha ao baixar",
@@ -443,6 +446,7 @@ export const overview = defineMessages({
         scripting: "Falha ao escrever o roteiro",
         awaiting_script: "Falhou",
         voicing: "Falha na narração",
+        sourcing: "Falha ao buscar imagens",
       },
       clip: {
         candidate: "Para revisar",

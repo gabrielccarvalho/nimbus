@@ -59,6 +59,7 @@ const aiForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["scripting", "awaiting_angle"],
   ["awaiting_script", "voicing"],
   ["awaiting_script", "awaiting_angle"],
+  ["voicing", "sourcing"],
   ["failed", "awaiting_angle"],
 ]
 
@@ -227,6 +228,14 @@ describe("pipeline state machine", () => {
     expect(statusForJobType("write_script")).toBe("scripting")
   })
 
+  it("maps sourcing to the source job", () => {
+    expect(jobTypeForStep("sourcing")).toBe("source")
+    expect(statusForJobType("source")).toBe("sourcing")
+    expect(cancelTarget("ai", "sourcing", { hasAngles: true })).toBe(
+      "cancelled"
+    )
+  })
+
   describe("stepStates", () => {
     it("marks earlier steps complete and the current one current", () => {
       const states = stepStates("analyzing")
@@ -267,12 +276,14 @@ describe("pipeline state machine", () => {
         "script",
         "review",
         "voice",
+        "footage",
       ])
       expect(stepStates("awaiting_script", null, AI_PIPELINE_STEPS)).toEqual([
         "complete",
         "complete",
         "complete",
         "current",
+        "upcoming",
         "upcoming",
       ])
       expect(stepStates("failed", "scripting", AI_PIPELINE_STEPS)[2]).toBe(

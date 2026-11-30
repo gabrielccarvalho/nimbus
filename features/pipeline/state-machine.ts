@@ -17,6 +17,7 @@ export const RUNNING_STATUSES = [
   "researching",
   "scripting",
   "voicing",
+  "sourcing",
 ] as const satisfies readonly ProjectStatus[]
 
 export type RunningStatus = (typeof RUNNING_STATUSES)[number]
@@ -37,7 +38,8 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   awaiting_angle: ["scripting", "researching"],
   scripting: ["awaiting_script", "awaiting_angle"],
   awaiting_script: ["voicing", "awaiting_angle"],
-  voicing: [],
+  voicing: ["sourcing"],
+  sourcing: [],
 }
 
 export function isRunning(status: ProjectStatus): status is RunningStatus {
@@ -79,6 +81,7 @@ export const KIND_STATUSES: Record<ProjectKind, readonly ProjectStatus[]> = {
     "scripting",
     "awaiting_script",
     "voicing",
+    "sourcing",
     "failed",
     "cancelled",
   ],
@@ -165,6 +168,7 @@ const statusForJob: Record<JobType, RunningStatus | null> = {
   research: "researching",
   write_script: "scripting",
   voice: "voicing",
+  source: "sourcing",
   sweep: null,
   publish_clip: null,
   sync_stats: null,
@@ -189,6 +193,7 @@ const jobForStatus: Record<RunningStatus, JobType | null> = {
   researching: "research",
   scripting: "write_script",
   voicing: "voice",
+  sourcing: "source",
 }
 
 export function jobTypeForStep(status: RunningStatus): JobType | null {
@@ -217,6 +222,7 @@ export const AI_PIPELINE_STEPS = [
   { id: "script", label: "Write the script", statuses: ["scripting"] },
   { id: "review", label: "Review the script", statuses: ["awaiting_script"] },
   { id: "voice", label: "Voice", statuses: ["voicing"] },
+  { id: "footage", label: "Find footage", statuses: ["sourcing"] },
 ] as const satisfies readonly PipelineStep[]
 
 export type AiPipelineStep = (typeof AI_PIPELINE_STEPS)[number]

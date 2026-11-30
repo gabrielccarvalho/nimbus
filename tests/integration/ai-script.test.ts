@@ -20,6 +20,7 @@ import {
   saveScript,
   startAiVideo,
 } from "@/features/ai/service"
+import { jobQueue } from "@/features/jobs/queue"
 import { onJobFinalFailure } from "@/features/pipeline/handlers"
 import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
@@ -379,6 +380,28 @@ describe("AI video script", () => {
     await onJobFinalFailure(db, voice!, new AppError("EXTERNAL", "boom"))
     expect(await status()).toBe("cancelled")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+  })
+
+  it("fails sourcing at once and gives the AI video back", async () => {
+    const written = await writeScript()
+    const { version } = written
+    await startAiVideo(db, projectId, version)
+    await db.delete(jobs).where(eq(jobs.projectId, projectId))
+    await projectRepository(db).transition(projectId, "sourcing")
+    await jobQueue(db).enqueue({ type: "source", projectId })
+    await runJobs(db, ["source"])
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "sourcing",
+      error:
+        "Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted.",
+    })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+    await expect(
+      saveScript(db, projectId, written.scenes, version)
+    ).rejects.toMatchObject({
+      message: "This script was voiced and can't change now",
+    })
   })
 
   it("keeps the approved script after Go", async () => {

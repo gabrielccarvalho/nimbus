@@ -33,7 +33,13 @@ const SCRIPT_STATUSES: readonly ProjectStatus[] = [
   "scripting",
   "awaiting_script",
   "voicing",
+  "sourcing",
 ]
+
+export const AI_DRAFT_STEPS = [
+  "voicing",
+  "sourcing",
+] as const satisfies readonly ProjectStatus[]
 
 export function aiPageFor(
   status: ProjectStatus,

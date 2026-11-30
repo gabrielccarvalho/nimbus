@@ -207,6 +207,9 @@ function lockedScriptMessage({ status, failedStep }: Project) {
   if (status === "voicing" || failedStep === "voicing") {
     return "This script was sent to voicing and can't change now"
   }
+  if (status === "sourcing" || failedStep === "sourcing") {
+    return "This script was voiced and can't change now"
+  }
   if (status === "scripting") {
     return "Claude is writing a new script. Wait for it to finish."
   }

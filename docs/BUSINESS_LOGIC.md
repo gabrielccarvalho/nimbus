@@ -97,12 +97,15 @@ stateDiagram-v2
   scripting --> awaiting_angle: back to the angles
   awaiting_script --> voicing: Go
   awaiting_script --> awaiting_angle: back to the angles
+  voicing --> sourcing
   researching --> failed
   scripting --> failed
   voicing --> failed
+  sourcing --> failed
   researching --> cancelled
   scripting --> cancelled
   voicing --> cancelled
+  sourcing --> cancelled
   failed --> researching: re-run
   failed --> awaiting_angle: back to the angles
   cancelled --> researching: re-run
@@ -112,10 +115,10 @@ The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING
 
 - Every transition is checked against the project's `kind`: `assertTransition(from, to, kind)`. A kind only moves between its own statuses (`KIND_STATUSES`): a recording never enters an AI status and an AI video never enters a recording one; `failed` and `cancelled` belong to both.
 - Illegal transitions throw `AppError("INVALID_TRANSITION")`.
-- "Running" states: `downloading`, `probing`, `transcribing`, `analyzing`, `selecting`, `rendering`, `researching`, `scripting`, `voicing`. Only these can go to `failed` or `cancelled`. `awaiting_angle` and `awaiting_script` wait for a person and show as "Needs you".
+- "Running" states: `downloading`, `probing`, `transcribing`, `analyzing`, `selecting`, `rendering`, `researching`, `scripting`, `voicing`, `sourcing`. Only these can go to `failed` or `cancelled`. `awaiting_angle` and `awaiting_script` wait for a person and show as "Needs you".
 - On failure the project stores `failedStep`. Retry is legal only from `failed` and returns to `failedStep`.
 - Re-run: from `ready_for_review`, `done`, `failed` or `cancelled` a recording can go back to `transcribing` or `selecting`, which is how a settings change ("Transcribe again?", "Find highlights again?") takes effect. An AI video re-runs only from `failed` or `cancelled`, and only into `researching`.
-- Cancel (`cancelTarget`): a recording's `rendering` returns to `ready_for_review`, any other step goes to `cancelled`. An AI video's `scripting` returns to `awaiting_angle`, `researching` does too when it already has angles, and otherwise (and from `voicing`) it goes to `cancelled`.
+- Cancel (`cancelTarget`): a recording's `rendering` returns to `ready_for_review`, any other step goes to `cancelled`. An AI video's `scripting` returns to `awaiting_angle`, `researching` does too when it already has angles, and otherwise (and from `voicing` and `sourcing`) it goes to `cancelled`.
 - Back to the angles (`backToAnglesAllowed`): an AI video returns to `awaiting_angle` from `awaiting_script`, or from `failed` when its research has angles (a failed script, a failed voicing, or a failed research re-run that kept the last angles). It is free; `scripting → awaiting_angle` is the cancel's move.
 - `done → rendering` covers re-rendering an edited clip. `done → ready_for_review` covers approving more clips.
 - A manual selection pauses in `selecting` with `awaitingManualSelection` set; the UI shows it as "Needs you".
@@ -383,6 +386,7 @@ Tracks belong to the workspace's music library: MP3, M4A/AAC, WAV, OGG or FLAC u
 - Length is estimated from narration with a per-language speech rate (`SPEECH_RATES`): words a minute for most languages, characters a minute for Japanese and Chinese. Claude is asked once more when its script is more than 25% off the target, and the editor shows on target within 10%.
 - Go (`startAiVideo`), under the project's row lock: the move to `voicing` must be legal, the version the viewer saw must still be the latest (same refusal as a stale save), every scene needs narration, and the estimate must run 1 minute to the smaller of 20 minutes and the plan's cap × 1.1 (5.5 minutes on Free), or Go is refused with the estimate ("The script runs about 6.7 min. Keep it between 1 and 5.5 minutes."). It then charges one AI video on the latest script (`chargeAiVideo`), moves to `voicing` and enqueues `voice`. A script is charged once ("This script was already counted").
 - Until step 3, voicing fails at once ("Voicing isn't built yet. Your script is saved and this AI video wasn't counted.") and gives the AI video back. A retry charges it again, and the next failure gives it back again; a second retry racing the first is refused as not failed. The refund and the failure land in one transaction. A cancel after Go doesn't refund.
+- `AI_DRAFT_STEPS` (`voicing`, `sourcing`) are the running steps after Go: their final failure gives the AI video back. Until step 4, `sourcing` fails at once ("Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted."), and a script that reached it can't change ("This script was voiced and can't change now") (ADR-0105).
 
 ### Originality guardrail
 

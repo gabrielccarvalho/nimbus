@@ -20,6 +20,7 @@ const projectStatuses: Record<string, string> = {
   scripting: "escrevendo o roteiro",
   awaiting_script: "aguardando o roteiro",
   voicing: "narrando",
+  sourcing: "buscando imagens",
 }
 
 const claudeTasks: Record<string, string> = {
