@@ -207,6 +207,19 @@ const pipeline: Record<string, string> = {
     "O Groq recusou a chave de transcrição. Confira nas configurações do espaço de trabalho.",
   "Could not reach Groq": "Não foi possível conectar ao Groq",
   "Transcription was cancelled": "A transcrição foi cancelada",
+  "Voicing was cancelled": "A narração foi cancelada",
+  "ElevenLabs didn't answer. Retry in a few minutes.":
+    "O ElevenLabs não respondeu. Tente de novo em alguns minutos.",
+  "Nimbus is out of voice credits for now. Your script is saved and this AI video wasn't counted.":
+    "O Nimbus está sem créditos de voz no momento. Seu roteiro está salvo e este vídeo com IA não foi contado.",
+  "ElevenLabs refused the server's key. Your script is saved and this AI video wasn't counted.":
+    "O ElevenLabs recusou a chave do servidor. Seu roteiro está salvo e este vídeo com IA não foi contado.",
+  "This voice isn't available anymore. Pick another one and retry.":
+    "Esta voz não está mais disponível. Escolha outra e tente de novo.",
+  "ElevenLabs couldn't voice this text":
+    "O ElevenLabs não conseguiu narrar este texto",
+  "Voicing isn't available on this server yet":
+    "A narração ainda não está disponível neste servidor",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',
   "That isn't valid JSON": "Isso não é um JSON válido",

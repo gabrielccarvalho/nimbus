@@ -28,6 +28,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started. Resume from the fi
 - ~~B2, whisper.cpp missing~~ Resolved 2026-11-22: `whisper-cpp` 1.9.5 and `models/ggml-base.en.bin` installed; the heavy test passes. Moot since Phase 50: transcription is on Groq.
 - ~~B3, no Anthropic credentials~~ Resolved 2026-11-22: `ANTHROPIC_API_KEY` set in `.env.local`.
 - B4, Google OAuth verification and YouTube API audit not started (needed before public launch).
+- B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), and the stock voice ids (the doctor's `voice` row looks each one up).
 
 ## Phases
 

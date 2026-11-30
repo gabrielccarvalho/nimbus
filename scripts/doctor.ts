@@ -27,6 +27,8 @@ import {
 import { CAPTION_FONT_IDS, CAPTION_FONTS } from "@/features/captions/styles"
 import { chooseEncoder } from "@/features/render/filtergraph"
 import { installedCaptionFonts } from "@/features/render/fonts"
+import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
+import { STOCK_VOICES, VOICE_KEYS } from "@/features/voice/voices"
 import { getEnv } from "@/lib/env"
 import { getFfmpegCapabilities } from "@/lib/media/capabilities"
 import { runProcess } from "@/lib/process/run"
@@ -119,6 +121,8 @@ async function main() {
       ? `writer ${env.AI_WRITER}, Google OAuth client configured`
       : "AI video research needs ANTHROPIC_API_KEY and a Google OAuth client (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)"
   )
+
+  await checkVoice(env)
 
   const client = new Client({
     connectionString: env.DATABASE_URL,
@@ -295,6 +299,34 @@ async function checkWorkerTools(env: ReturnType<typeof getEnv>) {
     missingFonts.length
       ? `missing ${missingFonts.map((id) => CAPTION_FONTS[id].file).join(", ")} in assets/fonts (see README → Caption fonts)`
       : `${CAPTION_FONT_IDS.length} installed`
+  )
+}
+
+async function checkVoice(env: ReturnType<typeof getEnv>) {
+  if (env.VOICE_SYNTH === "fake") {
+    add("voice", "ok", "synth fake")
+    return
+  }
+  const apiKey = env.ELEVENLABS_API_KEY
+  if (!apiKey) {
+    add("voice", "warn", "AI video voicing needs ELEVENLABS_API_KEY")
+    return
+  }
+  const missing: string[] = []
+  for (const voice of Object.values(STOCK_VOICES)) {
+    const response = await fetch(
+      `${ELEVENLABS_URL}/v1/voices/${voice.elevenLabsId}`,
+      { headers: { "xi-api-key": apiKey }, signal: AbortSignal.timeout(10_000) }
+    ).catch(() => null)
+    if (!response?.ok) missing.push(voice.name)
+  }
+  const found = VOICE_KEYS.length - missing.length
+  add(
+    "voice",
+    missing.length ? "warn" : "ok",
+    missing.length
+      ? `key configured, model ${env.ELEVENLABS_MODEL}, ${found} voices found; missing ${missing.join(", ")}`
+      : `key configured, model ${env.ELEVENLABS_MODEL}, ${found} voices found`
   )
 }
 

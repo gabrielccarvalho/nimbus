@@ -219,6 +219,18 @@ interface AiWriter {
     signal?: AbortSignal
   ): Promise<Omit<Scene, "id">[]>
 }
+
+interface VoiceSynth {
+  readonly id: "elevenlabs" | "fake" // VOICE_SYNTH
+  synthesize(request: {
+    text: string
+    voiceId: string // ElevenLabs id
+    language: Language
+    previousText?: string // the neighbouring scenes, for continuity
+    nextText?: string
+    signal?: AbortSignal
+  }): Promise<{ pcm: Buffer; alignment: CharAlignment | null }> // s16le mono at VOICE_SAMPLE_RATE
+}
 ```
 
 `ProcessRunner` wraps `child_process.spawn` for ffmpeg/ffprobe/yt-dlp with timeout, abort and stderr-tail capture. Pure builders (`features/render/filtergraph.ts`, `features/captions/ass.ts`) produce argument arrays and file contents; only the runner touches processes.

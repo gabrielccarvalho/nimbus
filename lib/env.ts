@@ -60,6 +60,9 @@ const envFields = z.object({
   ANTHROPIC_REVIEW_MODEL: z.string().min(1).optional(),
   ANTHROPIC_BASE_URL: z.url().optional(),
   AI_WRITER: z.enum(["anthropic", "fake"]).default("anthropic"),
+  VOICE_SYNTH: z.enum(["elevenlabs", "fake"]).default("elevenlabs"),
+  ELEVENLABS_API_KEY: z.string().min(1).optional(),
+  ELEVENLABS_MODEL: z.string().min(1).default("eleven_multilingual_v2"),
   MAX_UPLOAD_BYTES: z.coerce
     .number()
     .int()
