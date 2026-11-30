@@ -1,4 +1,5 @@
 import type { AiPipelineStep } from "@/features/pipeline/state-machine"
+import type { VoiceKey } from "@/features/voice/voices"
 import { defineMessages } from "@/lib/i18n/messages"
 
 export const aiVideo = defineMessages({
@@ -121,6 +122,27 @@ export const aiVideo = defineMessages({
       details: "Script details",
       reload: "Reload",
       offline: "Couldn't reach Nimbus. Check your connection and try again.",
+      voice: "Voice",
+      voiceLabel: "Narration voice",
+      voiceHint: "Used for every scene. Change it before Go.",
+      voiceMissing:
+        "Voicing isn't available on this server yet, so Go is off. Your script is saved.",
+      voices: {
+        darian: "Warm storyteller",
+        sawyer: "Deep late-night storyteller",
+        eldrin: "Crisp British baritone",
+        elara: "Crisp narrator",
+        alicia: "Polished news anchor",
+        elowen: "Upbeat modern narrator",
+      } satisfies Record<VoiceKey, string>,
+      playPause: "Play or pause the voiceover",
+    },
+    dock: {
+      region: "Voiceover",
+      label: "Voice",
+      legend: "Scenes",
+      play: "Play",
+      pause: "Pause",
     },
     notFound: {
       title: "AI video not found",
@@ -249,6 +271,27 @@ export const aiVideo = defineMessages({
       reload: "Recarregar",
       offline:
         "Não foi possível falar com o Nimbus. Verifique sua conexão e tente de novo.",
+      voice: "Voz",
+      voiceLabel: "Voz da narração",
+      voiceHint: "Usada em todas as cenas. Troque antes de gerar o vídeo.",
+      voiceMissing:
+        "A narração ainda não está disponível neste servidor, então Gerar vídeo está desligado. Seu roteiro está salvo.",
+      voices: {
+        darian: "Narrador caloroso",
+        sawyer: "Narrador grave de fim de noite",
+        eldrin: "Barítono britânico nítido",
+        elara: "Narradora nítida",
+        alicia: "Âncora de jornal polida",
+        elowen: "Narradora animada e moderna",
+      },
+      playPause: "Reproduzir ou pausar a narração",
+    },
+    dock: {
+      region: "Narração",
+      label: "Voz",
+      legend: "Cenas",
+      play: "Reproduzir",
+      pause: "Pausar",
     },
     notFound: {
       title: "Vídeo com IA não encontrado",

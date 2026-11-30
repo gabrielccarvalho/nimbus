@@ -4,14 +4,16 @@ import { connection } from "next/server"
 import { cache } from "react"
 
 import { getDb } from "@/lib/db"
+import { mediaUrl } from "@/lib/format"
 import { getLocale } from "@/lib/i18n/server"
 
 import { planFor } from "../accounts/schema"
 import { getSession, requireViewer } from "../accounts/session"
 import { getProjectSnapshot } from "../pipeline/snapshot"
-import { projectRepository } from "../projects/repository"
+import { assetRepository, projectRepository } from "../projects/repository"
 import { publishingRepository } from "../publishing/repository"
 import { getAppSettings } from "../settings/service"
+import { voiceSynthAvailable } from "../voice/synth"
 import { aiVideosLeft, FREE_RESEARCH_RERUNS } from "./metering"
 import { aiRepository } from "./repository"
 import { briefLanguage } from "./schema"
@@ -59,13 +61,18 @@ export const getAiProject = cache(async (id: string) => {
     return undefined
   }
   const ai = aiRepository(db)
-  const [research, script, snapshot, left] = await Promise.all([
+  const [research, script, snapshot, left, voiced] = await Promise.all([
     ai.getResearch(id),
     ai.latestScript(id),
     getProjectSnapshot(db, id),
     aiVideosLeft(db, viewer.workspace.id),
+    ai.getVoiceover(id),
   ])
   if (!snapshot) return undefined
+  const asset =
+    voiced && voiced.scriptId === script?.id
+      ? await assetRepository(db).get(voiced.assetId)
+      : undefined
   const aiProject: AiProject = { ...project, kind: "ai", brief: project.brief }
   return {
     project: aiProject,
@@ -80,6 +87,16 @@ export const getAiProject = cache(async (id: string) => {
       0,
       1 + FREE_RESEARCH_RERUNS - (research?.runs ?? 0)
     ),
+    voiceAvailable: voiceSynthAvailable(),
+    voiceover:
+      voiced && asset
+        ? {
+            url: mediaUrl(asset.storageKey),
+            durationMs: voiced.durationMs,
+            voice: voiced.voice,
+            scenes: voiced.scenes,
+          }
+        : null,
   }
 })
 

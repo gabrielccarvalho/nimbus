@@ -27,6 +27,7 @@ vi.mock("@/components/projects/use-project-events", () => ({
 vi.mock("@/features/ai/actions", () => ({
   backToAnglesAction: vi.fn(),
   saveScriptAction: vi.fn(),
+  setVoiceAction: vi.fn(),
   startAiVideoAction: vi.fn(),
 }))
 vi.mock("@/features/projects/actions", () => ({
@@ -57,6 +58,8 @@ function page(
     aiVideosLeft?: number | null
     goMaxMinutes?: number
     jobs?: ProjectSnapshot["jobs"]
+    voiceAvailable?: boolean
+    voiceover?: AiProjectPage["voiceover"]
   } = {}
 ): AiProjectPage {
   const snapshot: ProjectSnapshot = {
@@ -97,6 +100,8 @@ function page(
       overrides.aiVideosLeft === undefined ? 4 : overrides.aiVideosLeft,
     goMaxMinutes: overrides.goMaxMinutes ?? 20,
     freeRerunsLeft: 2,
+    voiceAvailable: overrides.voiceAvailable ?? true,
+    voiceover: overrides.voiceover ?? null,
   } as unknown as AiProjectPage
 }
 
@@ -455,5 +460,61 @@ describe("ScriptEditor", () => {
       3
     )
     expect(screen.getByTestId("save-state")).toHaveTextContent("Saved")
+  })
+
+  it("picks the voice before Go and locks it once Go runs", () => {
+    const picker = () =>
+      screen.getByRole("combobox", { name: "Narration voice" })
+    const { unmount } = render(<ScriptEditor data={awaitingScript} />)
+    expect(picker()).toBeEnabled()
+    expect(picker()).toHaveTextContent("Darian")
+    expect(
+      screen.getByText("Used for every scene. Change it before Go.")
+    ).toBeInTheDocument()
+    unmount()
+
+    const voicing = render(<ScriptEditor data={page("voicing")} />)
+    expect(picker()).toBeDisabled()
+    voicing.unmount()
+
+    render(
+      <ScriptEditor
+        data={page("failed", { failedStep: "voicing", error: "Quota" })}
+      />
+    )
+    expect(picker()).toBeEnabled()
+  })
+
+  it("turns Go off and says why when the server can't voice", () => {
+    render(
+      <ScriptEditor data={page("awaiting_script", { voiceAvailable: false })} />
+    )
+    expect(
+      screen.getByText(
+        "Voicing isn't available on this server yet, so Go is off. Your script is saved."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /Go/ })).toBeDisabled()
+  })
+
+  it("shows the voiceover dock only for the script on screen", async () => {
+    const voiceover = {
+      url: "/api/media/p1/voiceover.m4a",
+      durationMs: 12_300,
+      voice: "darian" as const,
+      scenes: [
+        { sceneId: "s1", startMs: 0, endMs: 6_000 },
+        { sceneId: "s2", startMs: 6_300, endMs: 12_300 },
+      ],
+    }
+    const { unmount } = render(<ScriptEditor data={page("sourcing")} />)
+    expect(screen.queryByRole("region", { name: "Voiceover" })).toBeNull()
+    unmount()
+
+    render(<ScriptEditor data={page("sourcing", { voiceover })} />)
+    const dock = screen.getByRole("region", { name: "Voiceover" })
+    await user.click(within(dock).getByRole("button", { name: /Scene 2/ }))
+    const rows = within(screen.getByRole("list", { name: "Scenes" }))
+    expect(rows.getAllByRole("listitem")[1]).toHaveAttribute("data-selected")
   })
 })

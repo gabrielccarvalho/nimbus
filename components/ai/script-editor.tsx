@@ -30,6 +30,7 @@ import {
   AI_NARRATION_MAX,
   AI_ON_SCREEN_TEXT_MAX,
   AI_VISUAL_MAX,
+  briefVoice,
   type Scene,
 } from "@/features/ai/schema"
 import {
@@ -49,6 +50,8 @@ import { AiProgress } from "./ai-progress"
 import { AiProjectHeader } from "./ai-project-header"
 import { aiVideo } from "./messages"
 import { useScriptEdit, type ScenePatch } from "./use-script-edit"
+import { VoicePicker } from "./voice-picker"
+import { VoiceoverDock } from "./voiceover-dock"
 
 const parseTerms = (text: string) =>
   text
@@ -144,6 +147,11 @@ function ScriptWorkspace({
   })
   const { scenes, selected, saveState, stale } = edit
   const editable = status === "awaiting_script" && !stale && !pending
+  const voiceOpen =
+    (status === "awaiting_script" ||
+      (status === "failed" && snapshot.failedStep === "voicing")) &&
+    !pending
+  const { voiceover } = data
   const narrations = React.useRef(new Map<string, HTMLTextAreaElement>())
   const [caret, setCaret] = React.useState<{ id: string; at: number } | null>(
     null
@@ -155,6 +163,7 @@ function ScriptWorkspace({
   const error = typeof saveState === "object" ? saveState.error : null
   const canGo =
     status === "awaiting_script" &&
+    data.voiceAvailable &&
     !stale &&
     (typeof saveState === "string" || saveState.retryable) &&
     problem === null &&
@@ -187,6 +196,15 @@ function ScriptWorkspace({
   }
   const remove = () => {
     if (editable && scenes.length > 1) edit.remove(selected)
+  }
+  const selectFromDock = (index: number) => {
+    edit.select(index)
+    const scene = scenes[index]
+    if (!scene) return
+    narrations.current
+      .get(scene.id)
+      ?.closest("li")
+      ?.scrollIntoView({ block: "center" })
   }
 
   const go = () => {
@@ -227,8 +245,9 @@ function ScriptWorkspace({
         { keys: ["⌘", "Z"], label: t.undo },
         { keys: ["⇧", "⌘", "Z"], label: t.redo },
         { keys: ["⌘", "↵"], label: t.go },
+        ...(voiceover ? [{ keys: ["Space"], label: t.playPause }] : []),
       ],
-      [t]
+      [t, voiceover]
     )
   )
 
@@ -288,6 +307,18 @@ function ScriptWorkspace({
   const inspector = (
     <>
       <div className="grid gap-6 p-[22px]">
+        <section aria-labelledby="script-voice" className="grid gap-2">
+          <h2 id="script-voice" className="mono-label">
+            {t.voice}
+          </h2>
+          <VoicePicker
+            projectId={project.id}
+            language={language}
+            value={briefVoice(project.brief)}
+            disabled={!voiceOpen}
+          />
+          <p className="text-[13px] text-tertiary">{t.voiceHint}</p>
+        </section>
         <section aria-labelledby="script-length" className="grid gap-2">
           <h2 id="script-length" className="mono-label">
             {t.length}
@@ -458,6 +489,11 @@ function ScriptWorkspace({
               </AlertAction>
             </Alert>
           )}
+          {status === "awaiting_script" && !data.voiceAvailable && (
+            <Alert>
+              <AlertDescription>{t.voiceMissing}</AlertDescription>
+            </Alert>
+          )}
           <ol aria-label={t.scenes} className="grid max-w-[760px]">
             {scenes.map((scene, index) => (
               <SceneRow
@@ -498,6 +534,15 @@ function ScriptWorkspace({
           </Sheet>
         )}
       </div>
+      {voiceover && (
+        <VoiceoverDock
+          src={voiceover.url}
+          durationMs={voiceover.durationMs}
+          scenes={voiceover.scenes}
+          selected={selected}
+          onSelect={selectFromDock}
+        />
+      )}
     </>
   )
 }

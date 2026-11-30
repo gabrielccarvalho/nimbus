@@ -8,9 +8,7 @@ const EDIT = "GTA 6 ends with a twist nobody saw coming, and here is why."
 test.beforeAll(seedYouTubeChannel)
 test.afterAll(removeYouTubeChannel)
 
-test("researches, scripts and sends an AI video to voicing", async ({
-  page,
-}) => {
+test("researches, scripts and voices an AI video", async ({ page }) => {
   test.setTimeout(120_000)
   await page.goto("/")
   await page.getByRole("link", { name: "AI video" }).click()
@@ -31,6 +29,16 @@ test("researches, scripts and sends an AI video to voicing", async ({
   await expect(page).toHaveURL(/\/script$/)
   const first = page.getByLabel("Narration").first()
   await expect(first).toBeVisible({ timeout: 30_000 })
+  const voice = page.getByRole("combobox", { name: "Narration voice" })
+  await expect(voice).toHaveText(/Darian/)
+  const voiceSaved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.request().postData()?.includes('"elara"') === true
+  )
+  await voice.click()
+  await page.getByRole("option", { name: /Elara/ }).click()
+  expect((await voiceSaved).ok()).toBe(true)
   const save = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
@@ -44,15 +52,30 @@ test("researches, scripts and sends an AI video to voicing", async ({
   await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT, {
     timeout: 30_000,
   })
+  await expect(voice).toHaveText(/Elara/)
   await expectNoSeriousA11yViolations(page)
   await page.getByRole("button", { name: /^Go/ }).click()
 
-  await expect(page.locator("main").getByText("Voicing failed")).toBeVisible({
-    timeout: 30_000,
-  })
-  await expect(page.getByText(/Voicing isn't built yet/)).toBeVisible()
+  await expect(
+    page.locator("main").getByText("Finding footage failed")
+  ).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/Finding footage isn't built yet/)).toBeVisible()
   await page.reload()
   await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT)
+  await expect(voice).toBeDisabled()
+
+  const dock = page.getByRole("region", { name: "Voiceover" })
+  await expect(dock).toBeVisible()
+  await dock.getByRole("button", { name: "Scene 2", exact: true }).click()
+  await expect(
+    page.getByRole("list", { name: "Scenes" }).getByRole("listitem").nth(1)
+  ).toHaveAttribute("data-selected")
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.press("Space")
+  await expect(dock.getByRole("button", { name: /Pause/ })).toBeVisible()
+  await page.keyboard.press("Space")
+  await expect(dock.getByRole("button", { name: /Play/ })).toBeVisible()
+  await expectNoSeriousA11yViolations(page)
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("1 of 1 left this month")).toBeVisible()
 })
