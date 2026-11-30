@@ -161,8 +161,16 @@ export function accountRepository(db: Db) {
       return id
     },
 
-    async deleteUsage(id: string) {
-      await db.delete(usageEvents).where(eq(usageEvents.id, id))
+    async deleteUsage(input: { workspaceId: string; id: string }) {
+      await db
+        .delete(usageEvents)
+        .where(
+          and(
+            eq(usageEvents.id, input.id),
+            eq(usageEvents.workspaceId, input.workspaceId),
+            eq(usageEvents.kind, "ai_video")
+          )
+        )
     },
 
     async usageTotals(workspaceId: string, from: Date, to: Date) {

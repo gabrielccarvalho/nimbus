@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { aiVideosLeft, assertAiVideoAllowance } from "@/features/ai/metering"
 import { accountRepository } from "@/features/accounts/repository"
-import type { PlanId } from "@/features/accounts/schema"
+import { usagePeriod, type PlanId } from "@/features/accounts/schema"
 import { recordUsage } from "@/features/accounts/usage"
 import { user, workspaces } from "@/lib/db/schema"
 
@@ -64,7 +64,42 @@ describe("AI video allowance", () => {
       "ai_video",
       1
     )
-    await accountRepository(env.db).deleteUsage(id!)
+    expect(id).toBeDefined()
+    await accountRepository(env.db).deleteUsage({ workspaceId, id: id! })
     expect(await aiVideosLeft(env.db, workspaceId)).toBe(1)
+  })
+
+  it("leaves another workspace's AI video alone", async () => {
+    const mine = await workspaceOn("free")
+    const other = await workspaceOn("free")
+    const id = await recordUsage(
+      env.db,
+      { id: null, workspaceId: other },
+      "ai_video",
+      1
+    )
+    await accountRepository(env.db).deleteUsage({
+      workspaceId: mine,
+      id: id!,
+    })
+    expect(await aiVideosLeft(env.db, other)).toBe(0)
+  })
+
+  it("never deletes a usage event that isn't an AI video", async () => {
+    const workspaceId = await workspaceOn("free")
+    const id = await recordUsage(
+      env.db,
+      { id: null, workspaceId },
+      "claude_run",
+      1
+    )
+    await accountRepository(env.db).deleteUsage({ workspaceId, id: id! })
+    const { start, end } = usagePeriod()
+    const totals = await accountRepository(env.db).usageTotals(
+      workspaceId,
+      start,
+      end
+    )
+    expect(totals.claudeRuns).toBe(1)
   })
 })
