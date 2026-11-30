@@ -53,6 +53,18 @@ describe("migrations", () => {
       ])
     )
   })
+
+  it("indexes the voiceover's script and asset", async () => {
+    const { rows } = (await env.db.execute(
+      sql`select indexdef as def from pg_indexes where tablename = 'ai_voiceovers'`
+    )) as unknown as { rows: { def: string }[] }
+    expect(rows.map((r) => r.def)).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/\(script_id\)$/),
+        expect.stringMatching(/\(asset_id\)$/),
+      ])
+    )
+  })
 })
 
 describe("projectRepository", () => {
