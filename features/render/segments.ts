@@ -33,6 +33,7 @@ export function segmentArgs({
   const video = [
     `[0:v]crop=${crop.w}:${crop.h}:${crop.x}:${crop.y}`,
     `scale=${frame.width}:${frame.height}`,
+    "setpts=PTS-STARTPTS",
     `fps=${SEGMENT_FPS}`,
     "setsar=1",
     "format=yuv420p[v]",
@@ -65,6 +66,16 @@ export function segmentArgs({
   ]
 }
 
-export function concatList(files: readonly string[]) {
-  return files.map((file) => `file '${file.replace(/'/g, "'\\''")}'\n`).join("")
+// Without a duration the demuxer places each file by its container length,
+// which runs a frame past a part that isn't whole frames, and every part
+// after it drifts later.
+export function concatList(
+  segments: readonly { file: string; durationMs: number }[]
+) {
+  return segments
+    .map(
+      ({ file, durationMs }) =>
+        `file '${file.replace(/'/g, "'\\''")}'\nduration ${seconds(durationMs)}\n`
+    )
+    .join("")
 }

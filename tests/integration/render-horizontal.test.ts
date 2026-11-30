@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process"
+import { writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { eq } from "drizzle-orm"
@@ -6,10 +7,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { partsDuration } from "@/features/clips/parts"
 import { clipRepository } from "@/features/clips/repository"
+import { FRAMES } from "@/features/layout/geometry"
 import { assetRepository } from "@/features/projects/repository"
+import { runFfmpeg } from "@/features/render/ffmpeg-runner"
+import { concatList, segmentArgs } from "@/features/render/segments"
 import { startClipRenders } from "@/features/render/service"
 import { jobs } from "@/lib/db/schema"
 import { getEnv } from "@/lib/env"
+import { getStorage } from "@/lib/storage"
+
+import { fixtures } from "../../scripts/make-fixtures"
 
 import { seedHorizontalClip } from "../utils/multi-source"
 import { runJobs } from "../utils/pipeline"
@@ -82,8 +89,67 @@ describe("render_clip for a horizontal clip", () => {
   it("fails with CONFLICT when a part's file is gone", async () => {
     const seeded = await seedHorizontalClip(env.db)
     await assetRepository(env.db).delete(seeded.assetIds[1]!)
-    expect((await render(seeded)).error).toBe(
-      "A shot in this clip is missing. Remove or replace it, then render again."
-    )
+    expect((await render(seeded)).error).toBe(shotMissing)
+  })
+
+  it("fails with CONFLICT when a part's stored file is gone", async () => {
+    const seeded = await seedHorizontalClip(env.db)
+    const asset = await assetRepository(env.db).get(seeded.assetIds[1]!)
+    await getStorage().remove(asset!.storageKey)
+    expect((await render(seeded)).error).toBe(shotMissing)
+  })
+})
+
+const shotMissing =
+  "A shot in this clip is missing. Remove or replace it, then render again."
+
+describe("segments", () => {
+  it("join at their parts' lengths when those aren't whole frames", async () => {
+    const parts = Array.from({ length: 6 }, (_, i) => ({
+      startMs: 1_000 + i * 2_000,
+      endMs: 2_010 + i * 2_000,
+    }))
+    const segments = []
+    for (const [i, part] of parts.entries()) {
+      const file = path.join(env.scratchDir, `seg-${i}.mp4`)
+      await runFfmpeg(
+        segmentArgs({
+          input: fixtures.wide,
+          part,
+          source: { width: 1920, height: 1080, hasAudio: i % 2 === 0 },
+          frame: FRAMES.horizontal,
+          encoder: "libx264",
+          output: file,
+        })
+      )
+      segments.push({ file, durationMs: part.endMs - part.startMs })
+    }
+    const list = path.join(env.scratchDir, "list.txt")
+    await writeFile(list, concatList(segments))
+    const frameTimes = (args: string[]) =>
+      execFileSync(getEnv().FFPROBE_PATH, [
+        "-v",
+        "error",
+        ...args,
+        "-select_streams",
+        "v",
+        "-show_entries",
+        "packet=pts_time",
+        "-of",
+        "csv=p=0",
+      ])
+        .toString()
+        .trim()
+        .split("\n")
+        .map((s) => Number(s) * 1000)
+        .sort((a, b) => a - b)
+    const joined = frameTimes(["-f", "concat", "-safe", "0", "-i", list])
+    let first = 0
+    let partStartMs = 0
+    for (const segment of segments) {
+      expect(Math.abs(joined[first]! - partStartMs)).toBeLessThan(34)
+      first += frameTimes(["-i", segment.file]).length
+      partStartMs += segment.durationMs
+    }
   })
 })

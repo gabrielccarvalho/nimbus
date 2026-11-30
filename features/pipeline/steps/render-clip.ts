@@ -225,7 +225,7 @@ export const renderClipStep: JobHandler = async ({
   const outputKey = storageKeys.render(project.id, clip.id, stamp)
   reportProgress(2)
 
-  const segments: string[] = []
+  const segments: { file: string; durationMs: number }[] = []
   try {
     const input = recording
       ? await storage.localCopy(recording.storageKey, scratch, signal)
@@ -282,7 +282,7 @@ export const renderClipStep: JobHandler = async ({
     })
   } finally {
     await Promise.all(
-      [...segments, workFile("list.txt")].map((file) =>
+      [...segments.map((s) => s.file), workFile("list.txt")].map((file) =>
         rm(file, { force: true })
       )
     )
@@ -331,6 +331,9 @@ export const renderClipStep: JobHandler = async ({
   )
 }
 
+const SHOT_MISSING =
+  "A shot in this clip is missing. Remove or replace it, then render again."
+
 type Footage = {
   storageKey: string
   bytes: number
@@ -349,10 +352,7 @@ async function footageFiles(
   for (const id of new Set(parts.map((part) => part.assetId!))) {
     const asset = await assets.get(id)
     if (asset?.projectId !== projectId) {
-      throw new AppError(
-        "CONFLICT",
-        "A shot in this clip is missing. Remove or replace it, then render again."
-      )
+      throw new AppError("CONFLICT", SHOT_MISSING)
     }
     if (!asset.width || !asset.height) {
       throw new AppError("CONFLICT", "The source hasn't been probed")
@@ -386,20 +386,28 @@ async function renderSegments({
   signal: AbortSignal
   durationMs: number
   workFile: (name: string) => string
-  segments: string[]
+  segments: { file: string; durationMs: number }[]
   onProgress: (percent: number) => void
 }) {
   const storage = getStorage()
   const files = new Map<string, string>()
   for (const [id, file] of footage) {
-    files.set(id, await storage.localCopy(file.storageKey, scratch, signal))
+    const local = await storage
+      .localCopy(file.storageKey, scratch, signal)
+      .catch((error: unknown) => {
+        if (error instanceof AppError && error.code === "NOT_FOUND") {
+          throw new AppError("CONFLICT", SHOT_MISSING, { cause: error })
+        }
+        throw error
+      })
+    files.set(id, local)
   }
   let doneMs = 0
   for (const [i, part] of parts.entries()) {
     const file = footage.get(part.assetId!)!
     const output = workFile(`seg-${i}.mp4`)
-    segments.push(output)
     const lengthMs = part.endMs - part.startMs
+    segments.push({ file: output, durationMs: lengthMs })
     await runFfmpeg(
       segmentArgs({
         input: files.get(part.assetId!)!,

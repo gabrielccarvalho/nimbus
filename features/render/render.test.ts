@@ -838,9 +838,14 @@ describe("a horizontal clip's segments", () => {
     expect(args.join(" ")).toContain("[1:a]atrim=end=3.000[a]")
   })
 
-  it("lists the segments for the concat demuxer", () =>
-    expect(concatList(["/s/seg-0.mp4", "/s/it's.mp4"])).toBe(
-      "file '/s/seg-0.mp4'\nfile '/s/it'\\''s.mp4'\n"
+  it("lists the segments at their parts' lengths for the concat demuxer", () =>
+    expect(
+      concatList([
+        { file: "/s/seg-0.mp4", durationMs: 1_010 },
+        { file: "/s/it's.mp4", durationMs: 2_500 },
+      ])
+    ).toBe(
+      "file '/s/seg-0.mp4'\nduration 1.010\nfile '/s/it'\\''s.mp4'\nduration 2.500\n"
     ))
 
   it("reads the joined segments through the concat demuxer", () =>

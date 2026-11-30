@@ -191,12 +191,12 @@ A clip whose parts each name a file (`isMultiSource`) renders at 1920×1080 in t
 
 ```sh
 ffmpeg -ss 2.000 -t 3.000 -i <file> -filter_complex \
-  "[0:v]crop=1440:810:0:134,scale=1920:1080,fps=30,setsar=1,format=yuv420p[v];
+  "[0:v]crop=1440:810:0:134,scale=1920:1080,setpts=PTS-STARTPTS,fps=30,setsar=1,format=yuv420p[v];
    [0:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=end=3.000[a]" \
   -map [v] -map [a] <encoder at crf 18> -c:a aac -b:a 192k <seg-0.mp4>
 ```
 
-Then `concatList` writes the segments into a concat demuxer file, and the final pass reads it as one input and runs the usual graph with the full-frame fill layout, captions, text and music on top:
+Then `concatList` writes the segments into a concat demuxer file, each with a `duration` line set to its part's length. Without it the demuxer places each file by its container length, which runs a frame past a part that isn't whole frames, and the picture drifts later than the captions by about a frame per part. The final pass reads it as one input and runs the usual graph with the full-frame fill layout, captions, text and music on top:
 
 ```sh
 ffmpeg -f concat -safe 0 -i <list.txt> [-i <music>…] -/filter_complex <graph.txt> \
