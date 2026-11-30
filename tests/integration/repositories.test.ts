@@ -268,7 +268,7 @@ describe("aiRepository", () => {
     return project.id
   }
 
-  it("versions scripts: Claude's stay, edits collapse into one version", async () => {
+  it("versions scripts: Claude's stay, edits collapse into one row on a new version", async () => {
     const projectId = await aiProject()
     const repo = aiRepository(env.db)
     await repo.addScript(projectId, {
@@ -279,7 +279,7 @@ describe("aiRepository", () => {
     await repo.saveEdit(projectId, [scene("a edited")])
     await repo.saveEdit(projectId, [scene("a edited twice")])
     const latest = await repo.latestScript(projectId)
-    expect(latest).toMatchObject({ version: 2, origin: "edit", angleIndex: 1 })
+    expect(latest).toMatchObject({ version: 3, origin: "edit", angleIndex: 1 })
     expect(latest!.scenes[0]!.narration).toBe("a edited twice")
 
     await repo.addScript(projectId, {
@@ -288,7 +288,7 @@ describe("aiRepository", () => {
       scenes: [scene("b")],
     })
     expect(await repo.latestScript(projectId)).toMatchObject({
-      version: 3,
+      version: 4,
       origin: "claude",
     })
     expect(await repo.countScripts(projectId, "claude")).toBe(2)
