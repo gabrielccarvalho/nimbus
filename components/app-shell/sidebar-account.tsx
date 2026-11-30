@@ -37,6 +37,7 @@ import { cn } from "@/lib/utils"
 
 import { EntityAvatar } from "./entity-avatar"
 import { shell } from "./messages"
+import { usePageShortcuts } from "./page-shortcuts"
 import { useHotkey } from "./use-hotkey"
 
 export type SidebarAccount = {
@@ -183,6 +184,7 @@ export function AccountMenu({
   const t = useMessages(shell).account
   const c = useMessages(common)
   const [shortcuts, setShortcuts] = React.useState(false)
+  const pageShortcuts = usePageShortcuts()
 
   useHotkey(",", () => router.push("/settings/profile"))
   useHotkey("?", () => setShortcuts(true))
@@ -268,7 +270,7 @@ export function AccountMenu({
       <ShortcutsDialog
         open={shortcuts}
         onOpenChange={setShortcuts}
-        shortcuts={shortcutList}
+        shortcuts={shortcutList ?? pageShortcuts}
       />
     </>
   )

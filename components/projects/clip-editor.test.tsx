@@ -753,6 +753,8 @@ describe("ClipEditor for a horizontal clip", () => {
     expect(screen.getByRole("group", { name: "Shots" })).toBeInTheDocument()
     expect(screen.getAllByTestId("clip-part")).toHaveLength(3)
     expect(screen.getByText(/3 shots · 0:09/)).toBeInTheDocument()
+    expect(screen.getAllByLabelText("Clip footage")).not.toHaveLength(0)
+    expect(screen.queryByLabelText("Source video")).not.toBeInTheDocument()
     await add("Effect")
     expect(
       await screen.findByRole("menuitem", { name: "Zoom" })

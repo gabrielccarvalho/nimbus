@@ -23,6 +23,7 @@ import {
   PageHeaderTitle,
   PageHeaderTitleLine,
 } from "@/components/app-shell/page-header"
+import { useSetPageShortcuts } from "@/components/app-shell/page-shortcuts"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   CropRegion,
@@ -104,7 +105,7 @@ import type { ProjectSettings } from "@/features/projects/schema"
 import { renderClipsAction } from "@/features/render/actions"
 import type { Word } from "@/features/transcription/schema"
 import { formatDuration, formatTimestamp } from "@/lib/format"
-import { useMessages } from "@/lib/i18n/client"
+import { useLocale, useMessages } from "@/lib/i18n/client"
 import { common } from "@/lib/i18n/common"
 import { cn } from "@/lib/utils"
 
@@ -120,6 +121,7 @@ import {
   type InspectorTab,
 } from "./clip-inspector"
 import { ClipTimeline, type TimelineSelection } from "./clip-timeline"
+import { editorShortcuts } from "./clip-shortcuts"
 import { ClipPlayback, ClipTransport, useClipTransport } from "./clip-transport"
 import { IconAction } from "./icon-action"
 import { DEFAULT_WEBCAM, GameplayRegion, withLayoutMode } from "./layout-fields"
@@ -236,6 +238,10 @@ function Editor({
   const router = useRouter()
   const t = useMessages(messages)
   const c = useMessages(common)
+  const locale = useLocale()
+  useSetPageShortcuts(
+    React.useMemo(() => editorShortcuts(locale, format), [locale, format])
+  )
   const snapshot = useProjectEvents(initialSnapshot)
   const [pending, startTransition] = React.useTransition()
   const [planning, startPlanning] = React.useTransition()
@@ -1000,7 +1006,7 @@ function Editor({
                 </div>
                 {horizontal && (
                   <VideoPlayerVideo
-                    aria-label={t.stage.sourceVideo}
+                    aria-label={t.stage.shotsVideo}
                     className="sr-only"
                   />
                 )}

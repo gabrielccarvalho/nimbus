@@ -1,10 +1,14 @@
 import type { Shortcut } from "@/components/app-shell/sidebar-account"
+import type { ClipFormat } from "@/features/clips/schema"
 import { common } from "@/lib/i18n/common"
 import type { Locale } from "@/lib/i18n/config"
 
 import { editor } from "./messages/editor"
 
-export function editorShortcuts(locale: Locale): readonly Shortcut[] {
+export function editorShortcuts(
+  locale: Locale,
+  format: ClipFormat
+): readonly Shortcut[] {
   const t = editor[locale].shortcuts
   const c = common[locale]
   return [
@@ -19,8 +23,12 @@ export function editorShortcuts(locale: Locale): readonly Shortcut[] {
     { keys: ["X"], label: c.reject },
     { keys: ["["], label: t.previousClip },
     { keys: ["]"], label: t.nextClip },
-    { keys: ["{"], label: t.previousShot },
-    { keys: ["}"], label: t.nextShot },
+    ...(format === "horizontal"
+      ? [
+          { keys: ["{"], label: t.previousShot },
+          { keys: ["}"], label: t.nextShot },
+        ]
+      : []),
     { keys: ["⌘", "Z"], label: t.undo },
     { keys: ["⇧", "⌘", "Z"], label: t.redo },
   ]

@@ -2,10 +2,12 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { describe, expect, it, vi } from "vitest"
 
+import { editorShortcuts } from "@/components/projects/clip-shortcuts"
 import { projectSignal } from "@/components/projects/status-badge"
 import { TooltipProvider } from "@/components/ui/tooltip"
 
 import { AppSidebar } from "./app-sidebar"
+import { PageShortcutsProvider, useSetPageShortcuts } from "./page-shortcuts"
 
 const push = vi.fn()
 
@@ -141,6 +143,35 @@ describe("AppSidebar", () => {
         .slice(0, 2)
     ).toEqual(["Split at the playhead", "Search recordings and clips"])
   })
+
+  it.each([
+    ["vertical", false],
+    ["horizontal", true],
+  ] as const)(
+    "lists the shot keys only for a %s clip",
+    async (format, listed) => {
+      const shortcuts = editorShortcuts("en-US", format)
+      function Page() {
+        useSetPageShortcuts(shortcuts)
+        return null
+      }
+      render(
+        <TooltipProvider>
+          <PageShortcutsProvider>
+            <AppSidebar {...shell} />
+            <Page />
+          </PageShortcutsProvider>
+        </TooltipProvider>
+      )
+      await userEvent.keyboard("?")
+      const dialog = await screen.findByRole("dialog", {
+        name: "Keyboard shortcuts",
+      })
+      expect(within(dialog).getByText("Next clip")).toBeVisible()
+      expect(Boolean(within(dialog).queryByText("Next shot"))).toBe(listed)
+      expect(Boolean(within(dialog).queryByText("Previous shot"))).toBe(listed)
+    }
+  )
 
   it("has the search button, icon-only when collapsed", async () => {
     window.matchMedia = vi.fn().mockReturnValue({ matches: true })

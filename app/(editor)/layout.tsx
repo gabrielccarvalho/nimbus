@@ -3,8 +3,8 @@ import { cookies } from "next/headers"
 import { AppSidebar } from "@/components/app-shell/app-sidebar"
 import { CommandPaletteProvider } from "@/components/app-shell/command-palette"
 import { shell } from "@/components/app-shell/messages"
+import { PageShortcutsProvider } from "@/components/app-shell/page-shortcuts"
 import { SIDEBAR_COOKIE } from "@/components/app-shell/sidebar-cookie"
-import { editorShortcuts } from "@/components/projects/clip-shortcuts"
 import { initials } from "@/features/accounts/schema"
 import { requireViewer } from "@/features/accounts/session"
 import { countProjects, listRecentProjects } from "@/features/projects/queries"
@@ -27,39 +27,40 @@ export default async function EditorLayout({
 
   return (
     <CommandPaletteProvider>
-      <a
-        href="#main"
-        className="sr-only z-50 rounded-full bg-graphite-3 px-4 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:start-4 focus:top-4"
-      >
-        {t.skipToContent}
-      </a>
-      <div className="flex min-h-svh flex-col md:flex-row">
-        <AppSidebar
-          recent={recent}
-          projectCount={projectCount}
-          defaultCollapsed={collapsed}
-          shortcuts={editorShortcuts(locale)}
-          account={{
-            name: user.name,
-            email: user.email,
-            initials: initials(user.name),
-            image: user.image ?? null,
-          }}
-          workspace={{
-            name: workspace.name,
-            initials: initials(workspace.name),
-            image: workspace.image,
-            planName: t.plans[workspace.plan],
-          }}
-        />
-        <main
-          id="main"
-          tabIndex={-1}
-          className="flex h-dvh min-h-[880px] min-w-0 flex-1 flex-col overflow-hidden text-sm leading-[1.45] outline-none"
+      <PageShortcutsProvider>
+        <a
+          href="#main"
+          className="sr-only z-50 rounded-full bg-graphite-3 px-4 py-2 text-sm font-semibold focus:not-sr-only focus:fixed focus:start-4 focus:top-4"
         >
-          {children}
-        </main>
-      </div>
+          {t.skipToContent}
+        </a>
+        <div className="flex min-h-svh flex-col md:flex-row">
+          <AppSidebar
+            recent={recent}
+            projectCount={projectCount}
+            defaultCollapsed={collapsed}
+            account={{
+              name: user.name,
+              email: user.email,
+              initials: initials(user.name),
+              image: user.image ?? null,
+            }}
+            workspace={{
+              name: workspace.name,
+              initials: initials(workspace.name),
+              image: workspace.image,
+              planName: t.plans[workspace.plan],
+            }}
+          />
+          <main
+            id="main"
+            tabIndex={-1}
+            className="flex h-dvh min-h-[880px] min-w-0 flex-1 flex-col overflow-hidden text-sm leading-[1.45] outline-none"
+          >
+            {children}
+          </main>
+        </div>
+      </PageShortcutsProvider>
     </CommandPaletteProvider>
   )
 }

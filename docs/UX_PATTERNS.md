@@ -89,7 +89,7 @@ Approve and reject are the product's core gesture, so they look the same everywh
 ## Keyboard
 
 - Every primary action and every decision has a key, and the key is printed on or beside the control as a `Kbd`, not only in the shortcuts dialog.
-- The shortcuts dialog (`?`) lists the keys of the page you are on. A page passes its list to the shell the way the editor passes `EDITOR_SHORTCUTS`.
+- The shortcuts dialog (`?`) lists the keys of the page you are on. A page registers its list with `useSetPageShortcuts` the way the editor registers `editorShortcuts(locale, format)`.
 - Single keys never fire inside a text field.
 - In the editor `[` and `]` go to the previous and next clip; on a horizontal clip `{` and `}` go to the previous and next shot.
 
