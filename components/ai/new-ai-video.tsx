@@ -1,6 +1,5 @@
 "use client"
 
-import type { Route } from "next"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import * as React from "react"
@@ -107,7 +106,7 @@ export function NewAiVideo({
         return
       }
       setError(null)
-      router.push(`/ai/${result.value.projectId}/research` as Route)
+      router.push(`/ai/${result.value.projectId}/research`)
     })
   }
 

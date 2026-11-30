@@ -6,11 +6,15 @@ import { getDb } from "@/lib/db"
 import { getLocale } from "@/lib/i18n/server"
 
 import { planFor } from "../accounts/schema"
-import { requireViewer } from "../accounts/session"
+import { getSession, requireViewer } from "../accounts/session"
+import { getProjectSnapshot } from "../pipeline/snapshot"
+import { projectRepository } from "../projects/repository"
 import { publishingRepository } from "../publishing/repository"
 import { getAppSettings } from "../settings/service"
-import { aiVideosLeft } from "./metering"
+import { aiVideosLeft, FREE_RESEARCH_RERUNS } from "./metering"
+import { aiRepository } from "./repository"
 import { briefLanguage } from "./schema"
+import type { AiProject } from "./service"
 import { aiWriterAvailable } from "./writer"
 
 export async function getNewAiVideoPage() {
@@ -36,3 +40,43 @@ export async function getNewAiVideoPage() {
     },
   }
 }
+
+export async function getAiProject(id: string) {
+  await connection()
+  const db = getDb()
+  const [viewer, project] = await Promise.all([
+    getSession(),
+    projectRepository(db).get(id),
+  ])
+  if (
+    !viewer ||
+    project?.workspaceId !== viewer.workspace.id ||
+    project.kind !== "ai" ||
+    !project.brief
+  ) {
+    return undefined
+  }
+  const ai = aiRepository(db)
+  const [research, script, snapshot, left] = await Promise.all([
+    ai.getResearch(id),
+    ai.latestScript(id),
+    getProjectSnapshot(db, id),
+    aiVideosLeft(db, viewer.workspace.id),
+  ])
+  const aiProject: AiProject = { ...project, kind: "ai", brief: project.brief }
+  return {
+    project: aiProject,
+    research: research ?? null,
+    script: script ?? null,
+    snapshot: snapshot!,
+    aiVideosLeft: left,
+    freeRerunsLeft: Math.max(
+      0,
+      1 + FREE_RESEARCH_RERUNS - (research?.runs ?? 0)
+    ),
+  }
+}
+
+export type AiProjectPage = NonNullable<
+  Awaited<ReturnType<typeof getAiProject>>
+>

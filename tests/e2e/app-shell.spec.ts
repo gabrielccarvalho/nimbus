@@ -93,6 +93,11 @@ test("unknown projects show not found", async ({ page }) => {
   expect(response?.status()).toBe(404)
 })
 
+test("unknown AI videos show not found", async ({ page }) => {
+  await page.goto("/ai/does-not-exist/research")
+  await expect(page.getByText("AI video not found")).toBeVisible()
+})
+
 test("unknown pages show a styled 404", async ({ page }) => {
   const response = await page.goto("/does-not-exist")
   expect(response?.status()).toBe(404)

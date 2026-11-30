@@ -1,4 +1,4 @@
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
 
 import { ProjectHeader } from "@/components/projects/project-header"
 import {
@@ -16,6 +16,7 @@ export default async function ProjectLayout({
     getProjectSettings(id),
   ])
   if (!header || !settings) notFound()
+  if (header.project.kind === "ai") redirect(`/ai/${id}`)
 
   return (
     <>
