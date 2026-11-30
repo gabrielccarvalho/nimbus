@@ -213,6 +213,10 @@ const patternsPtBR: [RegExp, Build][] = [
   ],
   [/^Scene (\d+) isn't valid$/, (scene) => `A cena ${scene} não é válida`],
   [
+    /^ElevenLabs couldn't voice scene (\d+)$/,
+    (scene) => `O ElevenLabs não conseguiu narrar a cena ${scene}`,
+  ],
+  [
     /^A script can have at most (\d+) scenes$/,
     (max) => `Um roteiro pode ter no máximo ${max} cenas`,
   ],

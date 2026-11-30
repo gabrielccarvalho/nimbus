@@ -3,13 +3,14 @@ import "server-only"
 import { and, desc, eq, isNotNull, sql } from "drizzle-orm"
 
 import { newId, now, type Db } from "@/lib/db"
-import { aiResearch, aiScripts } from "@/lib/db/schema"
+import { aiResearch, aiScripts, aiVoiceovers } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
 
 import type { Angle, Outlier, Scene, ScriptOrigin } from "./schema"
 
 export type AiResearch = typeof aiResearch.$inferSelect
 export type AiScript = typeof aiScripts.$inferSelect
+export type AiVoiceover = typeof aiVoiceovers.$inferSelect
 
 export function aiRepository(db: Db) {
   async function latestScript(
@@ -159,6 +160,32 @@ export function aiRepository(db: Db) {
         .update(aiScripts)
         .set({ usageEventId: null, updatedAt: now() })
         .where(eq(aiScripts.id, scriptId))
+    },
+
+    async getVoiceover(projectId: string): Promise<AiVoiceover | undefined> {
+      const [row] = await db
+        .select()
+        .from(aiVoiceovers)
+        .where(eq(aiVoiceovers.projectId, projectId))
+      return row
+    },
+
+    async saveVoiceover(
+      input: Omit<typeof aiVoiceovers.$inferInsert, "id">
+    ): Promise<{ previousAssetId: string | null }> {
+      const [previous] = await db
+        .select({ assetId: aiVoiceovers.assetId })
+        .from(aiVoiceovers)
+        .where(eq(aiVoiceovers.projectId, input.projectId))
+        .for("update")
+      await db
+        .insert(aiVoiceovers)
+        .values({ id: newId(), ...input })
+        .onConflictDoUpdate({
+          target: aiVoiceovers.projectId,
+          set: { ...input, updatedAt: now() },
+        })
+      return { previousAssetId: previous?.assetId ?? null }
     },
   }
 }

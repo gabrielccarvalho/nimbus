@@ -56,6 +56,9 @@ describe("translateError", () => {
     expect(
       translateError("Scene 2 has more than 5 search terms", "pt-BR")
     ).toBe("A cena 2 tem mais de 5 termos de busca")
+    expect(translateError("ElevenLabs couldn't voice scene 3", "pt-BR")).toBe(
+      "O ElevenLabs não conseguiu narrar a cena 3"
+    )
     expect(
       translateError("Can't move a project from voicing to voicing", "pt-BR")
     ).toBe("Não dá para mover um projeto de narrando para narrando")

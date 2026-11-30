@@ -63,6 +63,7 @@ import type {
   Outlier,
   Scene,
   ScriptOrigin,
+  VoicedScene,
 } from "@/features/ai/schema"
 import type {
   AssetKind,
@@ -77,6 +78,7 @@ import type {
   TranscriptProgress,
   Word,
 } from "@/features/transcription/schema"
+import type { VoiceKey } from "@/features/voice/voices"
 
 const timestamptz = (name: string) =>
   timestamp(name, { withTimezone: true, mode: "date" })
@@ -330,6 +332,25 @@ export const aiScripts = pgTable(
   },
   (t) => [uniqueIndex("ai_scripts_version_idx").on(t.projectId, t.version)]
 )
+
+export const aiVoiceovers = pgTable("ai_voiceovers", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .unique()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  scriptId: text("script_id")
+    .notNull()
+    .references(() => aiScripts.id, { onDelete: "cascade" }),
+  assetId: text("asset_id")
+    .notNull()
+    .references(() => assets.id, { onDelete: "cascade" }),
+  voice: text("voice").$type<VoiceKey>().notNull(),
+  durationMs: integer("duration_ms").notNull(),
+  characters: integer("characters").notNull(),
+  scenes: jsonb("scenes").$type<VoicedScene[]>().notNull(),
+  ...timestamps,
+})
 
 export const clips = pgTable(
   "clips",

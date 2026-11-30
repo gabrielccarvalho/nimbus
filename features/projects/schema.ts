@@ -124,6 +124,7 @@ export const assetKinds = [
   "edit",
   "subtitle",
   "footage",
+  "voiceover",
 ] as const
 export const assetKindSchema = z.enum(assetKinds)
 export type AssetKind = z.infer<typeof assetKindSchema>

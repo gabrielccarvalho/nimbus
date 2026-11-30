@@ -1,5 +1,5 @@
 import { narrationMs } from "../ai/script"
-import type { VoiceRequest, VoiceSynth } from "./synth"
+import type { VoiceClip, VoiceRequest, VoiceSynth } from "./synth"
 import { evenAlignment, VOICE_SAMPLE_RATE } from "./timeline"
 
 const MIN_MS = 500
@@ -9,7 +9,7 @@ const AMPLITUDE = Math.round(32_767 * 0.05)
 export class FakeVoiceSynth implements VoiceSynth {
   readonly id = "fake"
 
-  async synthesize({ text, language }: VoiceRequest) {
+  async synthesize({ text, language }: VoiceRequest): Promise<VoiceClip> {
     const durationMs = Math.max(MIN_MS, narrationMs(text, language))
     const samples = Math.round((durationMs * VOICE_SAMPLE_RATE) / 1000)
     const pcm = Buffer.alloc(samples * 2)

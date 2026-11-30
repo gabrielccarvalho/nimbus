@@ -28,6 +28,7 @@ import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
+import { FakeVoiceSynth } from "@/features/voice/fake"
 import type { Db } from "@/lib/db"
 import { account, aiScripts, jobs, user, workspaces } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
@@ -111,6 +112,14 @@ async function writeScript(index = 0) {
   await chooseAngle(db, projectId, index)
   await runJobs(db, ["write_script"])
   return (await aiRepository(db).latestScript(projectId))!
+}
+
+const VOICE_DOWN = "ElevenLabs didn't answer. Retry in a few minutes."
+
+function failVoicing() {
+  vi.spyOn(FakeVoiceSynth.prototype, "synthesize").mockRejectedValue(
+    new AppError("EXTERNAL", VOICE_DOWN, { retryable: false })
+  )
 }
 
 const status = async () =>
@@ -355,14 +364,13 @@ describe("AI video script", () => {
   })
 
   it("gives the AI video back when voicing fails, and charges again on retry", async () => {
+    failVoicing()
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
     await runJobs(db, ["voice"])
     const failed = await projectRepository(db).getOrThrow(projectId)
     expect(failed).toMatchObject({ status: "failed", failedStep: "voicing" })
-    expect(failed.error).toBe(
-      "Voicing isn't built yet. Your script is saved and this AI video wasn't counted."
-    )
+    expect(failed.error).toBe(VOICE_DOWN)
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
     await retryProject(db, projectId)
     expect(await status()).toBe("voicing")
@@ -373,6 +381,7 @@ describe("AI video script", () => {
   })
 
   it("re-checks the plan's cap when voicing is retried", async () => {
+    failVoicing()
     await db
       .update(workspaces)
       .set({ plan: "creator" })
@@ -386,6 +395,9 @@ describe("AI video script", () => {
     )
     await startAiVideo(db, projectId, version)
     await runJobs(db, ["voice"])
+    expect((await projectRepository(db).getOrThrow(projectId)).error).toBe(
+      VOICE_DOWN
+    )
     await db
       .update(workspaces)
       .set({ plan: "free" })
@@ -605,6 +617,7 @@ describe("AI video script", () => {
   })
 
   it("keeps the voice after Go, and lets it change after voicing fails", async () => {
+    failVoicing()
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
     await expect(setVoice(db, projectId, "elara")).rejects.toMatchObject({
@@ -612,6 +625,9 @@ describe("AI video script", () => {
       message: "The voice can only change before Go or after voicing fails",
     })
     await runJobs(db, ["voice"])
+    expect((await projectRepository(db).getOrThrow(projectId)).error).toBe(
+      VOICE_DOWN
+    )
     await setVoice(db, projectId, "elara")
   })
 

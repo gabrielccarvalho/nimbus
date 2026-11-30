@@ -10,6 +10,7 @@ import {
 import type { AiProjectPage } from "@/features/ai/queries"
 import type { Scene } from "@/features/ai/schema"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
+import { SOURCING_STUB_MESSAGE } from "@/features/pipeline/steps/source"
 
 import { ScriptEditor } from "./script-editor"
 
@@ -55,6 +56,7 @@ function page(
     error?: string | null
     aiVideosLeft?: number | null
     goMaxMinutes?: number
+    jobs?: ProjectSnapshot["jobs"]
   } = {}
 ): AiProjectPage {
   const snapshot: ProjectSnapshot = {
@@ -64,7 +66,7 @@ function page(
     error: overrides.error ?? null,
     awaitingManualSelection: false,
     revision: "1",
-    jobs: [],
+    jobs: overrides.jobs ?? [],
     clips: [],
   }
   return {
@@ -365,21 +367,40 @@ describe("ScriptEditor", () => {
     expect(screen.getByRole("button", { name: "Change angle" })).toBeDisabled()
   })
 
-  it("shows why voicing failed, with Retry, above the scenes", () => {
+  it("says which scene is being voiced", () => {
     render(
       <ScriptEditor
-        data={page("failed", {
-          failedStep: "voicing",
-          error:
-            "Voicing isn't built yet. Your script is saved and this AI video wasn't counted.",
+        data={page("voicing", {
+          jobs: [
+            {
+              id: "j1",
+              type: "voice",
+              status: "running",
+              progress: 40,
+              attempts: 1,
+              error: null,
+              clipId: null,
+              startedAt: new Date().toISOString(),
+              finishedAt: null,
+              detail: { kind: "voice", done: 4, total: 12 },
+            },
+          ],
         })}
       />
     )
-    expect(
-      screen.getByText(
-        "Voicing isn't built yet. Your script is saved and this AI video wasn't counted."
-      )
-    ).toBeInTheDocument()
+    expect(screen.getByText("Voicing scene 4 of 12")).toBeInTheDocument()
+  })
+
+  it("shows why finding footage failed, with Retry, above the scenes", () => {
+    render(
+      <ScriptEditor
+        data={page("failed", {
+          failedStep: "sourcing",
+          error: SOURCING_STUB_MESSAGE,
+        })}
+      />
+    )
+    expect(screen.getByText(SOURCING_STUB_MESSAGE)).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
     expect(screen.getAllByLabelText("Narration")[0]).toHaveAttribute("readonly")
   })

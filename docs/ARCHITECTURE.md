@@ -241,7 +241,8 @@ interface VoiceSynth {
 - Every repository method is async. `withTransaction(db, async (tx) => …)` runs a transaction; code inside must use `tx`, not `db`, or it runs outside the transaction.
 - The job queue claims work with `SELECT … FOR UPDATE SKIP LOCKED` inside a transaction, so any number of workers can lease without double-claiming.
 - Repositories (`features/*/repository.ts`) are the only modules that issue queries, apart from the sweep step's three key lookups.
-- Files live under `DATA_DIR` or in the bucket with the same keys, like `projects/<projectId>/source.mp4`, `projects/<projectId>/renders/<clipId>-<stamp>.mp4`. The DB stores keys, never absolute paths, so `pnpm storage:push` can move a local install to S3 without touching rows.
+- Files live under `DATA_DIR` or in the bucket with the same keys, like `projects/<projectId>/source.mp4`, `projects/<projectId>/renders/<clipId>-<stamp>.mp4`, `projects/<projectId>/voiceover-<stamp>.m4a`. The DB stores keys, never absolute paths, so `pnpm storage:push` can move a local install to S3 without touching rows.
+- An AI video keeps one row per project in `ai_research` and `ai_voiceovers` (the voiceover asset, its script, voice, characters voiced and scene timeline), and a versioned row per script in `ai_scripts`. Its voiceover's words go in `transcripts` like a recording's, so captions read one table.
 
 ## Realtime
 

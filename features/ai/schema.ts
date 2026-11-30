@@ -88,6 +88,13 @@ export const scenesSchema = z.array(sceneSchema).min(1).max(AI_MAX_SCENES)
 
 export type ScriptOrigin = "claude" | "edit"
 
+export const voicedSceneSchema = z.object({
+  sceneId: z.string(),
+  startMs: z.number().int(),
+  endMs: z.number().int(),
+})
+export type VoicedScene = z.infer<typeof voicedSceneSchema>
+
 export const angleSchema = z.object({
   title: z.string().min(1).max(100),
   hook: z.string().min(1).max(200),

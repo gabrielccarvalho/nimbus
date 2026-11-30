@@ -239,6 +239,13 @@
       "when": 1796055831140,
       "tag": "0033_open_maverick",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796077542071,
+      "tag": "0034_fearless_gideon",
+      "breakpoints": true
     }
   ]
 }

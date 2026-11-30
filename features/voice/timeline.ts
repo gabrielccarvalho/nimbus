@@ -123,13 +123,15 @@ export function wordsFromAlignment(
 }
 
 export function layoutScenes(
-  durationsMs: readonly number[],
+  clipBytes: readonly number[],
   pauseMs = SCENE_PAUSE_MS
 ): Array<{ startMs: number; endMs: number }> {
+  const pause = silence(pauseMs).length
   let cursor = 0
-  return durationsMs.map((duration, index) => {
-    const startMs = index === 0 ? 0 : cursor + pauseMs
-    cursor = startMs + duration
-    return { startMs, endMs: cursor }
+  return clipBytes.map((bytes, index) => {
+    if (index > 0) cursor += pause
+    const startMs = pcmMs(cursor)
+    cursor += bytes
+    return { startMs, endMs: pcmMs(cursor) }
   })
 }

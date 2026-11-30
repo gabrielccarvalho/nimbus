@@ -51,6 +51,8 @@ export const aiVideo = defineMessages({
       stats: "Reading stats",
       captions: "Reading openings",
       angles: "Asking Claude for angles",
+      voicing: (done: number, total: number) =>
+        `Voicing scene ${done} of ${total}`,
       unknownError: "Unknown error",
       retrying: "Retrying",
       cancelled: "Cancelled",
@@ -175,6 +177,8 @@ export const aiVideo = defineMessages({
       stats: "Lendo estatísticas",
       captions: "Lendo aberturas",
       angles: "Pedindo ângulos ao Claude",
+      voicing: (done: number, total: number) =>
+        `Narrando a cena ${done} de ${total}`,
       unknownError: "Erro desconhecido",
       retrying: "Tentando de novo",
       cancelled: "Cancelado",

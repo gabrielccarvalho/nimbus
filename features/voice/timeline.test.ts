@@ -6,6 +6,7 @@ import {
   evenAlignment,
   layoutScenes,
   pcmMs,
+  SCENE_PAUSE_MS,
   silence,
   usableAlignment,
   wordsFromAlignment,
@@ -197,16 +198,28 @@ describe("evenAlignment", () => {
 
 describe("layoutScenes", () => {
   it("lays scenes out with a pause between them", () => {
-    expect(layoutScenes([1_000, 2_000, 500])).toEqual([
+    expect(layoutScenes([48_000, 96_000, 24_000])).toEqual([
       { startMs: 0, endMs: 1_000 },
       { startMs: 1_300, endMs: 3_300 },
       { startMs: 3_600, endMs: 4_100 },
     ])
   })
 
+  it("measures from the joined audio, so rounding doesn't drift", () => {
+    const scenes = layoutScenes([36, 36, 36])
+    expect(scenes).toEqual([
+      { startMs: 0, endMs: 1 },
+      { startMs: 301, endMs: 302 },
+      { startMs: 602, endMs: 602 },
+    ])
+    expect(scenes.at(-1)!.endMs).toBe(
+      pcmMs(3 * 36 + 2 * silence(SCENE_PAUSE_MS).length)
+    )
+  })
+
   it("handles no scenes and one scene", () => {
     expect(layoutScenes([])).toEqual([])
-    expect(layoutScenes([800])).toEqual([{ startMs: 0, endMs: 800 }])
+    expect(layoutScenes([38_400])).toEqual([{ startMs: 0, endMs: 800 }])
   })
 })
 

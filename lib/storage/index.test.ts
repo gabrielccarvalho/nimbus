@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { resetEnvCache } from "@/lib/env"
 
-import { getStorage } from "./index"
+import { getStorage, isServableKey, storageKeys } from "./index"
 import { LocalStorage } from "./local"
 import { S3Storage } from "./s3"
 
@@ -30,5 +30,15 @@ describe("getStorage", () => {
     vi.stubEnv("S3_SECRET_ACCESS_KEY", "secret")
     resetEnvCache()
     expect(getStorage()).toBeInstanceOf(S3Storage)
+  })
+})
+
+describe("isServableKey", () => {
+  it("serves a project's media and its voiceover", () => {
+    expect(storageKeys.voiceover("p1", 1)).toBe("projects/p1/voiceover-1.m4a")
+    expect(isServableKey("projects/p1/voiceover-1.m4a")).toBe(true)
+    expect(isServableKey("projects/p1/renders/edit-1.mp4")).toBe(true)
+    expect(isServableKey("projects/p1/../p2/voiceover-1.m4a")).toBe(false)
+    expect(isServableKey("music/w1/t1.m4a")).toBe(false)
   })
 })
