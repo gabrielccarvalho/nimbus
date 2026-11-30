@@ -28,7 +28,7 @@ function seedHorizontal() {
   }
 }
 
-test("step through and render a horizontal clip", async ({ page }) => {
+test("approve and render a horizontal clip", async ({ page }) => {
   test.setTimeout(180_000)
   const { projectId, clipId } = seedHorizontal()
   await page.goto(`/projects/${projectId}/clips/${clipId}`)
@@ -41,6 +41,10 @@ test("step through and render a horizontal clip", async ({ page }) => {
   )
   await expect(page.getByTestId("save-state")).toHaveText("Saved")
   const decision = page.getByRole("group", { name: "Review decision" })
+  await expect(
+    decision.getByRole("button", { name: "Approve" })
+  ).toHaveAttribute("aria-pressed", "false")
+  await page.keyboard.press("a")
   await expect(
     decision.getByRole("button", { name: "Approved" })
   ).toHaveAttribute("aria-pressed", "true")

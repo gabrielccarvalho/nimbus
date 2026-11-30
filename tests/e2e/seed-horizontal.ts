@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm"
 
 import { closeDb, getDb } from "@/lib/db"
-import { projects, user, workspaceMembers } from "@/lib/db/schema"
+import { clips, projects, user, workspaceMembers } from "@/lib/db/schema"
 
 import { seedHorizontalClip } from "../utils/multi-source"
 import { E2E_USER } from "./utils/user"
@@ -12,10 +12,15 @@ const [member] = await db
   .from(workspaceMembers)
   .innerJoin(user, eq(user.id, workspaceMembers.userId))
   .where(eq(user.email, E2E_USER.email))
+if (!member) throw new Error("The e2e user has no workspace")
 const seeded = await seedHorizontalClip(db)
 await db
   .update(projects)
-  .set({ workspaceId: member!.workspaceId })
+  .set({ workspaceId: member.workspaceId })
   .where(eq(projects.id, seeded.projectId))
+await db
+  .update(clips)
+  .set({ status: "candidate" })
+  .where(eq(clips.id, seeded.clipId))
 await closeDb()
 process.stdout.write(JSON.stringify(seeded))
