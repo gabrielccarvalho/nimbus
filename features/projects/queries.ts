@@ -304,10 +304,20 @@ export async function getProjectClips(id: string) {
     })
   )
   const edit = assets.find((a) => a.kind === "edit")
+  const proxy = assets.find((a) => a.kind === "proxy")
+  const shotSources = Object.fromEntries(
+    assets
+      .filter((a) => a.kind === "source" || a.kind === "footage")
+      .map((a) => [
+        a.id,
+        mediaUrl((a.id === source?.id && proxy ? proxy : a).storageKey),
+      ])
+  )
   return {
     project,
     clips,
     captions,
+    shotSources,
     durationMs,
     video: assets.find((a) => a.kind === "proxy") ?? source,
     audio,

@@ -54,7 +54,7 @@ export default defineConfig({
           name: "unit",
           environment: "node",
           include: [
-            "{features,lib,scripts,worker}/**/*.test.ts",
+            "{components,features,lib,scripts,worker}/**/*.test.ts",
             "extension/src/**/*.test.ts",
           ],
         },

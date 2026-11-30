@@ -110,6 +110,7 @@ const data = {
   projectId: "p1",
   publishing,
   src: "/media/proxy.mp4",
+  shotSources: {} as Record<string, string>,
   renders,
   captions: Object.fromEntries(
     clips.map((c) => [c.id, { lanes: [], style, enabled: true }])
@@ -132,6 +133,39 @@ describe("ClipsGrid", () => {
     const list = screen.getByRole("list", { name: "Clips" })
     expect(within(list).getAllByRole("listitem")).toHaveLength(3)
     expect(screen.getByRole("link", { name: "Clip B" })).toBeVisible()
+  })
+
+  it("shows the first shot's frame on an unrendered horizontal clip", () => {
+    render(
+      <ClipsGrid
+        {...data}
+        clips={[
+          clip("h", "Long video", {
+            format: "horizontal",
+            parts: [{ assetId: "a", startMs: 5_000, endMs: 8_000 }],
+          }),
+        ]}
+        shotSources={{ a: "/api/media/a.mp4" }}
+      />
+    )
+    expect(document.querySelector("video")?.getAttribute("src")).toBe(
+      "/api/media/a.mp4#t=5.0"
+    )
+  })
+
+  it("leaves the frame blank when the first shot's asset is missing", () => {
+    render(
+      <ClipsGrid
+        {...data}
+        clips={[
+          clip("h", "Long video", {
+            format: "horizontal",
+            parts: [{ assetId: "a", startMs: 5_000, endMs: 8_000 }],
+          }),
+        ]}
+      />
+    )
+    expect(document.querySelector("video")?.getAttribute("src")).toBeNull()
   })
 
   it("links every tile straight to that clip's editor", () => {

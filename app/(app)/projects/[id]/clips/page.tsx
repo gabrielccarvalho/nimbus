@@ -40,6 +40,7 @@ export default async function ClipsPage({
     audio,
     manualPrompt,
     renders,
+    shotSources,
     edit,
     captions,
     snapshot,
@@ -55,6 +56,7 @@ export default async function ClipsPage({
         <ClipsReview
           projectId={project.id}
           src={mediaUrl(video.storageKey)}
+          shotSources={shotSources}
           durationMs={durationMs}
           clips={clips}
           audio={audio}

@@ -34,6 +34,7 @@ function ClipTile({
   clip,
   rank,
   src,
+  shotSources,
   render,
   publication,
   caption,
@@ -44,6 +45,7 @@ function ClipTile({
   clip: Clip
   rank: number
   src: string
+  shotSources: Record<string, string>
   render?: RenderLinks
   publication?: PublicationState
   caption: string
@@ -60,6 +62,10 @@ function ClipTile({
   const rejected = clip.status === "rejected"
   const locked = clip.status === "rendering" || clip.status === "rendered"
   const horizontal = clip.format === "horizontal"
+  const firstShot = horizontal ? clip.parts?.[0] : undefined
+  const firstShotUrl = firstShot?.assetId
+    ? shotSources[firstShot.assetId]
+    : undefined
 
   React.useEffect(() => {
     const video = videoRef.current
@@ -113,7 +119,9 @@ function ClipTile({
             src={
               render?.url ??
               (horizontal
-                ? undefined
+                ? firstShot && firstShotUrl
+                  ? `${firstShotUrl}#t=${(firstShot.startMs / 1000).toFixed(1)}`
+                  : undefined
                 : `${src}#t=${(clip.startMs / 1000).toFixed(1)}`)
             }
             className="absolute inset-0 -z-0 size-full object-cover"
@@ -217,6 +225,7 @@ function ClipTile({
 export function ClipsGrid({
   projectId,
   src,
+  shotSources,
   clips,
   ranks,
   renders,
@@ -226,6 +235,7 @@ export function ClipsGrid({
 }: {
   projectId: string
   src: string
+  shotSources: Record<string, string>
   clips: Clip[]
   ranks?: Record<string, number>
   renders: Record<string, RenderLinks>
@@ -270,6 +280,7 @@ export function ClipsGrid({
           clip={clip}
           rank={ranks?.[clip.id] ?? i + 1}
           src={src}
+          shotSources={shotSources}
           render={clip.status === "rendered" ? renders[clip.id] : undefined}
           publication={publishing.publications[clip.id]}
           caption={

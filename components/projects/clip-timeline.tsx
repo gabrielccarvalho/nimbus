@@ -131,6 +131,7 @@ import { translateError } from "@/lib/i18n/errors"
 import { START_SLACK_MS } from "./clip-transport"
 import { IconAction } from "./icon-action"
 import { editor, type EditorMessages } from "./messages/editor"
+import { visibleShots } from "./shot-thumbs"
 import {
   CaptionInspector,
   EffectInspector,
@@ -720,6 +721,12 @@ export function ClipTimeline({
   )
   const joined = parts.length > 1
   const starts = partStarts(parts)
+  const viewStartMs = axisStartMs + view.start * axisMs
+  const shotsInView = visibleShots(
+    starts,
+    parts.map((part) => part.endMs - part.startMs),
+    { startMs: viewStartMs, endMs: viewStartMs + view.size * axisMs }
+  )
   const effectKinds = horizontal
     ? EFFECT_KINDS.filter((kind) => kind.key === "zoom" || kind.key === "shake")
     : EFFECT_KINDS
@@ -2109,7 +2116,7 @@ export function ClipTimeline({
                             }}
                             onCommit={commitPart}
                           >
-                            {file && (
+                            {file && shotsInView.has(index) && (
                               <video
                                 aria-hidden
                                 muted

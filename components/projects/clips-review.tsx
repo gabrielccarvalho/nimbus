@@ -54,6 +54,7 @@ import { useProjectEvents } from "./use-project-events"
 type ClipsReviewProps = {
   projectId: string
   src: string
+  shotSources: Record<string, string>
   durationMs: number
   clips: Clip[]
   audio?: AudioSummary
@@ -254,6 +255,7 @@ function ExportBar({
 export function ClipsReview({
   projectId,
   src,
+  shotSources,
   durationMs,
   clips,
   audio,
@@ -352,6 +354,7 @@ export function ClipsReview({
         <ClipsGrid
           projectId={projectId}
           src={src}
+          shotSources={shotSources}
           clips={visible}
           ranks={ranks}
           renders={renders}
