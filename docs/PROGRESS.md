@@ -572,7 +572,10 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Save and load horizontal clips with workspace-scoped file checks
 - [x] Player with two video elements and music routed to the active part
 - [x] Editor: 16:9 stage, Shots lane, Shot inspector, `{` and `}`; layout, focus and Auto effects hidden
-- [x] End to end: trim, approve and render a three-file clip, ADR and docs
+- [x] End to end: approve and render a three-file clip, ADR and docs
+- [ ] Before step 2 (AI project): adapt the single-recording consumers to horizontal clips: the exclusion in `features/pipeline/steps/select.ts`, the review list in `components/projects/clips-review.tsx`, `features/insights/service.ts` and the `publications.clipParts` type in `lib/db/schema.ts`
+- [ ] Before step 2: the Shots lane mounts one `<video preload="metadata">` per shot; load thumbnails only for visible blocks, or one frame per file, before 300-shot clips ship
+- [ ] Before step 2: an unrendered horizontal clip shows a blank card in the clips grid
 - [ ] Safari: seeking before metadata loads on the second element
 - [ ] The hidden idle element doesn't flash at a cut
 - [ ] iOS: `play()` on the second element after a cut
