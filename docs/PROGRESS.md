@@ -28,7 +28,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started. Resume from the fi
 - ~~B2, whisper.cpp missing~~ Resolved 2026-11-22: `whisper-cpp` 1.9.5 and `models/ggml-base.en.bin` installed; the heavy test passes. Moot since Phase 50: transcription is on Groq.
 - ~~B3, no Anthropic credentials~~ Resolved 2026-11-22: `ANTHROPIC_API_KEY` set in `.env.local`.
 - B4, Google OAuth verification and YouTube API audit not started (needed before public launch).
-- B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), and the stock voice ids (the doctor's `voice` row looks each one up).
+- B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), the stock voice ids (the doctor's `voice` row looks each one up), and the concurrency limit of the ElevenLabs plan.
 
 ## Phases
 
@@ -610,7 +610,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Step 3: `recoverExpired` marks exhausted jobs failed without `onFinalFailure`, so a stalled voice job would never refund
 - [x] Step 3: `retryProject` from `voicing` doesn't check the plan's length cap again
 
-### Phase 56: AI video voice (ADR-0104 to ADR-0106)
+### Phase 56: AI video voice (ADR-0104 to ADR-0107)
 
 - [x] An AI video held at sourcing until footage exists, with the failure refunded
 - [x] A failed job whose worker died on its last attempt goes through `onFinalFailure`, so a stalled voice job refunds
@@ -626,9 +626,16 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Re-voicing one scene (and its 50% cap) lands with the editor's voice lane in step 5
 - [ ] Voice previews before Go, and native voices per language once verified
 - [ ] A first real ElevenLabs run: the Infinity voice ids, `pcm_24000`, the quota error body, the cost per video (B5)
-- [ ] Index the foreign keys `ai_voiceovers.asset_id` and `script_id`
-- [ ] An odd-length or malformed ElevenLabs response should fail as a provider error
+- [x] Index the foreign keys `ai_voiceovers.asset_id` and `script_id`
+- [x] An odd-length or malformed ElevenLabs response should fail as a provider error
 - [ ] The dock should match rows by scene id
+- [ ] Cancel after Go should land somewhere resumable, back at the script, or refund (step 4, ADR-0107)
+- [ ] Cap ElevenLabs requests across jobs before a real run: two voice jobs make 6 at once; check the plan's concurrency limit (B5)
+- [ ] Voiceover files under `projects/<id>/` aren't swept; move them under `renders/` or teach the sweep about them
+- [ ] Steps 4 and 5 must match the voiced transcript to `ai_voiceovers.scriptId`, not to the latest script
+- [ ] `characters` counts UTF-16 units; settle code points or units before step 5's 50% re-voice cap
+- [ ] `setVoice` should read the brief from the locked row
+- [ ] The doctor reports a 429 from ElevenLabs as a missing voice
 
 ### Phase 50: Link previews (ADR-0091)
 
