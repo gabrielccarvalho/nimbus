@@ -203,20 +203,15 @@ describe("charging an AI video", () => {
     expect(await aiRepository(env.db).chargedScript(project.id)).toBeUndefined()
   })
 
-  it("refuses to charge a script twice", async () => {
+  it("Go on a script that is still counted resumes without a second charge", async () => {
     const { project, scriptId, workspaceId } =
       await seedAwaitingScript("creator")
     await withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
-    await expect(
-      withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
-    ).rejects.toMatchObject({
-      code: "CONFLICT",
-      message: "This script was already counted",
-    })
+    await withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
     expect(await aiVideosLeft(env.db, workspaceId)).toBe(3)
   })
 
-  it("never refunds an earlier Go that a cancel kept", async () => {
+  it("moves a kept charge to the next script, and gives it back once", async () => {
     const { project, scriptId, workspaceId } =
       await seedAwaitingScript("creator")
     await withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
@@ -233,9 +228,13 @@ describe("charging an AI video", () => {
       ],
     })
     await withTransaction(env.db, (tx) => chargeAiVideo(tx, project, second.id))
-    await refundAiVideo(env.db, project.id)
-    await refundAiVideo(env.db, project.id)
     expect(await aiVideosLeft(env.db, workspaceId)).toBe(3)
+    const ai = aiRepository(env.db)
+    expect((await ai.getScript(project.id, scriptId))!.usageEventId).toBeNull()
+    expect((await ai.chargedScript(project.id))!.id).toBe(second.id)
+    await refundAiVideo(env.db, project.id)
+    await refundAiVideo(env.db, project.id)
+    expect(await aiVideosLeft(env.db, workspaceId)).toBe(4)
     expect(await aiRepository(env.db).chargedScript(project.id)).toBeUndefined()
   })
 })

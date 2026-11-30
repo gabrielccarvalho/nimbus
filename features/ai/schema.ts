@@ -47,6 +47,8 @@ export const AI_DRAFT_STEPS = [
   "sourcing",
 ] as const satisfies readonly ProjectStatus[]
 
+export type AiDraftStep = (typeof AI_DRAFT_STEPS)[number]
+
 export function aiPageFor(
   status: ProjectStatus,
   failedStep: ProjectStatus | null

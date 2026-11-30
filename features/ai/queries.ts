@@ -61,18 +61,17 @@ export const getAiProject = cache(async (id: string) => {
     return undefined
   }
   const ai = aiRepository(db)
-  const [research, script, snapshot, left, voiced] = await Promise.all([
+  const [research, script, snapshot, left] = await Promise.all([
     ai.getResearch(id),
     ai.latestScript(id),
     getProjectSnapshot(db, id),
     aiVideosLeft(db, viewer.workspace.id),
-    ai.getVoiceover(id),
   ])
   if (!snapshot) return undefined
-  const asset =
-    voiced && voiced.scriptId === script?.id
-      ? await assetRepository(db).get(voiced.assetId)
-      : undefined
+  const voiced = script ? await ai.voiceoverFor(id, script.id) : undefined
+  const asset = voiced
+    ? await assetRepository(db).get(voiced.assetId)
+    : undefined
   const aiProject: AiProject = { ...project, kind: "ai", brief: project.brief }
   return {
     project: aiProject,

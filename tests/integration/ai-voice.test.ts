@@ -19,14 +19,14 @@ import {
   assetRepository,
   projectRepository,
 } from "@/features/projects/repository"
-import { cancelProject } from "@/features/projects/service"
+import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
 import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import { silence } from "@/features/voice/timeline"
 import { STOCK_VOICES } from "@/features/voice/voices"
 import type { Db } from "@/lib/db"
-import { account, assets, user } from "@/lib/db/schema"
+import { account, aiVoiceovers, assets, user } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
 import { getStorage } from "@/lib/storage"
 
@@ -126,6 +126,30 @@ const lettered = (count: number) =>
     (_, i) => `${String.fromCharCode(65 + i)} ${words(15)}`
   )
 
+const twelveScenes = () => Array.from({ length: 12 }, () => words(15))
+
+const latestScript = async () =>
+  (await aiRepository(db).latestScript(projectId))!
+
+async function writeScript(narrations = twelveScenes()) {
+  await chooseAngle(db, projectId, 0)
+  await runJobs(db, ["write_script"])
+  await saveScript(
+    db,
+    projectId,
+    scenesOf(narrations),
+    (await latestScript()).version
+  )
+  return latestScript()
+}
+
+async function voiceToSourcing() {
+  const script = await writeScript()
+  await startAiVideo(db, projectId, script.version)
+  await runJobs(db, ["voice"])
+  return script
+}
+
 async function saveAndGo(narrations: string[]) {
   const latest = (await aiRepository(db).latestScript(projectId))!
   const { version } = await saveScript(
@@ -137,18 +161,21 @@ async function saveAndGo(narrations: string[]) {
   await startAiVideo(db, projectId, version)
 }
 
-async function go(narrations = Array.from({ length: 12 }, () => words(15))) {
-  await chooseAngle(db, projectId, 0)
-  await runJobs(db, ["write_script"])
-  await saveAndGo(narrations)
+async function go(narrations = twelveScenes()) {
+  const script = await writeScript(narrations)
+  await startAiVideo(db, projectId, script.version)
+  return script
 }
 
 describe("AI video voice", () => {
   it("voices every scene into one narration with word timings", async () => {
-    await go()
+    const { id: scriptId } = await go()
     await runJobs(db, ["voice"])
     expect(await status()).toBe("sourcing")
-    const voiceover = (await aiRepository(db).getVoiceover(projectId))!
+    const voiceover = (await aiRepository(db).voiceoverFor(
+      projectId,
+      scriptId
+    ))!
     expect(voiceover).toMatchObject({
       voice: "darian",
       durationMs: 75_300,
@@ -209,14 +236,16 @@ describe("AI video voice", () => {
   })
 
   it("moves on to the footage stub, which gives the AI video back and keeps the narration", async () => {
-    await go()
+    const { id: scriptId } = await go()
     await runJobs(db, ["voice", "source"])
     expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
       status: "failed",
       failedStep: "sourcing",
     })
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
-    expect(await aiRepository(db).getVoiceover(projectId)).toBeDefined()
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, scriptId)
+    ).toBeDefined()
   })
 
   it("names the scene ElevenLabs couldn't voice, and gives the AI video back", async () => {
@@ -248,10 +277,12 @@ describe("AI video voice", () => {
         return real.call(this, request)
       }
     )
-    await go()
+    const { id: scriptId } = await go()
     await runJobs(db, ["voice"])
-    expect(await status()).toBe("cancelled")
-    expect(await aiRepository(db).getVoiceover(projectId)).toBeUndefined()
+    expect(await status()).toBe("awaiting_script")
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, scriptId)
+    ).toBeUndefined()
     expect(await assetsOfKind(db, projectId, "voiceover")).toEqual([])
     expect(await transcriptRepository(db).get(projectId)).toBeUndefined()
     expect(
@@ -263,18 +294,112 @@ describe("AI video voice", () => {
   })
 
   it("replaces the narration when a new script is voiced", async () => {
-    await go()
+    const { id: firstId } = await go()
     await runJobs(db, ["voice", "source"])
-    const first = (await aiRepository(db).getVoiceover(projectId))!
+    const first = (await aiRepository(db).voiceoverFor(projectId, firstId))!
     const firstKey = (await assetRepository(db).get(first.assetId))!.storageKey
     await backToAngles(db, projectId)
-    await go()
+    const { id: secondId } = await go()
     await runJobs(db, ["voice"])
-    const second = (await aiRepository(db).getVoiceover(projectId))!
-    expect(second.scriptId).toBe(
-      (await aiRepository(db).latestScript(projectId))!.id
-    )
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, secondId)
+    ).toBeDefined()
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, firstId)
+    ).toBeUndefined()
     expect(await assetsOfKind(db, projectId, "voiceover")).toHaveLength(1)
     expect(await getStorage().stat(firstKey)).toBeNull()
+  })
+
+  it("cancels voicing back to the script and keeps the AI video for the next Go", async () => {
+    const first = await writeScript()
+    await startAiVideo(db, projectId, first.version)
+    await cancelProject(db, projectId)
+    expect(await status()).toBe("awaiting_script")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+
+    await startAiVideo(db, projectId, first.version)
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+
+    await cancelProject(db, projectId)
+    const edited = await saveScript(
+      db,
+      projectId,
+      scenesOf(lettered(12)),
+      first.version
+    )
+    await startAiVideo(db, projectId, edited.version)
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+    const ai = aiRepository(db)
+    expect((await ai.latestScript(projectId))!.usageEventId).not.toBeNull()
+    expect((await ai.getScript(projectId, first.id))!.usageEventId).toBeNull()
+  })
+
+  it("resumes a cancelled sourcing without voicing again", async () => {
+    const script = await voiceToSourcing()
+    const before = await aiRepository(db).voiceoverFor(projectId, script.id)
+    await cancelProject(db, projectId)
+    const synth = vi.spyOn(FakeVoiceSynth.prototype, "synthesize")
+    await startAiVideo(db, projectId, script.version)
+    await runJobs(db, ["voice"])
+    expect(synth).not.toHaveBeenCalled()
+    expect(await aiRepository(db).voiceoverFor(projectId, script.id)).toEqual(
+      before
+    )
+    expect(await status()).toBe("sourcing")
+  })
+
+  it("voices again when the voice changed after a cancel", async () => {
+    const script = await voiceToSourcing()
+    await cancelProject(db, projectId)
+    await setVoice(db, projectId, "elara")
+    await startAiVideo(db, projectId, script.version)
+    await runJobs(db, ["voice"])
+    expect(
+      (await aiRepository(db).voiceoverFor(projectId, script.id))!.voice
+    ).toBe("elara")
+  })
+
+  it("refuses a fourth Go on one video", async () => {
+    const variant = (take: number) =>
+      scenesOf(Array.from({ length: 12 }, () => `${take} ${words(15)}`))
+    await chooseAngle(db, projectId, 0)
+    await runJobs(db, ["write_script"])
+    for (let take = 0; take < 3; take++) {
+      const saved = await saveScript(
+        db,
+        projectId,
+        variant(take),
+        (await latestScript()).version
+      )
+      await startAiVideo(db, projectId, saved.version)
+      await cancelProject(db, projectId)
+    }
+    const saved = await saveScript(
+      db,
+      projectId,
+      variant(3),
+      (await latestScript()).version
+    )
+    await expect(
+      startAiVideo(db, projectId, saved.version)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message:
+        "You've pressed Go 3 times on this video. Start a new video to make another.",
+    })
+    expect(await status()).toBe("awaiting_script")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+  })
+
+  it("refuses a sourcing retry whose narration is missing", async () => {
+    await voiceToSourcing()
+    await runJobs(db, ["source"])
+    await db.delete(aiVoiceovers).where(eq(aiVoiceovers.projectId, projectId))
+    await expect(retryProject(db, projectId)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "The narration is missing for this script",
+    })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
   })
 })

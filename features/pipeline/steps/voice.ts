@@ -11,7 +11,7 @@ import { storeNarration, voiceScript } from "../../ai/voiceover"
 import type { JobHandler } from "../../jobs/worker-loop"
 import { getVoiceSynth } from "../../voice/synth"
 import { STOCK_VOICES } from "../../voice/voices"
-import { beginStep, throwIfAborted } from "./common"
+import { beginStep, completeStep, throwIfAborted } from "./common"
 
 export const voiceStep: JobHandler = async ({
   job,
@@ -28,8 +28,14 @@ export const voiceStep: JobHandler = async ({
   if (!script?.approvedAt) {
     throw new AppError("VALIDATION", "Press Go on the script first")
   }
-  const synth = getVoiceSynth()
   const voice = briefVoice(project.brief)
+  const voiced = await aiRepository(db).voiceoverFor(id, script.id)
+  if (voiced?.voice === voice) {
+    logger.info({ scriptId: script.id }, "narration already voiced")
+    await completeStep(db, id, "sourcing", "source")
+    return
+  }
+  const synth = getVoiceSynth()
   const pcmFile = path.join(scratch, "narration.pcm")
   const narration = await voiceScript({
     scenes: script.scenes,

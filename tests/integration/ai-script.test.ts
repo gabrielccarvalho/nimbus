@@ -414,10 +414,7 @@ describe("AI video script", () => {
   it("charges again when sourcing is retried", async () => {
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
-    await db.delete(jobs).where(eq(jobs.projectId, projectId))
-    await projectRepository(db).transition(projectId, "sourcing")
-    await jobQueue(db).enqueue({ type: "source", projectId })
-    await runJobs(db, ["source"])
+    await runJobs(db, ["voice", "source"])
     expect(await status()).toBe("failed")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
     await retryProject(db, projectId)
@@ -428,21 +425,12 @@ describe("AI video script", () => {
       .from(jobs)
       .where(and(eq(jobs.projectId, projectId), eq(jobs.status, "queued")))
     expect(queued).toEqual([{ type: "source" }])
-    expect(
-      await db
-        .select()
-        .from(jobs)
-        .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "voice")))
-    ).toEqual([])
   })
 
   it("retries sourcing without voicing on the server", async () => {
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
-    await db.delete(jobs).where(eq(jobs.projectId, projectId))
-    await projectRepository(db).transition(projectId, "sourcing")
-    await jobQueue(db).enqueue({ type: "source", projectId })
-    await runJobs(db, ["source"])
+    await runJobs(db, ["voice", "source"])
     process.env.VOICE_SYNTH = "elevenlabs"
     delete process.env.ELEVENLABS_API_KEY
     resetEnvCache()
@@ -476,7 +464,7 @@ describe("AI video script", () => {
       .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "voice")))
     await cancelProject(db, projectId)
     await onJobFinalFailure(db, voice!, new AppError("EXTERNAL", "boom"))
-    expect(await status()).toBe("cancelled")
+    expect(await status()).toBe("awaiting_script")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
   })
 

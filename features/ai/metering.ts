@@ -58,8 +58,11 @@ export async function chargeAiVideo(
   }
   const script = await ai.getScript(project.id, scriptId)
   if (!script) throw new AppError("NOT_FOUND", "Script not found")
-  if (script.usageEventId) {
-    throw new AppError("CONFLICT", "This script was already counted")
+  const held = await ai.chargedScript(project.id)
+  if (held?.id === scriptId) return
+  if (held) {
+    await ai.moveCharge(held.id, scriptId)
+    return
   }
   if (project.workspaceId) {
     await assertAiVideoAllowance(tx, project.workspaceId)

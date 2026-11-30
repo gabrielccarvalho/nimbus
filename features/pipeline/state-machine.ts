@@ -38,8 +38,8 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   awaiting_angle: ["scripting", "researching"],
   scripting: ["awaiting_script", "awaiting_angle"],
   awaiting_script: ["voicing", "awaiting_angle"],
-  voicing: ["sourcing"],
-  sourcing: [],
+  voicing: ["sourcing", "awaiting_script"],
+  sourcing: ["awaiting_script"],
 }
 
 export function isRunning(status: ProjectStatus): status is RunningStatus {
@@ -131,6 +131,7 @@ export function cancelTarget(
   }
   if (status === "scripting") return "awaiting_angle"
   if (status === "researching" && hasAngles) return "awaiting_angle"
+  if (status === "voicing" || status === "sourcing") return "awaiting_script"
   return "cancelled"
 }
 

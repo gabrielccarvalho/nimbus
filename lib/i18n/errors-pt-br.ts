@@ -77,7 +77,10 @@ const projects: Record<string, string> = {
   "This upload is already complete": "Este envio já foi concluído",
   "Nothing has been rendered yet": "Nada foi renderizado ainda",
   "Script not found": "Roteiro não encontrado",
-  "This script was already counted": "Este roteiro já foi contado",
+  "You've pressed Go 3 times on this video. Start a new video to make another.":
+    "Você já apertou Go 3 vezes neste vídeo. Comece um novo vídeo para fazer outro.",
+  "The narration is missing for this script":
+    "A narração deste roteiro não foi encontrada",
   "AI video not found": "Vídeo com IA não encontrado",
   "Workspace not found": "Workspace não encontrado",
   "Invalid brief": "Pauta inválida",

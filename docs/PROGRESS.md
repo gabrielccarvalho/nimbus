@@ -629,7 +629,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Index the foreign keys `ai_voiceovers.asset_id` and `script_id`
 - [x] An odd-length or malformed ElevenLabs response should fail as a provider error
 - [ ] The dock should match rows by scene id
-- [ ] Cancel after Go should land somewhere resumable, back at the script, or refund (step 4, ADR-0107)
+- [x] Cancel after Go should land somewhere resumable, back at the script, or refund (step 4, ADR-0108 supersedes ADR-0107)
 - [ ] Cap ElevenLabs requests across jobs before a real run: two voice jobs make 6 at once; check the plan's concurrency limit (B5)
 - [ ] Voiceover files under `projects/<id>/` aren't swept; move them under `renders/` or teach the sweep about them
 - [ ] Steps 4 and 5 must match the voiced transcript to `ai_voiceovers.scriptId`, not to the latest script

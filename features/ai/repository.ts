@@ -155,6 +155,38 @@ export function aiRepository(db: Db) {
       return row?.usageEventId ? row : undefined
     },
 
+    async countApproved(projectId: string) {
+      const [row] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(aiScripts)
+        .where(
+          and(
+            eq(aiScripts.projectId, projectId),
+            isNotNull(aiScripts.approvedAt)
+          )
+        )
+      return row?.count ?? 0
+    },
+
+    async moveCharge(fromScriptId: string, toScriptId: string) {
+      const [from] = await db
+        .select({ usageEventId: aiScripts.usageEventId })
+        .from(aiScripts)
+        .where(eq(aiScripts.id, fromScriptId))
+      await db
+        .update(aiScripts)
+        .set({ usageEventId: null, updatedAt: now() })
+        .where(eq(aiScripts.id, fromScriptId))
+      await db
+        .update(aiScripts)
+        .set({
+          approvedAt: now(),
+          usageEventId: from?.usageEventId ?? null,
+          updatedAt: now(),
+        })
+        .where(eq(aiScripts.id, toScriptId))
+    },
+
     async clearCharge(scriptId: string) {
       await db
         .update(aiScripts)
@@ -162,11 +194,19 @@ export function aiRepository(db: Db) {
         .where(eq(aiScripts.id, scriptId))
     },
 
-    async getVoiceover(projectId: string): Promise<AiVoiceover | undefined> {
+    async voiceoverFor(
+      projectId: string,
+      scriptId: string
+    ): Promise<AiVoiceover | undefined> {
       const [row] = await db
         .select()
         .from(aiVoiceovers)
-        .where(eq(aiVoiceovers.projectId, projectId))
+        .where(
+          and(
+            eq(aiVoiceovers.projectId, projectId),
+            eq(aiVoiceovers.scriptId, scriptId)
+          )
+        )
       return row
     },
 

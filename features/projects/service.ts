@@ -44,9 +44,8 @@ export async function retryProject(db: Db, projectId: string) {
   }
   await withTransaction(db, async (tx) => {
     await projectRepository(tx).resumeFailed(projectId, target)
-    if (AI_DRAFT_STEPS.some((step) => step === target)) {
-      await chargeRetry(tx, project)
-    }
+    const draftStep = AI_DRAFT_STEPS.find((step) => step === target)
+    if (draftStep) await chargeRetry(tx, project, draftStep)
     const jobType = jobTypeForStep(target)
     if (jobType) {
       await jobQueue(tx).enqueue({ type: jobType, projectId })

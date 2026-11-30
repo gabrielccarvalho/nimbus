@@ -26,13 +26,24 @@ import {
 import { VOICE_MISSING_MESSAGE, voiceSynthAvailable } from "../voice/synth"
 import { voiceKeySchema, voicesFor } from "../voice/voices"
 import { aiRepository, type AiScript } from "./repository"
-import { aiBriefSchema, scenesSchema, type AiBrief, type Scene } from "./schema"
+import {
+  aiBriefSchema,
+  scenesSchema,
+  type AiBrief,
+  type AiDraftStep,
+  type Scene,
+} from "./schema"
 import { goMaxMinutes, scriptProblem } from "./script"
 import { aiWriterAvailable } from "./writer"
 
 export type AiProject = Project & { kind: "ai"; brief: AiBrief }
 
 export const SCRIPT_WRITES_PER_VIDEO = 5
+export const AI_GOES_PER_VIDEO = 3
+export const GO_CAP_MESSAGE =
+  "You've pressed Go 3 times on this video. Start a new video to make another."
+export const NARRATION_MISSING_MESSAGE =
+  "The narration is missing for this script"
 export const RESEARCH_CHANNEL_MESSAGE =
   "Connect a YouTube channel in Settings › Connected channels to research a topic"
 
@@ -295,12 +306,20 @@ export async function assertGoes(
   if (problem) throw new AppError("VALIDATION", problem)
 }
 
-export async function chargeRetry(tx: Db, project: Project): Promise<void> {
-  if (project.failedStep === "voicing") assertCanVoice()
-  const script = await aiRepository(tx).latestScript(project.id)
+export async function chargeRetry(
+  tx: Db,
+  project: Project,
+  step: AiDraftStep
+): Promise<void> {
+  if (step === "voicing") assertCanVoice()
+  const ai = aiRepository(tx)
+  const script = await ai.latestScript(project.id)
   if (!script) throw new AppError("NOT_FOUND", "Script not found")
   if (!script.approvedAt) {
     throw new AppError("VALIDATION", "Press Go on the script first")
+  }
+  if (step !== "voicing" && !(await ai.voiceoverFor(project.id, script.id))) {
+    throw new AppError("CONFLICT", NARRATION_MISSING_MESSAGE)
   }
   const { brief } = await aiProjectOrThrow(tx, project.id)
   await assertGoes(tx, project, brief, script.scenes)
@@ -318,11 +337,15 @@ export async function startAiVideo(
     const project = await projects.lock(projectId)
     assertTransition(project.status, "voicing", "ai")
     assertCanVoice()
-    const latest = assertLatest(
-      await aiRepository(tx).latestScript(projectId),
-      version
-    )
+    const ai = aiRepository(tx)
+    const latest = assertLatest(await ai.latestScript(projectId), version)
     await assertGoes(tx, project, brief, latest.scenes)
+    if (
+      !latest.approvedAt &&
+      (await ai.countApproved(projectId)) >= AI_GOES_PER_VIDEO
+    ) {
+      throw new AppError("CONFLICT", GO_CAP_MESSAGE)
+    }
     await chargeAiVideo(tx, project, latest.id)
     await projects.transition(projectId, "voicing")
     await jobQueue(tx).enqueue({ type: "voice", projectId })
