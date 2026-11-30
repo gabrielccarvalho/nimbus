@@ -1,0 +1,178 @@
+import { describe, expect, it } from "vitest"
+
+import { wordSchema } from "../transcription/schema"
+import {
+  type CharAlignment,
+  evenAlignment,
+  layoutScenes,
+  pcmMs,
+  silence,
+  usableAlignment,
+  wordsFromAlignment,
+} from "./timeline"
+
+const hello: CharAlignment = {
+  characters: [..."Hi there"],
+  startsMs: [0, 50, 100, 150, 200, 250, 300, 350],
+  endsMs: [50, 100, 150, 200, 250, 300, 350, 400],
+}
+
+describe("wordsFromAlignment", () => {
+  it("groups characters into words and shifts them", () => {
+    expect(wordsFromAlignment(hello, 1_000, 400)).toEqual([
+      { text: "Hi", startMs: 1_000, endMs: 1_100, confidence: 1 },
+      { text: "there", startMs: 1_150, endMs: 1_400, confidence: 1 },
+    ])
+  })
+
+  it("returns nothing for an empty alignment", () => {
+    const empty = { characters: [], startsMs: [], endsMs: [] }
+    expect(wordsFromAlignment(empty, 500, 400)).toEqual([])
+    expect(wordsFromAlignment(evenAlignment("", 400), 0, 400)).toEqual([])
+  })
+
+  it("keeps a punctuation-only token as its own word", () => {
+    const words = wordsFromAlignment(evenAlignment("go - now", 800), 0, 800)
+    expect(words.map((w) => w.text)).toEqual(["go", "-", "now"])
+  })
+
+  it("ignores runs of whitespace", () => {
+    const words = wordsFromAlignment(evenAlignment(" a \n b ", 700), 0, 700)
+    expect(words.map((w) => w.text)).toEqual(["a", "b"])
+  })
+
+  it("treats text without spaces as one word", () => {
+    const words = wordsFromAlignment(
+      evenAlignment("こんにちは世界", 700),
+      0,
+      700
+    )
+    expect(words).toEqual([
+      { text: "こんにちは世界", startMs: 0, endMs: 700, confidence: 1 },
+    ])
+  })
+
+  it("keeps a word whose characters have zero duration", () => {
+    const alignment: CharAlignment = {
+      characters: [..."a b"],
+      startsMs: [0, 100, 100],
+      endsMs: [100, 100, 100],
+    }
+    expect(wordsFromAlignment(alignment, 0, 100)).toEqual([
+      { text: "a", startMs: 0, endMs: 100, confidence: 1 },
+      { text: "b", startMs: 100, endMs: 100, confidence: 1 },
+    ])
+  })
+
+  it("clamps times into the clip and rounds to whole milliseconds", () => {
+    const alignment: CharAlignment = {
+      characters: [..."ab"],
+      startsMs: [-20.4, 380.6],
+      endsMs: [10, 430],
+    }
+    const words = wordsFromAlignment(alignment, 100, 400)
+    expect(words).toEqual([
+      { text: "ab", startMs: 100, endMs: 500, confidence: 1 },
+    ])
+  })
+
+  it("produces words the transcript schema accepts", () => {
+    for (const word of wordsFromAlignment(hello, 1_000, 400)) {
+      expect(wordSchema.safeParse(word).success).toBe(true)
+    }
+  })
+
+  it("spreads words evenly when there is no alignment", () => {
+    const words = wordsFromAlignment(evenAlignment("one two", 700), 0, 700)
+    expect(words.map((w) => w.text)).toEqual(["one", "two"])
+    expect(words.at(-1)!.endMs).toBe(700)
+  })
+})
+
+describe("usableAlignment", () => {
+  it("refuses an alignment it can't trust", () => {
+    expect(usableAlignment(null, 400)).toBeNull()
+    expect(
+      usableAlignment({ ...hello, endsMs: hello.endsMs.slice(1) }, 400)
+    ).toBeNull()
+    expect(
+      usableAlignment(
+        { ...hello, endsMs: [...hello.endsMs.slice(0, 7), 900] },
+        400
+      )
+    ).toBeNull()
+    expect(
+      usableAlignment(
+        { ...hello, startsMs: [NaN, ...hello.startsMs.slice(1)] },
+        400
+      )
+    ).toBeNull()
+    expect(usableAlignment(hello, 400)).toBe(hello)
+  })
+
+  it("refuses an empty alignment", () => {
+    expect(
+      usableAlignment({ characters: [], startsMs: [], endsMs: [] }, 400)
+    ).toBeNull()
+  })
+
+  it("refuses starts that go backwards and ends before their start", () => {
+    const backwards = [...hello.startsMs]
+    backwards[3] = 10
+    expect(usableAlignment({ ...hello, startsMs: backwards }, 400)).toBeNull()
+    const inverted = [...hello.endsMs]
+    inverted[2] = 90
+    expect(usableAlignment({ ...hello, endsMs: inverted }, 400)).toBeNull()
+  })
+
+  it("accepts zero-duration characters and a small overrun", () => {
+    const flat: CharAlignment = {
+      characters: [..."ab"],
+      startsMs: [0, 100],
+      endsMs: [0, 450],
+    }
+    expect(usableAlignment(flat, 400)).toBe(flat)
+    expect(usableAlignment({ ...flat, endsMs: [0, 451] }, 400)).toBeNull()
+  })
+})
+
+describe("evenAlignment", () => {
+  it("covers the whole duration with equal slices", () => {
+    const alignment = evenAlignment("abcd", 400)
+    expect(alignment.startsMs).toEqual([0, 100, 200, 300])
+    expect(alignment.endsMs).toEqual([100, 200, 300, 400])
+    expect(usableAlignment(alignment, 400)).toBe(alignment)
+  })
+
+  it("splits by code point", () => {
+    expect(evenAlignment("a😀", 100).characters).toEqual(["a", "😀"])
+  })
+})
+
+describe("layoutScenes", () => {
+  it("lays scenes out with a pause between them", () => {
+    expect(layoutScenes([1_000, 2_000, 500])).toEqual([
+      { startMs: 0, endMs: 1_000 },
+      { startMs: 1_300, endMs: 3_300 },
+      { startMs: 3_600, endMs: 4_100 },
+    ])
+  })
+
+  it("handles no scenes and one scene", () => {
+    expect(layoutScenes([])).toEqual([])
+    expect(layoutScenes([800])).toEqual([{ startMs: 0, endMs: 800 }])
+  })
+})
+
+describe("pcm helpers", () => {
+  it("measures and makes 24 kHz PCM", () => {
+    expect(pcmMs(48_000)).toBe(1_000)
+    expect(silence(300).length).toBe(14_400)
+  })
+
+  it("makes zeroed silence at another rate", () => {
+    const buffer = silence(10, 16_000)
+    expect(buffer.length).toBe(320)
+    expect(buffer.every((byte) => byte === 0)).toBe(true)
+  })
+})
