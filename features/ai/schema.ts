@@ -1,8 +1,11 @@
 import { z } from "zod"
 
+import { CLIP_MAX_PARTS_HORIZONTAL } from "../clips/parts"
 import { LANGUAGE_CODES, type ProjectStatus } from "../projects/schema"
 
 export const AI_LENGTHS = [5, 10, 15] as const
+export const AI_MAX_SCENES = CLIP_MAX_PARTS_HORIZONTAL
+export const AI_MAX_SEARCH_TERMS = 5
 
 export const aiBriefSchema = z.object({
   topic: z.string().trim().min(2).max(120),
@@ -47,3 +50,26 @@ export const outlierSchema = z.object({
   opening: z.string().nullable(),
 })
 export type Outlier = z.infer<typeof outlierSchema>
+
+export const sceneSchema = z.object({
+  id: z.string().min(1).max(64),
+  narration: z.string().trim().max(600),
+  visual: z.string().trim().min(1).max(300),
+  searchTerms: z
+    .array(z.string().trim().min(1).max(60))
+    .min(1)
+    .max(AI_MAX_SEARCH_TERMS),
+  onScreenText: z.string().trim().max(80).optional(),
+})
+export type Scene = z.infer<typeof sceneSchema>
+
+export const scenesSchema = z.array(sceneSchema).min(1).max(AI_MAX_SCENES)
+
+export const angleSchema = z.object({
+  title: z.string().min(1).max(100),
+  hook: z.string().min(1).max(200),
+  structure: z.array(z.string().min(1).max(160)).min(3).max(8),
+  why: z.string().min(1).max(300),
+  evidence: z.array(z.string()).min(1).max(5),
+})
+export type Angle = z.infer<typeof angleSchema>
