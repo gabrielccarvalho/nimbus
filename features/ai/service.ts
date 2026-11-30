@@ -272,15 +272,18 @@ export async function setVoice(
   })
 }
 
+function assertCanVoice() {
+  if (!voiceSynthAvailable()) {
+    throw new AppError("DEPENDENCY_MISSING", VOICE_MISSING_MESSAGE)
+  }
+}
+
 export async function assertGoes(
   tx: Db,
   project: Project,
   brief: AiBrief,
   scenes: Scene[]
 ): Promise<void> {
-  if (!voiceSynthAvailable()) {
-    throw new AppError("DEPENDENCY_MISSING", VOICE_MISSING_MESSAGE)
-  }
   const workspace = project.workspaceId
     ? await accountRepository(tx).getWorkspace(project.workspaceId)
     : undefined
@@ -293,6 +296,7 @@ export async function assertGoes(
 }
 
 export async function chargeRetry(tx: Db, project: Project): Promise<void> {
+  if (project.failedStep === "voicing") assertCanVoice()
   const script = await aiRepository(tx).latestScript(project.id)
   if (!script) throw new AppError("NOT_FOUND", "Script not found")
   if (!script.approvedAt) {
@@ -313,6 +317,7 @@ export async function startAiVideo(
     const projects = projectRepository(tx)
     const project = await projects.lock(projectId)
     assertTransition(project.status, "voicing", "ai")
+    assertCanVoice()
     const latest = assertLatest(
       await aiRepository(tx).latestScript(projectId),
       version

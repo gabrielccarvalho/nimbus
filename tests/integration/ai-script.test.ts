@@ -423,6 +423,48 @@ describe("AI video script", () => {
     await retryProject(db, projectId)
     expect(await status()).toBe("sourcing")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+    const queued = await db
+      .select({ type: jobs.type })
+      .from(jobs)
+      .where(and(eq(jobs.projectId, projectId), eq(jobs.status, "queued")))
+    expect(queued).toEqual([{ type: "source" }])
+    expect(
+      await db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "voice")))
+    ).toEqual([])
+  })
+
+  it("retries sourcing without voicing on the server", async () => {
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    await db.delete(jobs).where(eq(jobs.projectId, projectId))
+    await projectRepository(db).transition(projectId, "sourcing")
+    await jobQueue(db).enqueue({ type: "source", projectId })
+    await runJobs(db, ["source"])
+    process.env.VOICE_SYNTH = "elevenlabs"
+    delete process.env.ELEVENLABS_API_KEY
+    resetEnvCache()
+    await retryProject(db, projectId)
+    expect(await status()).toBe("sourcing")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+  })
+
+  it("refuses a voicing retry without voicing on the server, and charges nothing", async () => {
+    failVoicing()
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    await runJobs(db, ["voice"])
+    process.env.VOICE_SYNTH = "elevenlabs"
+    delete process.env.ELEVENLABS_API_KEY
+    resetEnvCache()
+    await expect(retryProject(db, projectId)).rejects.toMatchObject({
+      code: "DEPENDENCY_MISSING",
+      message: "Voicing isn't available on this server yet",
+    })
+    expect(await status()).toBe("failed")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
   })
 
   it("keeps the AI video when voicing fails after a cancel", async () => {
