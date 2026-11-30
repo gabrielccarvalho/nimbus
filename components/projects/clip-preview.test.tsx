@@ -8,9 +8,11 @@ import {
 } from "@/components/ui/video-player"
 import { resolveCaptionStyle } from "@/features/captions/styles"
 import type { Effect } from "@/features/effects/schema"
-import type { LayoutInput } from "@/features/layout/schema"
+import { FRAMES } from "@/features/layout/geometry"
+import { FILL_LAYOUT, type LayoutInput } from "@/features/layout/schema"
 
 import { ClipPreview } from "./clip-preview"
+import { VerticalPreviewCanvas } from "./vertical-preview"
 
 const layout: LayoutInput = {
   webcamRect: { x: 0.75, y: 0.7, w: 0.25, h: 0.3 },
@@ -133,5 +135,31 @@ describe("ClipPreview texts", () => {
     renderAt(4000, [...texts])
     expect(screen.queryByText("Wait for it")).toBeNull()
     expect(screen.getByText("Now")).toBeInTheDocument()
+  })
+})
+
+describe("VerticalPreviewCanvas across files", () => {
+  it("draws the element playing the current part", () => {
+    render(
+      <VideoPlayerProvider
+        parts={[
+          { assetId: "a", startMs: 0, endMs: 2_000 },
+          { assetId: "b", startMs: 0, endMs: 2_000 },
+        ]}
+        sources={{ a: "/a.mp4", b: "/b.mp4" }}
+      >
+        <VideoPlayerVideo />
+        <VerticalPreviewCanvas layout={FILL_LAYOUT} frame={FRAMES.horizontal} />
+      </VideoPlayerProvider>
+    )
+    const active = [...document.querySelectorAll("video")].find(
+      (video) => !video.hidden
+    )
+    const last = drawImage.mock.calls.at(-1)!
+    const canvas = document.querySelector("canvas")!
+    expect(last[0]).toBe(active)
+    expect(last.slice(1, 5)).toEqual([0, 0, 1920, 1080])
+    expect(last[7]).toBeCloseTo(canvas.width)
+    expect(last[8]).toBeCloseTo((canvas.width * 1080) / 1920)
   })
 })

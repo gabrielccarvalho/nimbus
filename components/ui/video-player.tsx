@@ -15,20 +15,31 @@ import { ui } from "@/components/ui/messages"
 import { Slider } from "@/components/ui/slider"
 import { useMessages } from "@/lib/i18n/client"
 import {
+  type ClipPart,
+  isMultiSource,
   partIndexAt,
+  partSourceAt,
   partsRange,
   partStarts,
   toSourceMs,
 } from "@/features/clips/parts"
 
-type Part = { startMs: number; endMs: number }
-
 // Jumping this early hides the frame after a part's end, which would
 // otherwise show for one paint before the seek lands.
 const PART_END_LEAD_MS = 30
 
+type VideoRefs = readonly [
+  React.RefObject<HTMLVideoElement | null>,
+  React.RefObject<HTMLVideoElement | null>,
+]
+
 type VideoPlayerContextValue = {
   videoRef: React.RefObject<HTMLVideoElement | null>
+  videoRefs: VideoRefs
+  multiSource: boolean
+  activeIndex: number
+  activeVideo: () => HTMLVideoElement | null
+  activePart: () => number
   currentMs: number
   durationMs: number
   paused: boolean
@@ -83,8 +94,21 @@ type VideoPlayerProviderProps = {
   defaultMuted?: boolean
   onMutedChange?: (muted: boolean) => void
   onTimeUpdate?: (ms: number) => void
-  parts?: readonly Part[]
+  parts?: readonly ClipPart[]
+  sources?: Record<string, string>
   children?: React.ReactNode
+}
+
+function cue(
+  video: HTMLVideoElement | null,
+  part: ClipPart | undefined,
+  sources: Record<string, string> | undefined,
+  mediaMs = part?.startMs
+) {
+  if (!video || !part || mediaMs === undefined) return
+  const url = part.assetId ? sources?.[part.assetId] : undefined
+  if (url && video.getAttribute("src") !== url) video.src = url
+  video.currentTime = mediaMs / 1000
 }
 
 function VideoPlayerProvider({
@@ -93,32 +117,110 @@ function VideoPlayerProvider({
   onMutedChange,
   onTimeUpdate,
   parts,
+  sources,
   children,
 }: VideoPlayerProviderProps) {
-  const videoRef = React.useRef<HTMLVideoElement | null>(null)
+  const multiSource = parts !== undefined && isMultiSource(parts)
+  const shotsRef = React.useRef(multiSource ? parts : undefined)
+  const sourcesRef = React.useRef(sources)
+  const first = React.useRef<HTMLVideoElement | null>(null)
+  const second = React.useRef<HTMLVideoElement | null>(null)
+  const videoRefs = React.useMemo<VideoRefs>(() => [first, second], [])
+  const activeRef = React.useRef(0)
+  const [activeIndex, setActiveIndex] = React.useState(0)
+  const single = React.useRef<HTMLVideoElement | null>(null)
+  const videoRef = React.useMemo<React.RefObject<HTMLVideoElement | null>>(
+    () => ({
+      get current() {
+        return shotsRef.current
+          ? videoRefs[activeRef.current]!.current
+          : single.current
+      },
+      set current(video) {
+        single.current = video
+      },
+    }),
+    [videoRefs]
+  )
   const [currentMs, setCurrentMs] = React.useState(0)
   const [durationMs, setDurationMs] = React.useState(0)
   const [paused, setPaused] = React.useState(true)
   const [mutedState, setMutedState] = React.useState(defaultMuted)
   const muted = mutedProp ?? mutedState
   const onTimeUpdateRef = React.useRef(onTimeUpdate)
+  const msRef = React.useRef(0)
 
   React.useEffect(() => {
     onTimeUpdateRef.current = onTimeUpdate
   })
 
   React.useEffect(() => {
-    if (videoRef.current) videoRef.current.muted = muted
-  }, [muted])
+    for (const video of [single.current, first.current, second.current]) {
+      if (video) video.muted = muted
+    }
+  }, [muted, multiSource])
 
-  const joined = parts && parts.length > 1 ? parts : undefined
-  const joinedRef = React.useRef(joined)
+  const joined = parts && (parts.length > 1 || multiSource) ? parts : undefined
+  const joinedRef = React.useRef(multiSource ? undefined : joined)
   const partRef = React.useRef(0)
+
+  const cut = React.useCallback(
+    (index: number) => {
+      const shots = shotsRef.current!
+      const from = videoRefs[activeRef.current]!.current
+      activeRef.current = 1 - activeRef.current
+      partRef.current = index
+      setActiveIndex(activeRef.current)
+      void videoRefs[activeRef.current]!.current?.play().catch(() => {})
+      from?.pause()
+      cue(from, shots[index + 1], sourcesRef.current)
+      return partStarts(shots)[index]!
+    },
+    [videoRefs]
+  )
+
+  const goTo = React.useCallback(
+    (ms: number) => {
+      const shots = shotsRef.current!
+      const { index, mediaMs } = partSourceAt(
+        shots,
+        Math.min(Math.max(0, ms), partsRange(shots).endMs)
+      )
+      const video = videoRefs[activeRef.current]!.current
+      const playing = video ? !video.paused : false
+      partRef.current = index
+      cue(video, shots[index], sourcesRef.current, mediaMs)
+      if (playing && video?.paused) void video.play().catch(() => {})
+      cue(
+        videoRefs[1 - activeRef.current]!.current,
+        shots[index + 1],
+        sourcesRef.current
+      )
+    },
+    [videoRefs]
+  )
 
   const now = React.useCallback(() => {
     const video = videoRef.current
     if (!video) return 0
     const mediaMs = Math.round(video.currentTime * 1000)
+    const shots = shotsRef.current
+    if (shots) {
+      const index = partRef.current
+      const part = shots[index]!
+      const last = index === shots.length - 1
+      if (
+        !video.paused &&
+        mediaMs >= part.endMs - (last ? 0 : PART_END_LEAD_MS)
+      ) {
+        if (!last) return cut(index + 1)
+        video.pause()
+      }
+      return (
+        partStarts(shots)[index]! +
+        Math.min(Math.max(0, mediaMs - part.startMs), part.endMs - part.startMs)
+      )
+    }
     const list = joinedRef.current
     if (!list) return mediaMs
     let index = Math.min(partRef.current, list.length - 1)
@@ -142,15 +244,19 @@ function VideoPlayerProvider({
         index === last ? Infinity : part.endMs - part.startMs
       )
     )
-  }, [])
+  }, [videoRef, cut])
 
   const sync = React.useCallback(() => {
     const video = videoRef.current
     if (!video) return
     const ms = now()
+    msRef.current = ms
     setCurrentMs(ms)
     setPaused(video.paused)
-    if (Number.isFinite(video.duration)) {
+    const shots = shotsRef.current
+    if (shots) {
+      setDurationMs(partsRange(shots).endMs)
+    } else if (Number.isFinite(video.duration)) {
       const list = joinedRef.current
       const mediaMs = Math.round(video.duration * 1000)
       setDurationMs(
@@ -158,14 +264,20 @@ function VideoPlayerProvider({
       )
     }
     onTimeUpdateRef.current?.(ms)
-  }, [now])
+  }, [videoRef, now])
 
   const partsKey = JSON.stringify(joined ?? null)
+  const sourcesKey = JSON.stringify(sources ?? null)
   React.useEffect(() => {
-    const list = JSON.parse(partsKey) as Part[] | null
-    joinedRef.current = list ?? undefined
+    const list = JSON.parse(partsKey) as ClipPart[] | null
+    const multi = list !== null && isMultiSource(list)
+    shotsRef.current = multi ? list : undefined
+    sourcesRef.current = JSON.parse(sourcesKey) ?? undefined
+    joinedRef.current = multi ? undefined : (list ?? undefined)
     const video = videoRef.current
-    if (list && video) {
+    if (multi) {
+      goTo(msRef.current)
+    } else if (list && video) {
       const mediaMs = Math.round(video.currentTime * 1000)
       const inside = list.findIndex(
         (part) => mediaMs >= part.startMs && mediaMs < part.endMs
@@ -180,7 +292,7 @@ function VideoPlayerProvider({
       partRef.current = 0
     }
     sync()
-  }, [partsKey, sync])
+  }, [partsKey, sourcesKey, videoRef, goTo, sync])
 
   React.useEffect(() => {
     if (paused) return
@@ -191,9 +303,17 @@ function VideoPlayerProvider({
     return () => cancelAnimationFrame(frame)
   }, [paused, sync])
 
+  const activeVideo = React.useCallback(() => videoRef.current, [videoRef])
+  const activePart = React.useCallback(() => partRef.current, [])
+
   const value = React.useMemo<VideoPlayerContextValue>(
     () => ({
       videoRef,
+      videoRefs,
+      multiSource,
+      activeIndex,
+      activeVideo,
+      activePart,
       currentMs,
       durationMs,
       paused,
@@ -207,6 +327,11 @@ function VideoPlayerProvider({
         else video.pause()
       },
       seek: (ms) => {
+        if (shotsRef.current) {
+          goTo(ms)
+          sync()
+          return
+        }
         const video = videoRef.current
         if (!video) return
         const max = Number.isFinite(video.duration) ? video.duration : Infinity
@@ -223,7 +348,23 @@ function VideoPlayerProvider({
       sync,
       now,
     }),
-    [currentMs, durationMs, paused, muted, mutedProp, onMutedChange, sync, now]
+    [
+      videoRef,
+      videoRefs,
+      multiSource,
+      activeIndex,
+      activeVideo,
+      activePart,
+      currentMs,
+      durationMs,
+      paused,
+      muted,
+      mutedProp,
+      onMutedChange,
+      goTo,
+      sync,
+      now,
+    ]
   )
 
   return (
@@ -303,18 +444,23 @@ function VideoPlayerVideo({
   onSeeked,
   onTimeUpdate,
   onEnded,
+  src,
   ...props
 }: React.ComponentProps<"video">) {
-  const { videoRef, sync, toggle } = useVideoPlayer()
+  const { videoRef, videoRefs, multiSource, activeIndex, sync, toggle } =
+    useVideoPlayer()
   const handle =
     <E,>(handler?: (event: E) => void) =>
     (event: E) => {
       handler?.(event)
       sync()
     }
-  return (
+  const video = (
+    ref: React.Ref<HTMLVideoElement>,
+    own: React.ComponentProps<"video">
+  ) => (
     <video
-      ref={videoRef}
+      ref={ref}
       data-slot="video-player-video"
       playsInline
       crossOrigin="anonymous"
@@ -327,8 +473,16 @@ function VideoPlayerVideo({
       onSeeked={handle(onSeeked)}
       onTimeUpdate={handle(onTimeUpdate)}
       onEnded={handle(onEnded)}
+      {...own}
       {...props}
     />
+  )
+  if (!multiSource) return video(videoRef, { src })
+  return (
+    <>
+      {video(videoRefs[0], { preload: "auto", hidden: activeIndex !== 0 })}
+      {video(videoRefs[1], { preload: "auto", hidden: activeIndex !== 1 })}
+    </>
   )
 }
 
