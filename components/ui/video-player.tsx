@@ -247,9 +247,9 @@ function VideoPlayerProvider({
   }, [videoRef, cut])
 
   const sync = React.useCallback(() => {
+    const ms = now()
     const video = videoRef.current
     if (!video) return
-    const ms = now()
     msRef.current = ms
     setCurrentMs(ms)
     setPaused(video.paused)
@@ -303,6 +303,12 @@ function VideoPlayerProvider({
     return () => cancelAnimationFrame(frame)
   }, [paused, sync])
 
+  const start = React.useCallback(() => {
+    const shots = shotsRef.current
+    if (shots && msRef.current >= partsRange(shots).endMs) goTo(0)
+    void videoRef.current?.play().catch(() => {})
+  }, [videoRef, goTo])
+
   const activeVideo = React.useCallback(() => videoRef.current, [videoRef])
   const activePart = React.useCallback(() => partRef.current, [])
 
@@ -318,12 +324,12 @@ function VideoPlayerProvider({
       durationMs,
       paused,
       muted,
-      play: () => void videoRef.current?.play().catch(() => {}),
+      play: start,
       pause: () => videoRef.current?.pause(),
       toggle: () => {
         const video = videoRef.current
         if (!video) return
-        if (video.paused) void video.play().catch(() => {})
+        if (video.paused) start()
         else video.pause()
       },
       seek: (ms) => {
@@ -361,6 +367,7 @@ function VideoPlayerProvider({
       muted,
       mutedProp,
       onMutedChange,
+      start,
       goTo,
       sync,
       now,
@@ -460,7 +467,6 @@ function VideoPlayerVideo({
     own: React.ComponentProps<"video">
   ) => (
     <video
-      ref={ref}
       data-slot="video-player-video"
       playsInline
       crossOrigin="anonymous"
@@ -473,8 +479,9 @@ function VideoPlayerVideo({
       onSeeked={handle(onSeeked)}
       onTimeUpdate={handle(onTimeUpdate)}
       onEnded={handle(onEnded)}
-      {...own}
       {...props}
+      ref={ref}
+      {...own}
     />
   )
   if (!multiSource) return video(videoRef, { src })

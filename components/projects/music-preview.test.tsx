@@ -341,3 +341,61 @@ describe("MusicPreview", () => {
     expect(audio.paused).toBe(true)
   })
 })
+
+describe("MusicPreview across files", () => {
+  const shots = [
+    { assetId: "a", startMs: 0, endMs: 4_000 },
+    { assetId: "b", startMs: 0, endMs: 4_000 },
+  ]
+
+  function renderShots(
+    props: Partial<React.ComponentProps<typeof MusicPreview>> = {}
+  ) {
+    const all = {
+      voices: [{ key: "t1", src: "/api/music/t1", plan }],
+      clipStartMs: 0,
+      sourceDb: null,
+      onUnavailable: vi.fn(),
+      ...props,
+    }
+    const tree = (next: typeof all) => (
+      <VideoPlayerProvider parts={shots} sources={{ a: "/a.mp4", b: "/b.mp4" }}>
+        <VideoPlayerVideo />
+        <MusicPreview {...next} />
+      </VideoPlayerProvider>
+    )
+    const view = render(tree(all))
+    const [first, second] = view.container.querySelectorAll("video")
+    return {
+      first: first!,
+      second: second!,
+      audio: view.container.querySelector("audio")!,
+      rerender: (next: Partial<typeof all>) =>
+        view.rerender(tree({ ...all, ...next })),
+    }
+  }
+
+  it("keeps the music playing after a cut", async () => {
+    const { first, second, audio } = renderShots()
+    await play(first)
+    stateOf(first).time = 3.99
+    frame()
+    expect(second.paused).toBe(false)
+    frame()
+    stateOf(second).time = 1
+    frame()
+    expect(audio.paused).toBe(false)
+    expect(audio.currentTime).toBe(50)
+  })
+
+  it("routes both elements through the source gain", async () => {
+    const { first, second, rerender } = renderShots()
+    await play(first)
+    const [ctx] = FakeAudioContext.instances
+    expect(ctx!.gainFor(first)!.gain.value).toBe(0)
+    expect(ctx!.gainFor(second)!.gain.value).toBe(0)
+    rerender({ sourceDb: -6 })
+    expect(ctx!.gainFor(first)!.gain.value).toBeCloseTo(dbToGain(-6))
+    expect(ctx!.gainFor(second)!.gain.value).toBeCloseTo(dbToGain(-6))
+  })
+})

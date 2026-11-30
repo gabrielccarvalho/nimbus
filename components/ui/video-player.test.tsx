@@ -317,12 +317,40 @@ describe("playing parts from many files", () => {
     expect(activeVideo().src).toMatch(/\/b\.mp4$/)
     expect(activeVideo().paused).toBe(false)
     expect(first.paused).toBe(true)
+    expect(player.paused).toBe(false)
     expect(player.currentMs).toBe(3_000)
     expect(player.activePart()).toBe(1)
     expect(player.videoRef.current).toBe(activeVideo())
     expect(first).not.toBeVisible()
     expect(first.src).toMatch(/\/a\.mp4$/)
     expect(first.currentTime).toBe(6)
+  })
+
+  it("stops at the end of the last part and plays again from the start", () => {
+    renderPlayer({ parts: shots, sources })
+    act(() => player.seek(9_000))
+    act(() => player.play())
+    activeVideo().currentTime = 9
+    act(() => player.sync())
+    expect(activeVideo().paused).toBe(true)
+    expect(player.currentMs).toBe(10_000)
+
+    act(() => player.play())
+    expect(player.activePart()).toBe(0)
+    expect(player.currentMs).toBe(0)
+    expect(activeVideo().src).toMatch(/\/a\.mp4$/)
+    expect(activeVideo().currentTime).toBe(5)
+    expect(activeVideo().paused).toBe(false)
+  })
+
+  it("keeps the idle element hidden whatever the consumer passes", () => {
+    render(
+      <VideoPlayerProvider parts={shots} sources={sources}>
+        <VideoPlayerVideo hidden={false} />
+        <Probe />
+      </VideoPlayerProvider>
+    )
+    expect(idleVideo()).not.toBeVisible()
   })
 
   it("reports the timeline length as the sum of the parts", () => {

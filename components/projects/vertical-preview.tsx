@@ -61,7 +61,7 @@ export function VerticalPreviewCanvas({
   effects?: readonly Effect[]
   frame?: OutputFrame
 }) {
-  const { activeVideo, currentMs } = useVideoPlayer()
+  const { activeVideo, activeIndex, currentMs } = useVideoPlayer()
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
 
   React.useEffect(() => {
@@ -77,7 +77,7 @@ export function VerticalPreviewCanvas({
       video.removeEventListener("loadeddata", draw)
       video.removeEventListener("seeked", draw)
     }
-  }, [activeVideo, layout, effects, currentMs, frame])
+  }, [activeVideo, activeIndex, layout, effects, currentMs, frame])
 
   return (
     <canvas

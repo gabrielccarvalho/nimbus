@@ -43,8 +43,8 @@ export function MusicPreview({
   sourceDb: number | null
   onUnavailable: () => void
 }) {
-  const { videoRef } = useVideoPlayer()
-  const [source, setSource] = React.useState<GainNode | null>(null)
+  const { videoRef, videoRefs, multiSource } = useVideoPlayer()
+  const [routes, setRoutes] = React.useState<GainNode[] | null>(null)
   const needed = voices.length > 0 || sourceDb !== 0
   const sourceGain = sourceDb === null ? 0 : dbToGain(sourceDb)
   const latestGain = React.useRef(sourceGain)
@@ -54,21 +54,32 @@ export function MusicPreview({
     onUnavailableRef.current = onUnavailable
   })
 
+  const videos = React.useCallback(
+    () =>
+      (multiSource
+        ? videoRefs.map((ref) => ref.current)
+        : [videoRef.current]
+      ).filter((video) => video !== null),
+    [multiSource, videoRef, videoRefs]
+  )
+
   React.useEffect(() => {
-    if (!needed || source) return
+    const elements = videos()
+    if (!needed || elements.length === 0) return
+    if (routes && elements.every((video) => videoRoutes.has(video))) return
     if (typeof window.AudioContext !== "function") {
       onUnavailableRef.current()
       return
     }
-    const video = videoRef.current
-    if (!video) return
     let cancelled = false
     // The video only goes through Web Audio once the context runs: a
     // suspended context would silence it until the next user gesture.
     const connect = (ctx: AudioContext) => {
       if (cancelled || ctx.state !== "running") return
       try {
-        setSource(routeVideo(ctx, video, latestGain.current))
+        setRoutes(
+          elements.map((video) => routeVideo(ctx, video, latestGain.current))
+        )
       } catch {
         onUnavailableRef.current()
       }
@@ -83,30 +94,33 @@ export function MusicPreview({
           () => {}
         )
     }
-    video.addEventListener("play", start)
-    if (!video.paused) start()
+    for (const video of elements) video.addEventListener("play", start)
+    if (elements.some((video) => !video.paused)) start()
     return () => {
       cancelled = true
-      video.removeEventListener("play", start)
+      for (const video of elements) video.removeEventListener("play", start)
     }
-  }, [needed, source, videoRef])
+  }, [needed, routes, videos])
 
   React.useEffect(() => {
-    const video = videoRef.current
-    if (!source || !video) return
+    const elements = videos()
+    if (!routes) return
     const resume = () => {
       if (context && context.state !== "running")
         context.resume().catch(() => {})
     }
-    video.addEventListener("play", resume)
-    return () => video.removeEventListener("play", resume)
-  }, [source, videoRef])
+    for (const video of elements) video.addEventListener("play", resume)
+    return () => {
+      for (const video of elements) video.removeEventListener("play", resume)
+    }
+  }, [routes, videos])
 
   React.useEffect(() => {
-    if (source && context) {
-      source.gain.setValueAtTime(sourceGain, context.currentTime)
+    if (!routes || !context) return
+    for (const route of routes) {
+      route.gain.setValueAtTime(sourceGain, context.currentTime)
     }
-  }, [source, sourceGain])
+  }, [routes, sourceGain])
 
   return voices.map((voice) => (
     <MusicVoicePlayer
@@ -114,7 +128,7 @@ export function MusicPreview({
       src={voice.src}
       plan={voice.plan}
       clipStartMs={clipStartMs}
-      routed={source !== null}
+      routed={routes !== null}
       onUnavailable={onUnavailable}
     />
   ))
@@ -133,7 +147,7 @@ function MusicVoicePlayer({
   routed: boolean
   onUnavailable: () => void
 }) {
-  const { videoRef, paused, muted, now } = useVideoPlayer()
+  const { videoRef, activeIndex, paused, muted, now } = useVideoPlayer()
   const audioRef = React.useRef<HTMLAudioElement>(null)
   const [music, setMusic] = React.useState<GainNode | null>(null)
   const latest = React.useRef({ plan, clipStartMs })
@@ -185,9 +199,10 @@ function MusicVoicePlayer({
     const sync = () => {
       const { plan, clipStartMs } = latest.current
       const t = now() - clipStartMs - plan.startMs
+      const playing = videoRef.current ?? video
       if (
-        video.paused ||
-        video.readyState < video.HAVE_FUTURE_DATA ||
+        playing.paused ||
+        playing.readyState < playing.HAVE_FUTURE_DATA ||
         t < 0 ||
         t >= plan.lengthMs
       ) {
@@ -219,7 +234,7 @@ function MusicVoicePlayer({
       video.removeEventListener("waiting", sync)
       video.removeEventListener("playing", sync)
     }
-  }, [paused, music, videoRef, now])
+  }, [paused, music, videoRef, activeIndex, now])
 
   return (
     <audio
