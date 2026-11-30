@@ -138,19 +138,19 @@ describe("AnthropicWriter", () => {
     expect(JSON.stringify(bodies[0]!.messages)).toContain("abc123DEF45")
   })
 
-  it("asks again when an angle cites a video that wasn't in the list", async () => {
+  it("leaves a video that wasn't in the list for research to drop, without asking again", async () => {
     let calls = 0
     server.use(
       http.post(`${BASE}/v1/messages`, () => {
         calls++
         return HttpResponse.json(
-          message(angleJson(calls === 1 ? ["made-up-id"] : ["abc123DEF45"]))
+          message(angleJson(["made-up-id", "abc123DEF45"]))
         )
       })
     )
     const angles = await writer().angles({ brief, outliers: [outlier] })
-    expect(calls).toBe(2)
-    expect(angles[0]!.evidence).toEqual(["abc123DEF45"])
+    expect(calls).toBe(1)
+    expect(angles[0]!.evidence).toEqual(["made-up-id", "abc123DEF45"])
   })
 
   it("throws EXTERNAL after two unparseable angle replies", async () => {

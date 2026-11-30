@@ -54,18 +54,13 @@ export class AnthropicWriter implements AiWriter {
     if (outliers.length === 0) {
       throw new AppError("VALIDATION", "No videos to draw angles from")
     }
-    const ids = new Set(outliers.map((outlier) => outlier.videoId))
     const { angles } = await requestJson({
       client: this.client,
       model: this.model,
       effort: "high",
       system: ANGLES_SYSTEM_PROMPT,
       content: buildAnglesPrompt({ brief, outliers }),
-      schema: anglesResponseSchema.extend({
-        angles: anglesResponseSchema.shape.angles.refine((angles) =>
-          angles.every((angle) => angle.evidence.every((id) => ids.has(id)))
-        ),
-      }),
+      schema: anglesResponseSchema,
       retryHint:
         "Reply again with only the JSON: exactly 3 angles, citing only videoIds from the list.",
       signal,
