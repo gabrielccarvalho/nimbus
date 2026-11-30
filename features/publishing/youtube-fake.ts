@@ -6,6 +6,7 @@ import type { ChannelDay, DailyViews } from "@/features/analytics/schema"
 import {
   FAKE_SEARCH_CHANNELS,
   FAKE_SEARCH_UPLOADS,
+  FAKE_SHORT_SUFFIX,
 } from "@/features/downloads/fake-search"
 import type { TrendingVideo } from "@/features/music/schema"
 
@@ -241,8 +242,11 @@ export class YouTubeFake implements YouTubeClient {
       throw new AppError("INTERNAL", "videos.list takes at most 50 ids")
     }
     return ids.flatMap((videoId) => {
+      const short = videoId.endsWith(FAKE_SHORT_SUFFIX)
       const upload = FAKE_SEARCH_UPLOADS.find(
-        (candidate) => candidate.videoId === videoId
+        (candidate) =>
+          candidate.videoId ===
+          (short ? videoId.slice(0, -FAKE_SHORT_SUFFIX.length) : videoId)
       )
       if (!upload) return []
       return [
@@ -253,7 +257,7 @@ export class YouTubeFake implements YouTubeClient {
           title: upload.title,
           description: upload.description,
           publishedAt: new Date(Date.now() - upload.daysAgo * DAY_MS),
-          durationMs: upload.durationMs,
+          durationMs: short ? 45_000 : upload.durationMs,
           views: upload.views,
         },
       ]

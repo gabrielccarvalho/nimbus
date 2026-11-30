@@ -309,15 +309,25 @@ export function describeYtDlpError(
     withCookies = false,
     viaExtension = false,
     relayed = false,
-  }: { withCookies?: boolean; viaExtension?: boolean; relayed?: boolean } = {}
+    research = false,
+  }: {
+    withCookies?: boolean
+    viaExtension?: boolean
+    relayed?: boolean
+    research?: boolean
+  } = {}
 ): AppError {
   if (/not a bot/i.test(stderr)) {
     return new AppError(
       "DEPENDENCY_MISSING",
       relayed
-        ? "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again."
+        ? research
+          ? "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then research again."
+          : "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again."
         : viaExtension
-          ? "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and import the link again."
+          ? research
+            ? "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and research again."
+            : "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and import the link again."
           : withCookies
             ? "YouTube still wants a sign-in to confirm this isn't a bot. Sign in to YouTube in the browser set in YTDLP_COOKIES_FROM_BROWSER (or refresh YTDLP_COOKIES) and try again."
             : "YouTube wants a sign-in to confirm this isn't a bot. Set YTDLP_COOKIES_FROM_BROWSER to a browser you're signed in to (dia, chrome, safari, firefox, ...) in .env.local, restart, and try again.",
@@ -331,10 +341,17 @@ export function describeYtDlpError(
     .split(/\r?\n/)
     .reverse()
     .find((line) => line.startsWith("ERROR:"))
+  const reason = lastError
+    ?.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{6,}:\s+)?/, "")
+    .slice(0, 200)
+  if (research) {
+    return new AppError(
+      "EXTERNAL",
+      reason ? `YouTube search failed: ${reason}` : "YouTube search failed"
+    )
+  }
   return new AppError(
     "EXTERNAL",
-    lastError
-      ? `Download failed: ${lastError.replace(/^ERROR:\s*(\[[^\]]+\]\s*)?([\w-]{6,}:\s+)?/, "").slice(0, 200)}`
-      : "Download failed"
+    reason ? `Download failed: ${reason}` : "Download failed"
   )
 }

@@ -121,11 +121,12 @@ export class YtDlpDownloader implements Downloader {
     return this.options.proxy ? undefined : INFO_TIMEOUT_MS
   }
 
-  private describeError(stderr: string) {
+  private describeError(stderr: string, { research = false } = {}) {
     return describeYtDlpError(stderr, {
       withCookies: this.hasCookies(),
       viaExtension: this.options.viaExtension,
       relayed: this.options.proxy !== undefined,
+      research,
     })
   }
 
@@ -152,7 +153,9 @@ export class YtDlpDownloader implements Downloader {
       ],
       { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
     )
-    if (result.code !== 0) throw this.describeError(result.stderrTail)
+    if (result.code !== 0) {
+      throw this.describeError(result.stderrTail, { research: true })
+    }
     return parseSearch(result.stdout)
   }
 
@@ -180,7 +183,9 @@ export class YtDlpDownloader implements Downloader {
       ],
       { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
     )
-    if (result.code !== 0) throw this.describeError(result.stderrTail)
+    if (result.code !== 0) {
+      throw this.describeError(result.stderrTail, { research: true })
+    }
     const file = (await readdir(dir))
       .sort()
       .find((name) => name.endsWith(".vtt"))

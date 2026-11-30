@@ -19,6 +19,7 @@ import { probeStep } from "./steps/probe"
 import { publishClipStep } from "./steps/publish-clip"
 import { renderClipStep } from "./steps/render-clip"
 import { renderEditStep } from "./steps/render-edit"
+import { researchStep } from "./steps/research"
 import { selectStep } from "./steps/select"
 import { sweepStep } from "./steps/sweep"
 import { syncChannelStep } from "./steps/sync-channel"
@@ -43,6 +44,7 @@ export const pipelineHandlers: JobHandlers = {
   sync_channel: syncChannelStep,
   sync_stats_batch: syncStatsBatchStep,
   probe_music: probeMusicStep,
+  research: researchStep,
 }
 
 const MINUTE = 60_000

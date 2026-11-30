@@ -25,6 +25,10 @@ const CHANNELS = [
   { letter: "d", title: "Fake Giant", subscribers: 4_000_000, views: 300_000 },
 ]
 
+// A search whose query names "shorts-only" finds the same videos as Shorts.
+export const FAKE_SHORT_SUFFIX = "-short"
+export const findsOnlyShorts = (query: string) => query.includes("shorts-only")
+
 const UPLOADS_PER_CHANNEL = 10
 const HITS_PER_CHANNEL = 3
 const OUTLIER_FACTOR = 20

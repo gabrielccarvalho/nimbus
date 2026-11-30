@@ -7,6 +7,7 @@ import { storageKeys, type StorageAdapter } from "@/lib/storage"
 
 import { assertRenderAllowance } from "../accounts/usage"
 import { aiRepository } from "../ai/repository"
+import { aiProjectOrThrow, assertResearchAllowed } from "../ai/service"
 import { clipRepository } from "../clips/repository"
 import { jobQueue } from "../jobs/queue"
 import { jobTypes } from "../jobs/schema"
@@ -33,6 +34,9 @@ export async function enqueueClipRenders(
 export async function retryProject(db: Db, projectId: string) {
   const project = await projectRepository(db).getOrThrow(projectId)
   const target = retryTarget(project.status, project.failedStep)
+  if (target === "researching") {
+    await assertResearchAllowed(db, await aiProjectOrThrow(db, projectId))
+  }
   await withTransaction(db, async (tx) => {
     await projectRepository(tx).resumeFailed(projectId, target)
     const jobType = jobTypeForStep(target)

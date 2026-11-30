@@ -368,6 +368,15 @@ Tracks belong to the workspace's music library: MP3, M4A/AAC, WAV, OGG or FLAC u
 - Only a `failed` publication can be retried.
 - Privacy starts from the workspace default (Settings › Project defaults › Publishing) and can be changed per publish. A scheduled video stays private until it goes live.
 
+### AI video
+
+- The brief (`aiBriefSchema`): a topic of 2–120 characters, an optional angle of up to 200, a length of 5, 10 or 15 minutes and the narration language. The project is named after the angle, or the topic when there is none.
+- Creating one (`createAiProject`) needs a connected YouTube channel ("Connect a YouTube channel in Settings › Connected channels to research a topic") and Claude on the server, then checks the plan's length cap, the month's AI videos (nothing is charged) and Claude runs. The creator goes in `projects.imported_by`, so research relays through their browser.
+- Research (ADR-0100) searches YouTube with yt-dlp for the topic, the angle and Claude's 2–3 queries (at most 5, 25 results each), reads the videos' and their channels' public stats from the Data API against the shared daily quota, and keeps the 10 best-scoring long videos (over 3 minutes, 1 day to 2 years old). A video's score is its views over its channel's median recent-upload views, both corrected for age. The captions of the top 5 give Claude their openings. Claude then proposes angles, each citing at least one of those videos; a cited id that isn't among them is dropped, and so is an angle left with none.
+- Research fails with a message that says what to do: no long videos on the topic ("Try a broader topic"), today's YouTube quota used up ("Research again after the reset"), or angles that cite nothing found.
+- Research again works from the angles, after a failure or after a cancel, and replaces the project's research. Cancelling it with angles already found returns to them.
+- Billing: the first research run counts one Claude run, the next two re-runs of the project are free, and each one after that counts again (`researchBilled`). A run counts only once it saves, in the transaction that saves it, with the count taken from that save. Research again and a retry check the month's Claude runs first only when the run would count.
+
 ### Originality guardrail
 
 - No "auto-render all" without approval. "Render approved" renders only clips with status `approved`.

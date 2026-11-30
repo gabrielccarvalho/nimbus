@@ -41,8 +41,15 @@ export const stepDetailSchema = z.discriminatedUnion("kind", [
     ),
     parts: z.object({ done: z.number(), total: z.number() }).nullable(),
   }),
+  z.object({
+    kind: z.literal("research"),
+    phase: z.enum(["searching", "stats", "captions", "angles"]),
+    done: z.number(),
+    total: z.number(),
+  }),
 ])
 export type StepDetail = z.infer<typeof stepDetailSchema>
+export type ResearchDetail = Extract<StepDetail, { kind: "research" }>
 
 export const DETAIL_INTERVAL_MS = 500
 export const TRANSCRIPT_TAIL_CHARS = 400

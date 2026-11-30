@@ -9,7 +9,11 @@ import type {
   SearchHit,
   VideoInfo,
 } from "./downloader"
-import { FAKE_SEARCH_HITS } from "./fake-search"
+import {
+  FAKE_SEARCH_HITS,
+  FAKE_SHORT_SUFFIX,
+  findsOnlyShorts,
+} from "./fake-search"
 
 const FAKE_HEATMAP = Array.from({ length: 20 }, (_, i) => ({
   startMs: i * 1000,
@@ -38,8 +42,10 @@ export class FakeDownloader implements Downloader {
   }
 
   async search(query: string): Promise<SearchHit[]> {
+    const suffix = findsOnlyShorts(query) ? FAKE_SHORT_SUFFIX : ""
     return FAKE_SEARCH_HITS.map((hit) => ({
       ...hit,
+      videoId: `${hit.videoId}${suffix}`,
       title: `${query}: ${hit.title}`,
     }))
   }

@@ -277,6 +277,24 @@ describe("describeYtDlpError", () => {
     expect(error.details).toEqual({ botCheck: true })
   })
 
+  it("asks for research again, not an import, when a search fails", () => {
+    const botCheck = "ERROR: [youtube] abc: Sign in to confirm you're not a bot"
+    expect(
+      describeYtDlpError(botCheck, { relayed: true, research: true }).message
+    ).toBe(
+      "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then research again."
+    )
+    expect(
+      describeYtDlpError(botCheck, { viaExtension: true, research: true })
+        .message
+    ).toBe(
+      "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and research again."
+    )
+    expect(
+      describeYtDlpError("ERROR: something broke", { research: true }).message
+    ).toBe("YouTube search failed: something broke")
+  })
+
   it("marks the bot check so it can be retried through the browser", () => {
     expect(
       describeYtDlpError(

@@ -78,6 +78,16 @@ const projects: Record<string, string> = {
   "Nothing has been rendered yet": "Nada foi renderizado ainda",
   "Script not found": "Roteiro não encontrado",
   "This script was already counted": "Este roteiro já foi contado",
+  "AI video not found": "Vídeo com IA não encontrado",
+  "Invalid brief": "Pauta inválida",
+  "Connect a YouTube channel in Settings › Connected channels to research a topic":
+    "Conecte um canal do YouTube em Configurações › Canais conectados para pesquisar um tema",
+  "Today's YouTube quota is used up. Research again after the reset.":
+    "A cota do YouTube de hoje acabou. Pesquise de novo depois que ela renovar.",
+  "YouTube has no long videos on this topic yet. Try a broader topic.":
+    "O YouTube ainda não tem vídeos longos sobre esse tema. Tente um tema mais amplo.",
+  "Claude's angles didn't cite the videos found":
+    "Os ângulos do Claude não citaram os vídeos encontrados",
 }
 
 const downloads: Record<string, string> = {
@@ -102,6 +112,11 @@ const downloads: Record<string, string> = {
     "O YouTube quer confirmar que não é um robô. Instale a extensão do Nimbus e importe o link de novo.",
   "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again.":
     "O YouTube está pedindo ao seu navegador para confirmar que não é um robô. Abra o YouTube neste navegador e importe o link de novo.",
+  "YouTube wants to confirm this isn't a bot. Install the Nimbus extension and research again.":
+    "O YouTube quer confirmar que não é um robô. Instale a extensão do Nimbus e pesquise de novo.",
+  "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then research again.":
+    "O YouTube está pedindo ao seu navegador para confirmar que não é um robô. Abra o YouTube neste navegador e pesquise de novo.",
+  "YouTube search failed": "A busca no YouTube falhou",
   "This video is private": "Este vídeo é privado",
   "This video is for channel members only":
     "Este vídeo é só para membros do canal",

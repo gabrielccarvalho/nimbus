@@ -57,6 +57,7 @@ flowchart LR
 | Serving media (signed URL or Range)  | Rendering clips and the horizontal edit        |
 | Streaming job progress over SSE      | Probing music and its waveform peaks           |
 | Reading worker heartbeat in settings | Orphan sweeping, temp cleanup, disk checks     |
+| Creating an AI video, research again | AI video research (yt-dlp search, Claude)      |
 
 A request never waits on ffmpeg, a transcription or an LLM call. Mutations that kick off work insert a row into `jobs` and return. The one exception is the Manual LLM selector, where the user pastes JSON that is validated and post-processed synchronously (pure code, milliseconds).
 
@@ -187,6 +188,36 @@ interface Transcriber {
 interface HighlightSelector {
   readonly id: "anthropic" | "manual" | "heuristic"
   select(input: SelectionInput): Promise<HighlightCandidate[]> // raw; post-processing is shared
+}
+
+interface Downloader {
+  // yt-dlp, through the relay on hosted instances, or the fake
+  info(url: string, signal?: AbortSignal): Promise<VideoInfo>
+  download(input: DownloadInput): Promise<string>
+  search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<SearchHit[]> // ytsearchN:<query>
+  captions(
+    videoId: string,
+    language: string,
+    dir: string,
+    signal?: AbortSignal
+  ): Promise<string | null> // the opening, plain text
+}
+
+interface AiWriter {
+  readonly id: "anthropic" | "fake" // AI_WRITER
+  queries(brief: AiBrief, signal?: AbortSignal): Promise<string[]>
+  angles(
+    input: { brief: AiBrief; outliers: Outlier[] },
+    signal?: AbortSignal
+  ): Promise<Angle[]>
+  script(
+    input: { brief: AiBrief; angle: Angle; outliers: Outlier[]; hint?: string },
+    signal?: AbortSignal
+  ): Promise<Omit<Scene, "id">[]>
 }
 ```
 

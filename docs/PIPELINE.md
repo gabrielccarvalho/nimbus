@@ -254,6 +254,20 @@ Enqueued by "Find patterns" on the Insights tab, never twice at once for one cha
 
 Enqueued with `payload: { trackId }` in the same transaction that inserts a music track as `processing`, once its upload completes. The step runs ffprobe on a local copy (`parseAudioProbe`) and decodes it once to 8 kHz mono for 240 waveform peaks, then stores `durationMs` and `peaks` and marks the track `ready`. A track that's gone or no longer `processing` makes it a no-op. A file without an audio stream, or one ffprobe can't read, fails at once (`UNSUPPORTED_MEDIA`); other errors retry up to 3 attempts. Only the final failure marks the track `failed` with the user message ("This file has no audio"), and the file stays stored until the track is deleted. The music library and the clip editor poll `router.refresh()` every 3 s while a track is processing; the track picker lists processing and failed tracks but only `ready` ones can be picked, and saving or rendering a clip with a track that isn't ready is refused.
 
+## 15. research (`researching → awaiting_angle`, AI videos)
+
+`createAiProject` creates the project in `researching` and enqueues `research` in one transaction; "Research again" (`researchAgain`) and a retry enqueue it again. The step (`features/pipeline/steps/research.ts`, logic in `features/ai/research.ts`, ADR-0100):
+
+1. Queries are the topic, the angle and the AI writer's suggestions, de-duplicated without case and capped at 5 (`RESEARCH`).
+2. Each query runs through the Downloader as one argument, `ytsearch25:<query>`, relayed through the creator's browser on hosted instances. Progress 5–35%.
+3. Up to 150 unique ids go to `videos.list` 50 at a time.
+4. The 15 channels with the most hits get `channels.list` for their uploads playlist, one `playlistItems.list` page each for their 15 latest uploads, and `videos.list` for those not yet known. Progress 35–60%. Every Data API call first books 1 unit of kind `list` (`spendQuota`); a refused booking fails the run with "Today's YouTube quota is used up. Research again after the reset."
+5. `scoreOutliers` keeps the 10 best long videos; with none it fails with "YouTube has no long videos on this topic yet. Try a broader topic."
+6. The top 5 get their captions' first 90 s in the brief's language, each in its own scratch directory; a failure leaves the opening empty and is logged. Progress 60–75%.
+7. The AI writer proposes angles. Evidence ids not among the outliers are dropped, and an angle left with none; with no angle left the run fails ("Claude's angles didn't cite the videos found"). Progress 75–95%.
+
+One transaction then upserts the project's `ai_research` row (incrementing `runs`), records a `claude_run` when `researchBilled(runs - 1)`, and moves the project to `awaiting_angle`. A cancel that lands first makes that transition fail, so nothing is saved or billed. The step reports `{ kind: "research", phase, done, total }` as its detail. Relay tasks left by the job are deleted when it ends. Stall timeout 15 min.
+
 ## Progress
 
 `-progress pipe:1` emits `key=value` blocks ending in `progress=continue|end`. The pure parser (`features/render/progress-parser.ts`) reads `out_time_us` (or `out_time_ms`, which is also microseconds) and returns `min(100, out_time / expected_duration · 100)`. The runner throttles DB writes to at most one per 500 ms.

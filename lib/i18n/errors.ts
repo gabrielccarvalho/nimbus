@@ -218,6 +218,10 @@ const patternsPtBR: [RegExp, Build][] = [
   [/^Job ran longer than (.+)$/, (time) => `A tarefa passou de ${limit(time)}`],
   [/^Download failed: (.+)$/s, (reason) => `Falha no download: ${reason}`],
   [
+    /^YouTube search failed: (.+)$/s,
+    (reason) => `A busca no YouTube falhou: ${reason}`,
+  ],
+  [
     /^Couldn't unlock (.+)'s cookies\. Click "Always Allow" on the Keychain prompt and try again\.$/,
     (browser) =>
       `Não foi possível desbloquear os cookies do ${browser}. Clique em "Permitir Sempre" no aviso do Acesso às Chaves e tente de novo.`,
