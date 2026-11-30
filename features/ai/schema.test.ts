@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { aiBriefSchema, aiPageFor } from "./schema"
+import { aiBriefSchema, aiPageFor, briefLanguage } from "./schema"
 
 describe("aiPageFor", () => {
   it("opens the page a status belongs to", () => {
@@ -50,5 +50,13 @@ describe("aiBriefSchema", () => {
         language: "auto",
       }).success
     ).toBe(false)
+  })
+})
+
+describe("briefLanguage", () => {
+  it("uses the workspace language, or the interface's when it's auto", () => {
+    expect(briefLanguage("es", "pt-BR")).toBe("es")
+    expect(briefLanguage("auto", "en-US")).toBe("en")
+    expect(briefLanguage("auto", "pt-BR")).toBe("pt")
   })
 })

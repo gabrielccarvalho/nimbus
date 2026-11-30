@@ -86,6 +86,13 @@ Approve and reject are the product's core gesture, so they look the same everywh
 - Panes are named with a mono label: "Source · 16:9", "Output · 9:16".
 - A horizontal clip has no source pane: its stage is the one 16:9 output, with no safe zones and no layout controls (webcam modes, gameplay box, the full cam and full game effects), since every shot fills the frame. The dock's first lane is **Shots**: one block per part, showing its file's frame at the part's start and the file's name. Selecting a shot puts a "Shot" section above the inspector's tabs with the file, its in and out points in that file, and its length.
 
+## AI video
+
+- The sidebar's AI video entry opens the create page, `/ai/new`, and stays current on every `/ai/…` page.
+- The create page is a top-level page: no back button, the workspace as the context line, "New AI video" as the title and Research (`⌘↵`) as the primary. The stage is the brief form; the inspector says what research does and what it costs, with the AI videos left this month in its footer.
+- Its inspector holds only that note, so under 1180 px it stacks below the form instead of becoming a sheet.
+- Anything that stops research (no channel, no Claude, none left this month) is an `Alert` above the form that says where to fix it, and the primary stays disabled. A refused brief shows its reason in pink under the form.
+
 ## Keyboard
 
 - Every primary action and every decision has a key, and the key is printed on or beside the control as a `Kbd`, not only in the shortcuts dialog.

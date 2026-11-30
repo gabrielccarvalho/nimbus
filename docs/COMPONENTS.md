@@ -244,7 +244,7 @@ App composites for `/analytics`; they read data shaped by `features/analytics/qu
 App composites, not primitives; they read app data and routes.
 
 - `Logo` / `LogoMark`: lowercase wordmark and the dot-grid cloud (one amber dot).
-- `AppSidebar`: 260 px column, a 68 px icon rail when collapsed (the `sidebar_state` cookie keeps it across reloads), stacked on top under 768 px with a menu button. New project (`N`), sections, the three most recent projects with a `SignalDot` and status line.
+- `AppSidebar`: 260 px column, a 68 px icon rail when collapsed (the `sidebar_state` cookie keeps it across reloads), stacked on top under 768 px with a menu button. New project (`N`), sections (Projects, AI video, Analytics, Channels), the three most recent projects with a `SignalDot` and status line.
 - `CommandPaletteProvider` / `SearchTrigger`: the ⌘K palette over recordings, clips and pages. It loads the index from `getSearchIndexAction` each time it opens. `SearchTrigger` is the Search row in the sidebar (an icon with a tooltip on the collapsed rail).
 - `PageHeader` (`page-header.tsx`): the 60 px header every signed-in page starts with, the editor included ([UX patterns › Header](UX_PATTERNS.md#header)). Parts, in order: `PageHeaderBack` (`href`, `label`), `PageHeaderHeading` holding `PageHeaderContext` over a `PageHeaderTitleLine` with `PageHeaderTitle` (the page's `h1`) and `PageHeaderState`, then `PageHeaderTabs` (`tabs` of `{ href, label, count?, exact? }`, current from the path), `PageHeaderDivider` and `PageHeaderActions`. It sticks to the top on pages that scroll and wraps when it runs out of width.
 - `Page`, `PageLede`: the 1240 px page column and an intro paragraph.
@@ -259,6 +259,12 @@ Projects home: `ImportCard` (a `clickable={false}` `Dropzone` holding the link f
 Layout fields (`components/projects/layout-fields.tsx`, used by the clip editor's Layout tab and Settings › Layout): `LayoutModeOptions` (mode cards with a slot diagram, in Settings; the editor shows the same `LAYOUT_MODES` as a `Segmented`), `CamPositionField` ("Webcam goes": On top / At the bottom), `GameplayRegion` (the dashed gameplay box on the source) and `withLayoutMode`. `CaptionStyleFields` has preset cards that draw a sample in the preset's font and colours.
 
 `ProjectHeader` (`components/projects/`) is the project's `PageHeader`: back to projects, the one-line meta as the context line, the name, a `SignalDot` and label from `projectSignal`, the Overview · Transcript · Clips tabs with the clip count, open source and the ⋯ menu (Project settings sheet, Delete).
+
+## AI video (`components/ai/`)
+
+Copy for every AI video page lives in `messages.ts` (`aiVideo`).
+
+- `NewAiVideo` (`new-ai-video.tsx`): the `/ai/new` page, props from `getNewAiVideoPage()`. Header with the workspace as context and Research (`⌘↵`) as the primary; the brief form (topic, optional angle, a 5 / 10 / 15 min `Segmented` with the lengths over the plan's cap disabled, the script language `Select` without "auto"); the "What happens next" inspector with the AI videos left. No channel, no Claude and none left this month each show an `Alert` above the form and disable Research. It sends `createAiProjectAction` and opens `/ai/{id}/research`.
 
 ## Marketing (`components/marketing/`)
 

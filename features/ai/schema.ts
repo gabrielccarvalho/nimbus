@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import type { Locale } from "@/lib/i18n/config"
+
 import { CLIP_MAX_PARTS_HORIZONTAL } from "../clips/parts"
 import { LANGUAGE_CODES, type ProjectStatus } from "../projects/schema"
 
@@ -19,6 +21,10 @@ export const aiBriefSchema = z.object({
   language: z.enum(LANGUAGE_CODES),
 })
 export type AiBrief = z.infer<typeof aiBriefSchema>
+
+export function briefLanguage(setting: string, locale: Locale) {
+  return setting === "auto" ? locale.slice(0, 2) : setting
+}
 
 const SCRIPT_STATUSES: readonly ProjectStatus[] = [
   "scripting",

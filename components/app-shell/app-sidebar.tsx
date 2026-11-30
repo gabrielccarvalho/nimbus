@@ -5,6 +5,7 @@ import {
   ChartLineUpIcon,
   FolderSimpleIcon,
   SidebarSimpleIcon,
+  SparkleIcon,
 } from "@phosphor-icons/react"
 import Link from "next/link"
 import { usePathname, useRouter } from "next/navigation"
@@ -40,7 +41,7 @@ import { useHotkey } from "./use-hotkey"
 export type RecentProject = ProjectSignalInput & { id: string; name: string }
 
 type NavItem = {
-  href: "/" | "/analytics" | "/channels"
+  href: "/" | "/ai/new" | "/analytics" | "/channels"
   label: string
   icon: React.ElementType
   count?: number
@@ -138,6 +139,12 @@ export function AppSidebar({
       icon: FolderSimpleIcon,
       count: projectCount,
       active: pathname === "/",
+    },
+    {
+      href: "/ai/new",
+      label: t.aiVideo,
+      icon: SparkleIcon,
+      active: pathname.startsWith("/ai"),
     },
     {
       href: "/analytics",

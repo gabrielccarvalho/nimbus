@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { editorShortcuts } from "@/components/projects/clip-shortcuts"
 import { projectSignal } from "@/components/projects/status-badge"
@@ -10,9 +10,10 @@ import { AppSidebar } from "./app-sidebar"
 import { PageShortcutsProvider, useSetPageShortcuts } from "./page-shortcuts"
 
 const push = vi.fn()
+let pathname = "/projects/p1/clips"
 
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/projects/p1/clips",
+  usePathname: () => pathname,
   useRouter: () => ({ push }),
 }))
 
@@ -41,6 +42,10 @@ describe("projectSignal", () => {
 })
 
 describe("AppSidebar", () => {
+  afterEach(() => {
+    pathname = "/projects/p1/clips"
+  })
+
   const recent = [
     {
       id: "p1",
@@ -80,7 +85,7 @@ describe("AppSidebar", () => {
     )
   })
 
-  it("lists Projects, Analytics and Channels in that order", () => {
+  it("lists Projects, AI video, Analytics and Channels in that order", () => {
     render(
       <TooltipProvider>
         <AppSidebar {...shell} />
@@ -91,7 +96,24 @@ describe("AppSidebar", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent)
-    ).toEqual(["Projects4", "Analytics", "Channels"])
+    ).toEqual(["Projects4", "AI video", "Analytics", "Channels"])
+  })
+
+  it("links AI video in the sidebar", () => {
+    pathname = "/ai/new"
+    render(
+      <TooltipProvider>
+        <AppSidebar {...shell} />
+      </TooltipProvider>
+    )
+    expect(screen.getByRole("link", { name: "AI video" })).toHaveAttribute(
+      "href",
+      "/ai/new"
+    )
+    expect(screen.getByRole("link", { name: "AI video" })).toHaveAttribute(
+      "aria-current",
+      "page"
+    )
   })
 
   it("collapses to a rail and remembers it in a cookie", async () => {

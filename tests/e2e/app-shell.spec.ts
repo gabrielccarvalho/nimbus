@@ -33,6 +33,21 @@ test("channels is a page of its own", async ({ page }) => {
   await expect(page).toHaveURL(/\/settings\/channels$/)
 })
 
+test("AI video opens the brief from the sidebar", async ({ page }) => {
+  await page.goto("/")
+  const link = page
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("link", { name: "AI video" })
+  await link.click()
+  await expect(page).toHaveURL(/\/ai\/new$/)
+  await expect(link).toHaveAttribute("aria-current", "page")
+  await expect(
+    page.getByRole("heading", { name: "New AI video", level: 1 })
+  ).toBeVisible()
+  await expect(page.getByLabel("Topic")).toBeVisible()
+  await expectNoSeriousA11yViolations(page)
+})
+
 test("sidebar collapse state persists across reloads", async ({ page }) => {
   await page.goto("/")
   const sidebar = page.locator("[data-slot=sidebar][data-state]")
