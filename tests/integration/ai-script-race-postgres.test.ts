@@ -89,7 +89,7 @@ describe.runIf(reachable)("saving AI scripts on Postgres", () => {
       expect(await overlapping).toMatchObject({
         code: "CONFLICT",
         message:
-          "This script changed in another tab. Reload to see the latest.",
+          "This script changed since you opened it. Reload to see the latest.",
       })
       expect(await aiRepository(db).latestScript(project.id)).toMatchObject({
         origin: "edit",

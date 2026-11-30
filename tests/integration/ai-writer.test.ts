@@ -120,6 +120,21 @@ describe("AnthropicWriter", () => {
     expect(bodies[0]).not.toHaveProperty("stream")
   })
 
+  it("says what Claude declined to do", async () => {
+    server.use(
+      http.post(`${BASE}/v1/messages`, () =>
+        HttpResponse.json({ ...message(""), stop_reason: "refusal" })
+      )
+    )
+    await expect(writer().queries(brief)).rejects.toMatchObject({
+      code: "EXTERNAL",
+      message: "Claude declined to pick search queries",
+    })
+    await expect(
+      writer().angles({ brief, outliers: [outlier] })
+    ).rejects.toMatchObject({ message: "Claude declined to suggest angles" })
+  })
+
   it("returns three angles at high effort", async () => {
     const bodies: Record<string, unknown>[] = []
     server.use(

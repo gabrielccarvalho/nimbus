@@ -122,14 +122,15 @@ describe("useScriptEdit", () => {
       error: {
         code: "CONFLICT",
         message:
-          "This script changed in another tab. Reload to see the latest.",
+          "This script changed since you opened it. Reload to see the latest.",
       },
     })
     const { result } = renderHook(() => useScriptEdit(args))
     act(() => result.current.update(0, { narration: "mine" }))
     await act(() => vi.advanceTimersByTimeAsync(800))
     expect(result.current.saveState).toEqual({
-      error: "This script changed in another tab. Reload to see the latest.",
+      error:
+        "This script changed since you opened it. Reload to see the latest.",
       retryable: false,
     })
     expect(result.current.stale).toBe(true)

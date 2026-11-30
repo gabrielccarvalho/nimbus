@@ -46,7 +46,7 @@ describe("translateError", () => {
         "The script runs about 6.7 min. Keep it between 1 and 5.5 minutes.",
         "pt-BR"
       )
-    ).toBe("O roteiro tem cerca de 6.7 min. Deixe entre 1 e 5.5 minutos.")
+    ).toBe("O roteiro tem cerca de 6,7 min. Deixe entre 1 e 5,5 minutos.")
     expect(
       translateError(
         "Scene 3's narration is over 600 characters. Split the scene.",
@@ -111,8 +111,17 @@ describe("translateError", () => {
     expect(
       translateError("Claude returned invalid angle JSON twice", "pt-BR")
     ).toBe("O Claude retornou um JSON de ângulos inválido duas vezes")
-    expect(translateError("Claude declined to pick queries", "pt-BR")).toBe(
-      "O Claude se recusou a escolher buscas"
+    expect(
+      translateError("Claude declined to pick search queries", "pt-BR")
+    ).toBe("O Claude se recusou a escolher termos de busca")
+    expect(translateError("Claude declined to suggest angles", "pt-BR")).toBe(
+      "O Claude se recusou a sugerir ângulos"
+    )
+    expect(translateError("Claude declined to write the script", "pt-BR")).toBe(
+      "O Claude se recusou a escrever o roteiro"
+    )
+    expect(translateError("Claude declined to pick highlights", "pt-BR")).toBe(
+      "O Claude se recusou a escolher destaques"
     )
     expect(translateError("the API returned an error", "pt-BR")).toBe(
       "a API retornou um erro"

@@ -314,7 +314,7 @@ describe("ScriptEditor", () => {
       error: {
         code: "CONFLICT",
         message:
-          "This script changed in another tab. Reload to see the latest.",
+          "This script changed since you opened it. Reload to see the latest.",
       },
     })
     render(<ScriptEditor data={awaitingScript} />)

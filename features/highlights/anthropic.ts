@@ -49,7 +49,7 @@ export async function requestJson<T extends z.ZodType>({
   schema,
   retryHint,
   signal,
-  subject = { one: "highlight", many: "highlights" },
+  subject = { one: "highlight", task: "pick highlights" },
   maxTokens = 16000,
   onResponse,
 }: {
@@ -61,7 +61,7 @@ export async function requestJson<T extends z.ZodType>({
   schema: T
   retryHint: string
   signal: AbortSignal | undefined
-  subject?: { one: string; many: string }
+  subject?: { one: string; task: string }
   maxTokens?: number
   onResponse?: () => void
 }): Promise<z.infer<T>> {
@@ -77,7 +77,7 @@ export async function requestJson<T extends z.ZodType>({
     )
     onResponse?.()
     if (response.stop_reason === "refusal") {
-      throw new AppError("EXTERNAL", `Claude declined to pick ${subject.many}`)
+      throw new AppError("EXTERNAL", `Claude declined to ${subject.task}`)
     }
     const text = response.content.find((block) => block.type === "text")?.text
     if (text && response.stop_reason !== "max_tokens") {

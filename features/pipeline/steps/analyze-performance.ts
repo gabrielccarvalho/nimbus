@@ -56,7 +56,7 @@ export const analyzePerformanceStep: JobHandler = async ({
     schema: insightsResponseSchema,
     retryHint: "Reply again with only the JSON, at most 10 suggestions.",
     signal,
-    subject: { one: "insight", many: "insights" },
+    subject: { one: "insight", task: "pick insights" },
   })
 
   const cleaned = cleanSuggestions(suggestions, {

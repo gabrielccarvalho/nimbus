@@ -237,7 +237,8 @@ describe("AI video script", () => {
       saveScript(db, projectId, first.scenes, first.version)
     ).rejects.toMatchObject({
       code: "CONFLICT",
-      message: "This script changed in another tab. Reload to see the latest.",
+      message:
+        "This script changed since you opened it. Reload to see the latest.",
     })
     expect(await aiRepository(db).latestScript(projectId)).toMatchObject({
       id: second.id,
@@ -252,7 +253,8 @@ describe("AI video script", () => {
       startAiVideo(db, projectId, written.version)
     ).rejects.toMatchObject({
       code: "CONFLICT",
-      message: "This script changed in another tab. Reload to see the latest.",
+      message:
+        "This script changed since you opened it. Reload to see the latest.",
     })
     expect(await status()).toBe("awaiting_script")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)

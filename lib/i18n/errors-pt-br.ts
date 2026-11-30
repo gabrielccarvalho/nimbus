@@ -95,8 +95,8 @@ const projects: Record<string, string> = {
   "Every scene needs narration": "Toda cena precisa de narração",
   "Invalid script": "Roteiro inválido",
   "Invalid script version": "Versão do roteiro inválida",
-  "This script changed in another tab. Reload to see the latest.":
-    "Este roteiro mudou em outra aba. Recarregue para ver a versão mais recente.",
+  "This script changed since you opened it. Reload to see the latest.":
+    "Este roteiro mudou desde que você o abriu. Recarregue para ver a versão mais recente.",
   "Claude is writing a new script. Wait for it to finish.":
     "O Claude está escrevendo um novo roteiro. Espere terminar.",
   "This video is back at the angles. Pick one to write a script.":

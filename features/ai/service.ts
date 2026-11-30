@@ -193,7 +193,7 @@ function scenesProblem(error: z.ZodError): string {
 }
 
 const STALE_SCRIPT_MESSAGE =
-  "This script changed in another tab. Reload to see the latest."
+  "This script changed since you opened it. Reload to see the latest."
 
 function assertLatest(latest: AiScript | undefined, version: number) {
   if (!latest) throw new AppError("NOT_FOUND", "Script not found")

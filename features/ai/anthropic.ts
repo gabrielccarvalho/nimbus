@@ -42,7 +42,7 @@ export class AnthropicWriter implements AiWriter {
       schema: queriesResponseSchema,
       retryHint: "Reply again with only the JSON, 2 or 3 search phrases.",
       signal,
-      subject: { one: "query", many: "queries" },
+      subject: { one: "query", task: "pick search queries" },
     })
     return queries
   }
@@ -64,7 +64,7 @@ export class AnthropicWriter implements AiWriter {
       retryHint:
         "Reply again with only the JSON: exactly 3 angles, citing only videoIds from the list.",
       signal,
-      subject: { one: "angle", many: "angles" },
+      subject: { one: "angle", task: "suggest angles" },
     })
     return angles
   }
@@ -100,7 +100,7 @@ export class AnthropicWriter implements AiWriter {
       schema: scriptResponseSchema,
       retryHint: "Reply again with only the JSON, the scenes in order.",
       signal,
-      subject: { one: "script", many: "scripts" },
+      subject: { one: "script", task: "write the script" },
       maxTokens: SCRIPT_MAX_TOKENS,
       onResponse: input.onResponse,
     })

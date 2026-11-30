@@ -22,12 +22,20 @@ const projectStatuses: Record<string, string> = {
   voicing: "narrando",
 }
 
-const pickSubjects: Record<string, { one: string; pt: string }> = {
-  highlights: { one: "highlight", pt: "destaques" },
-  insights: { one: "insight", pt: "insights" },
-  queries: { one: "query", pt: "buscas" },
-  angles: { one: "angle", pt: "ângulos" },
-  scripts: { one: "script", pt: "roteiros" },
+const claudeTasks: Record<string, string> = {
+  "pick highlights": "escolher destaques",
+  "pick insights": "escolher insights",
+  "pick search queries": "escolher termos de busca",
+  "suggest angles": "sugerir ângulos",
+  "write the script": "escrever o roteiro",
+}
+
+const claudeSubjects: Record<string, string> = {
+  highlight: "destaques",
+  insight: "insights",
+  query: "buscas",
+  angle: "ângulos",
+  script: "roteiros",
 }
 
 const diskActions: Record<string, string> = {
@@ -54,6 +62,8 @@ const zodBounds: Record<string, string> = {
   ">=": "no mínimo",
   ">": "mais de",
 }
+
+const decimal = (text: string) => Number(text).toLocaleString("pt-BR")
 
 function limit(text: string) {
   const match = /^(\d+) (hours?|minutes?|ms)$/.exec(text)
@@ -166,7 +176,7 @@ const patternsPtBR: [RegExp, Build][] = [
   [
     /^The script runs about (\S+) min\. Keep it between 1 and (\S+) minutes\.$/,
     (minutes, max) =>
-      `O roteiro tem cerca de ${minutes} min. Deixe entre 1 e ${max} minutos.`,
+      `O roteiro tem cerca de ${decimal(minutes)} min. Deixe entre 1 e ${decimal(max)} minutos.`,
   ],
   [
     /^Scene (\d+)'s narration is over (\d+) characters\. Split the scene\.$/,
@@ -242,22 +252,18 @@ const patternsPtBR: [RegExp, Build][] = [
     },
   ],
   [
-    /^Claude declined to pick (\w+)$/,
-    (subjects) => {
-      const subject = Object.hasOwn(pickSubjects, subjects)
-        ? pickSubjects[subjects]
-        : undefined
-      return subject ? `O Claude se recusou a escolher ${subject.pt}` : null
-    },
+    /^Claude declined to (.+)$/,
+    (task) =>
+      Object.hasOwn(claudeTasks, task)
+        ? `O Claude se recusou a ${claudeTasks[task]}`
+        : null,
   ],
   [
     /^Claude returned invalid (\w+) JSON twice$/,
-    (one) => {
-      const subject = Object.values(pickSubjects).find((s) => s.one === one)
-      return subject
-        ? `O Claude retornou um JSON de ${subject.pt} inválido duas vezes`
-        : null
-    },
+    (one) =>
+      Object.hasOwn(claudeSubjects, one)
+        ? `O Claude retornou um JSON de ${claudeSubjects[one]} inválido duas vezes`
+        : null,
   ],
   [
     /^the API returned (.+)$/,
