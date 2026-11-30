@@ -51,6 +51,7 @@ export async function requestJson<T extends z.ZodType>({
   signal,
   subject = { one: "highlight", many: "highlights" },
   maxTokens = 16000,
+  onResponse,
 }: {
   client: Anthropic
   model: string
@@ -62,6 +63,7 @@ export async function requestJson<T extends z.ZodType>({
   signal: AbortSignal | undefined
   subject?: { one: string; many: string }
   maxTokens?: number
+  onResponse?: () => void
 }): Promise<z.infer<T>> {
   const format = betaZodOutputFormat(schema)
   const messages: Anthropic.Beta.BetaMessageParam[] = [
@@ -73,6 +75,7 @@ export async function requestJson<T extends z.ZodType>({
       { model, effort, system, messages, format, maxTokens },
       signal
     )
+    onResponse?.()
     if (response.stop_reason === "refusal") {
       throw new AppError("EXTERNAL", `Claude declined to pick ${subject.many}`)
     }

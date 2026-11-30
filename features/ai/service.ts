@@ -1,5 +1,7 @@
 import "server-only"
 
+import type { z } from "zod"
+
 import { newId, withTransaction, type Db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 
@@ -8,16 +10,25 @@ import { accountRepository } from "../accounts/repository"
 import { CLAUDE_KEY_MISSING_MESSAGE, planFor } from "../accounts/schema"
 import { assertClaudeRun } from "../accounts/usage"
 import { jobQueue } from "../jobs/queue"
-import { isRunning } from "../pipeline/state-machine"
+import { assertTransition, isRunning } from "../pipeline/state-machine"
 import { projectRepository, type Project } from "../projects/repository"
 import { projectSettingsFromApp } from "../projects/upload"
 import { publishingRepository } from "../publishing/repository"
-import { assertAiVideoAllowance, researchBilled } from "./metering"
+import {
+  assertAiVideoAllowance,
+  chargeAiVideo,
+  researchBilled,
+} from "./metering"
 import { aiRepository } from "./repository"
-import { aiBriefSchema, type AiBrief } from "./schema"
+import { aiBriefSchema, scenesSchema, type AiBrief } from "./schema"
+import { scriptProblem } from "./script"
 import { aiWriterAvailable } from "./writer"
 
 export type AiProject = Project & { kind: "ai"; brief: AiBrief }
+
+export const SCRIPT_WRITES_PER_VIDEO = 5
+const GO_MAX_MINUTES = 20
+const GO_PLAN_SLACK = 1.1
 
 export const RESEARCH_CHANNEL_MESSAGE =
   "Connect a YouTube channel in Settings › Connected channels to research a topic"
@@ -94,5 +105,115 @@ export async function researchAgain(db: Db, projectId: string) {
   await withTransaction(db, async (tx) => {
     await projectRepository(tx).transition(projectId, "researching")
     await jobQueue(tx).enqueue({ type: "research", projectId })
+  })
+}
+
+export async function chooseAngle(db: Db, projectId: string, index: number) {
+  await aiProjectOrThrow(db, projectId)
+  await withTransaction(db, async (tx) => {
+    const projects = projectRepository(tx)
+    const project = await projects.lock(projectId)
+    assertTransition(project.status, "scripting", "ai")
+    const ai = aiRepository(tx)
+    const research = await ai.getResearch(projectId)
+    if (!Number.isInteger(index) || !research?.angles[index]) {
+      throw new AppError("VALIDATION", "Pick an angle first")
+    }
+    if (
+      (await ai.countScripts(projectId, "claude")) >= SCRIPT_WRITES_PER_VIDEO
+    ) {
+      throw new AppError(
+        "CONFLICT",
+        `You've written ${SCRIPT_WRITES_PER_VIDEO} scripts for this video. Edit this one or start a new video.`
+      )
+    }
+    await ai.chooseAngle(projectId, index)
+    await projects.transition(projectId, "scripting")
+    await jobQueue(tx).enqueue({ type: "write_script", projectId })
+  })
+}
+
+export async function backToAngles(db: Db, projectId: string) {
+  await aiProjectOrThrow(db, projectId)
+  await withTransaction(db, async (tx) => {
+    const projects = projectRepository(tx)
+    const { status } = await projects.lock(projectId)
+    // scripting → awaiting_angle is the cancel's move, which also stops the job.
+    if (status !== "awaiting_script") {
+      throw new AppError(
+        "INVALID_TRANSITION",
+        `Can't move a project from ${status} to awaiting_angle`,
+        { details: { from: status, to: "awaiting_angle" } }
+      )
+    }
+    await projects.transition(projectId, "awaiting_angle")
+  })
+}
+
+function scenesProblem(error: z.ZodError): string {
+  const issue = error.issues[0]
+  const [index, field] = issue?.path ?? []
+  if (issue?.code === "too_big") {
+    const scene = typeof index === "number" ? index + 1 : null
+    if (scene && field === "narration") {
+      return `Scene ${scene}'s narration is over ${issue.maximum} characters. Split the scene.`
+    }
+    if (scene && field === "visual") {
+      return `Scene ${scene}'s visual is over ${issue.maximum} characters. Shorten it.`
+    }
+    if (issue.path.length === 0) {
+      return `A script can have at most ${issue.maximum} scenes`
+    }
+  }
+  return "Invalid script"
+}
+
+export async function saveScript(
+  db: Db,
+  projectId: string,
+  scenes: unknown
+): Promise<{ version: number; savedAt: string }> {
+  await aiProjectOrThrow(db, projectId)
+  const parsed = scenesSchema.safeParse(scenes)
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", scenesProblem(parsed.error))
+  }
+  const script = await withTransaction(db, async (tx) => {
+    const project = await projectRepository(tx).lock(projectId)
+    if (project.status !== "awaiting_script") {
+      throw new AppError(
+        "CONFLICT",
+        "This script was sent to voicing and can't change now"
+      )
+    }
+    return aiRepository(tx).saveEdit(projectId, parsed.data)
+  })
+  return { version: script.version, savedAt: script.updatedAt.toISOString() }
+}
+
+export async function startAiVideo(db: Db, projectId: string): Promise<void> {
+  const { brief } = await aiProjectOrThrow(db, projectId)
+  await withTransaction(db, async (tx) => {
+    const projects = projectRepository(tx)
+    const project = await projects.lock(projectId)
+    assertTransition(project.status, "voicing", "ai")
+    const latest = await aiRepository(tx).latestScript(projectId)
+    if (!latest) throw new AppError("NOT_FOUND", "Script not found")
+    const workspace = project.workspaceId
+      ? await accountRepository(tx).getWorkspace(project.workspaceId)
+      : undefined
+    const planMinutes = workspace
+      ? planFor(workspace.plan).aiVideoMaxMinutes
+      : null
+    const problem = scriptProblem(latest.scenes, brief.language, {
+      maxMinutes: Math.min(
+        GO_MAX_MINUTES,
+        planMinutes ? planMinutes * GO_PLAN_SLACK : GO_MAX_MINUTES
+      ),
+    })
+    if (problem) throw new AppError("VALIDATION", problem)
+    await chargeAiVideo(tx, project, latest.id)
+    await projects.transition(projectId, "voicing")
+    await jobQueue(tx).enqueue({ type: "voice", projectId })
   })
 }

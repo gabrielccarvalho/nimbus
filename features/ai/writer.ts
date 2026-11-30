@@ -8,6 +8,14 @@ import { AnthropicWriter } from "./anthropic"
 import { FakeWriter } from "./fake-writer"
 import type { AiBrief, Angle, Outlier, Scene } from "./schema"
 
+export type ScriptInput = {
+  brief: AiBrief
+  angle: Angle
+  outliers: Outlier[]
+  hint?: string
+  onResponse?: () => void
+}
+
 export interface AiWriter {
   readonly id: "anthropic" | "fake"
   queries(brief: AiBrief, signal?: AbortSignal): Promise<string[]>
@@ -15,10 +23,7 @@ export interface AiWriter {
     input: { brief: AiBrief; outliers: Outlier[] },
     signal?: AbortSignal
   ): Promise<Angle[]>
-  script(
-    input: { brief: AiBrief; angle: Angle; outliers: Outlier[]; hint?: string },
-    signal?: AbortSignal
-  ): Promise<Omit<Scene, "id">[]>
+  script(input: ScriptInput, signal?: AbortSignal): Promise<Omit<Scene, "id">[]>
 }
 
 export function aiWriterAvailable() {

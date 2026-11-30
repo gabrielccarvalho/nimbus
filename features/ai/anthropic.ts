@@ -15,9 +15,9 @@ import {
   queriesResponseSchema,
   scriptResponseSchema,
 } from "./prompt"
-import type { AiBrief, Angle, Outlier } from "./schema"
+import type { AiBrief, Outlier } from "./schema"
 import { narrationMs } from "./script"
-import type { AiWriter } from "./writer"
+import type { AiWriter, ScriptInput } from "./writer"
 
 const LENGTH_TOLERANCE = 0.25
 const SCRIPT_MAX_TOKENS = 64_000
@@ -74,10 +74,7 @@ export class AnthropicWriter implements AiWriter {
     return angles
   }
 
-  async script(
-    input: { brief: AiBrief; angle: Angle; outliers: Outlier[]; hint?: string },
-    signal?: AbortSignal
-  ) {
+  async script(input: ScriptInput, signal?: AbortSignal) {
     const first = await this.write(input, signal)
     const { lengthMinutes, language } = input.brief
     const targetMs = lengthMinutes * 60_000
@@ -98,10 +95,7 @@ export class AnthropicWriter implements AiWriter {
     )
   }
 
-  private async write(
-    input: { brief: AiBrief; angle: Angle; outliers: Outlier[]; hint?: string },
-    signal: AbortSignal | undefined
-  ) {
+  private async write(input: ScriptInput, signal: AbortSignal | undefined) {
     const { scenes } = await requestJson({
       client: this.client,
       model: this.model,
@@ -113,6 +107,7 @@ export class AnthropicWriter implements AiWriter {
       signal,
       subject: { one: "script", many: "scripts" },
       maxTokens: SCRIPT_MAX_TOKENS,
+      onResponse: input.onResponse,
     })
     return scenes
   }

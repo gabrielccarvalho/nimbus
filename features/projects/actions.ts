@@ -49,7 +49,7 @@ export async function retryProjectAction(projectId: unknown) {
   return run(
     "retryProject",
     forProject(id, () => retryProject(getDb(), id)),
-    [`/projects/${id}`]
+    [`/projects/${id}`, `/ai/${id}`]
   )
 }
 
@@ -58,7 +58,7 @@ export async function cancelProjectAction(projectId: unknown) {
   return run(
     "cancelProject",
     forProject(id, () => cancelProject(getDb(), id)),
-    [`/projects/${id}`]
+    [`/projects/${id}`, `/ai/${id}`]
   )
 }
 

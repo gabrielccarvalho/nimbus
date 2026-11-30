@@ -268,13 +268,21 @@ Enqueued with `payload: { trackId }` in the same transaction that inserts a musi
 
 One transaction then upserts the project's `ai_research` row (incrementing `runs`), records a `claude_run` when `researchBilled(runs - 1)`, and moves the project to `awaiting_angle`. A cancel that lands first makes that transition fail, so nothing is saved or billed. The step reports `{ kind: "research", phase, done, total }` as its detail. Relay tasks left by the job are deleted when it ends. Stall timeout 15 min.
 
+## 16. write_script (`scripting → awaiting_script`, AI videos)
+
+`chooseAngle` checks the index against the research's angles ("Pick an angle first") and the project's Claude scripts against `SCRIPT_WRITES_PER_VIDEO` (5), then, in one transaction under the project's row lock, saves the chosen angle, moves to `scripting` and enqueues `write_script`. The step (`features/pipeline/steps/write-script.ts`, ADR-0102) hands the AI writer the brief, the chosen angle and the outliers it cites. Claude may answer up to 4 times (2 attempts for valid JSON, each again when the length is off by more than 25%), and each reply reports progress. Each scene gets a random id, and one transaction adds the script as the next `claude` version and moves the project to `awaiting_script`; a cancel that lands first makes that fail, so nothing is saved. Writing a script counts no usage. Stall timeout 30 min, which covers one 64k-token streamed reply.
+
+## 17. voice (`voicing`, AI videos)
+
+Go (`startAiVideo`) enqueues it in the transaction that charges the AI video and moves the project to `voicing`; a retry of a failed `voicing` charges again before it enqueues. Voicing is step 3 of the spec: in step 2 the handler (`features/pipeline/steps/voice.ts`) fails at once, without a retry, with "Voicing isn't built yet. Your script is saved and this AI video wasn't counted." Its final failure (`AI_DRAFT_JOB_TYPES` in `onJobFinalFailure`) refunds the AI video (`refundAiVideo`) before the project is marked failed. A cancel doesn't refund. Stall timeout 5 min.
+
 ## Progress
 
 `-progress pipe:1` emits `key=value` blocks ending in `progress=continue|end`. The pure parser (`features/render/progress-parser.ts`) reads `out_time_us` (or `out_time_ms`, which is also microseconds) and returns `min(100, out_time / expected_duration · 100)`. The runner throttles DB writes to at most one per 500 ms.
 
 ## Cancellation and timeouts
 
-The runner accepts an `AbortSignal`. Abort sends `SIGTERM`, then `SIGKILL` after 3 s. Jobs fail when they stop making progress, not after a fixed time, so a 7-hour recording isn't killed for being long: any `reportProgress` or `reportDetail` call resets the watchdog. Limits without progress (`jobStallTimeoutMs`): download, transcribe and edit renders 30 min; highlights 20 min; probe, analysis, clip renders and uploads imports 15 min; sweep and stats batches 10 min; stats and channel syncs 5 min. Every job is also capped at 24 h in total. The worker re-queues jobs whose lease expired (their worker died) on startup and every lease interval after that. The last 4 KB of stderr is stored in `jobs.error` on failure.
+The runner accepts an `AbortSignal`. Abort sends `SIGTERM`, then `SIGKILL` after 3 s. Jobs fail when they stop making progress, not after a fixed time, so a 7-hour recording isn't killed for being long: any `reportProgress` or `reportDetail` call resets the watchdog. Limits without progress (`jobStallTimeoutMs`): download, transcribe, edit renders, publishing and script writing 30 min; highlights 20 min; probe, analysis, clip renders, uploads imports and research 15 min; sweep and stats batches 10 min; stats and channel syncs, music probes and voicing 5 min. Every job is also capped at 24 h in total. The worker re-queues jobs whose lease expired (their worker died) on startup and every lease interval after that. The last 4 KB of stderr is stored in `jobs.error` on failure.
 
 ## Captions (`features/captions`)
 

@@ -15,6 +15,11 @@ const projectStatuses: Record<string, string> = {
   done: "concluído",
   failed: "com falha",
   cancelled: "cancelado",
+  researching: "pesquisando",
+  awaiting_angle: "aguardando o ângulo",
+  scripting: "escrevendo o roteiro",
+  awaiting_script: "aguardando o roteiro",
+  voicing: "narrando",
 }
 
 const pickSubjects: Record<string, { one: string; pt: string }> = {
@@ -152,6 +157,30 @@ const patternsPtBR: [RegExp, Build][] = [
   [
     /^Your plan's AI videos are up to (\d+) minutes$/,
     (minutes) => `Os vídeos com IA do seu plano têm até ${minutes} minutos`,
+  ],
+  [
+    /^You've written (\d+) scripts for this video\. Edit this one or start a new video\.$/,
+    (scripts) =>
+      `Você escreveu ${scripts} roteiros para este vídeo. Edite este ou comece um vídeo novo.`,
+  ],
+  [
+    /^The script runs about (\S+) min\. Keep it between 1 and (\S+) minutes\.$/,
+    (minutes, max) =>
+      `O roteiro tem cerca de ${minutes} min. Deixe entre 1 e ${max} minutos.`,
+  ],
+  [
+    /^Scene (\d+)'s narration is over (\d+) characters\. Split the scene\.$/,
+    (scene, max) =>
+      `A narração da cena ${scene} passa de ${max} caracteres. Divida a cena.`,
+  ],
+  [
+    /^Scene (\d+)'s visual is over (\d+) characters\. Shorten it\.$/,
+    (scene, max) =>
+      `O visual da cena ${scene} passa de ${max} caracteres. Encurte o visual.`,
+  ],
+  [
+    /^A script can have at most (\d+) scenes$/,
+    (max) => `Um roteiro pode ter no máximo ${max} cenas`,
   ],
   [
     /^Can't move a project from (\w+) to (\w+)$/,

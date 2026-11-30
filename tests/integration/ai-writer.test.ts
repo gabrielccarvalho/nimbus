@@ -180,8 +180,15 @@ describe("AnthropicWriter", () => {
         )
       })
     )
-    const scenes = await writer().script({ brief, angle, outliers: [outlier] })
+    let responses = 0
+    const scenes = await writer().script({
+      brief,
+      angle,
+      outliers: [outlier],
+      onResponse: () => responses++,
+    })
     expect(texts).toHaveLength(2)
+    expect(responses).toBe(2)
     expect(scenes).toHaveLength(125)
     expect(JSON.parse(texts[0]!)).toMatchObject({
       stream: true,

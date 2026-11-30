@@ -1,0 +1,348 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { accountRepository } from "@/features/accounts/repository"
+import { usagePeriod } from "@/features/accounts/schema"
+import {
+  backToAnglesAction,
+  chooseAngleAction,
+  saveScriptAction,
+  startAiVideoAction,
+} from "@/features/ai/actions"
+import { FakeWriter } from "@/features/ai/fake-writer"
+import { aiRepository } from "@/features/ai/repository"
+import type { Scene } from "@/features/ai/schema"
+import { lengthVerdict, mergeScenes, scriptMs } from "@/features/ai/script"
+import {
+  backToAngles,
+  chooseAngle,
+  createAiProject,
+  saveScript,
+  startAiVideo,
+} from "@/features/ai/service"
+import { projectRepository } from "@/features/projects/repository"
+import { defaultProjectSettings } from "@/features/projects/schema"
+import { cancelProject, retryProject } from "@/features/projects/service"
+import { publishingRepository } from "@/features/publishing/repository"
+import type { Db } from "@/lib/db"
+import { account, user } from "@/lib/db/schema"
+
+import { runJobs } from "../utils/pipeline"
+import { createTestEnv, type TestEnv } from "../utils/test-env"
+import { testViewer } from "../utils/viewer"
+
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
+vi.mock(
+  "@/features/accounts/session",
+  async () => (await import("../utils/viewer")).sessionMock
+)
+
+let env: TestEnv
+let db: Db
+let workspaceId: string
+let projectId: string
+
+const brief = { topic: "GTA 6 lore", lengthMinutes: 5, language: "en" }
+
+async function seed() {
+  const userId = crypto.randomUUID()
+  await db
+    .insert(user)
+    .values({ id: userId, name: "Ada", email: `${userId}@example.com` })
+  const workspace = await accountRepository(db).createPersonalWorkspace({
+    id: userId,
+    name: "Ada",
+    email: `${userId}@example.com`,
+  })
+  const accountId = crypto.randomUUID()
+  await db.insert(account).values({
+    id: accountId,
+    accountId: "g-1",
+    providerId: "google",
+    userId,
+    accessToken: "token",
+    refreshToken: "refresh",
+    accessTokenExpiresAt: new Date(Date.now() + 3_600_000),
+  })
+  await publishingRepository(db).upsertChannel({
+    workspaceId: workspace.id,
+    accountId,
+    channelId: "UC-mine",
+    title: "My Channel",
+  })
+  return { workspaceId: workspace.id, userId }
+}
+
+beforeEach(async () => {
+  env = await createTestEnv({
+    DOWNLOADER: "fake",
+    YOUTUBE_CLIENT: "fake",
+    AI_WRITER: "fake",
+  })
+  db = env.db
+  const ctx = await seed()
+  workspaceId = ctx.workspaceId
+  ;({ projectId } = await createAiProject(db, brief, ctx))
+  await runJobs(db, ["research"])
+})
+afterEach(() => {
+  vi.restoreAllMocks()
+  testViewer.workspaceId = null
+  env.cleanup()
+})
+
+async function aiVideosThisMonth(db: Db, workspaceId: string) {
+  const { start, end } = usagePeriod()
+  const totals = await accountRepository(db).usageTotals(
+    workspaceId,
+    start,
+    end
+  )
+  return totals.aiVideos
+}
+
+async function writeScript(index = 0) {
+  await chooseAngle(db, projectId, index)
+  await runJobs(db, ["write_script"])
+  return (await aiRepository(db).latestScript(projectId))!
+}
+
+const status = async () =>
+  (await projectRepository(db).getOrThrow(projectId)).status
+
+const words = (count: number) =>
+  Array.from({ length: count }, () => "word").join(" ")
+
+const scenesOf = (narrations: string[]): Scene[] =>
+  narrations.map((narration, i) => ({
+    id: `s${i}`,
+    narration,
+    visual: "Gameplay",
+    searchTerms: ["gta 6"],
+  }))
+
+describe("AI video script", () => {
+  it("writes a script from the picked angle", async () => {
+    const script = vi.spyOn(FakeWriter.prototype, "script")
+    await chooseAngle(db, projectId, 1)
+    expect(await status()).toBe("scripting")
+    await runJobs(db, ["write_script"])
+    const research = await aiRepository(db).getResearch(projectId)
+    const written = await aiRepository(db).latestScript(projectId)
+    expect(await status()).toBe("awaiting_script")
+    expect(research!.chosenAngle).toBe(1)
+    expect(script.mock.calls[0]![0]).toMatchObject({
+      angle: research!.angles[1],
+      outliers: research!.outliers.filter((outlier) =>
+        research!.angles[1]!.evidence.includes(outlier.videoId)
+      ),
+    })
+    expect(written).toMatchObject({
+      origin: "claude",
+      angleIndex: 1,
+      version: 1,
+    })
+    expect(new Set(written!.scenes.map((scene) => scene.id)).size).toBe(
+      written!.scenes.length
+    )
+    expect(lengthVerdict(scriptMs(written!.scenes, "en"), 5 * 60_000)).toBe(
+      "on_target"
+    )
+  })
+
+  it("refuses an angle that isn't on the list", async () => {
+    for (const index of [3, -1, 1.5]) {
+      await expect(chooseAngle(db, projectId, index)).rejects.toMatchObject({
+        code: "VALIDATION",
+        message: "Pick an angle first",
+      })
+    }
+    expect(await status()).toBe("awaiting_angle")
+  })
+
+  it("collapses a burst of edits into one version", async () => {
+    const written = await writeScript()
+    const edited = [
+      { ...written.scenes[0]!, narration: "A new opening line" },
+      ...written.scenes.slice(1),
+    ]
+    const first = await saveScript(db, projectId, edited)
+    const second = await saveScript(db, projectId, edited.slice(1))
+    expect(first.version).toBe(2)
+    expect(second.version).toBe(2)
+    expect(Number.isNaN(Date.parse(second.savedAt))).toBe(false)
+    const latest = await aiRepository(db).latestScript(projectId)
+    expect(latest).toMatchObject({ origin: "edit", version: 2 })
+    expect(latest!.scenes).toHaveLength(written.scenes.length - 1)
+  })
+
+  it("says which scene a merge made too long", async () => {
+    const written = await writeScript()
+    const long = scenesOf([words(70), words(70)])
+    await saveScript(db, projectId, long)
+    await expect(
+      saveScript(db, projectId, mergeScenes(long, 0))
+    ).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "Scene 1's narration is over 600 characters. Split the scene.",
+    })
+    testViewer.workspaceId = workspaceId
+    const visual = written.scenes.map((scene) => ({
+      ...scene,
+      visual: "v".repeat(301),
+    }))
+    expect(await saveScriptAction(projectId, visual)).toMatchObject({
+      ok: false,
+      error: {
+        code: "VALIDATION",
+        message: "Scene 1's visual is over 300 characters. Shorten it.",
+      },
+    })
+  })
+
+  it("charges one AI video on Go and enqueues voicing", async () => {
+    await writeScript()
+    await startAiVideo(db, projectId)
+    expect(await status()).toBe("voicing")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+    await expect(startAiVideo(db, projectId)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+  })
+
+  it("gives the AI video back when voicing fails, and charges again on retry", async () => {
+    await writeScript()
+    await startAiVideo(db, projectId)
+    await runJobs(db, ["voice"])
+    const failed = await projectRepository(db).getOrThrow(projectId)
+    expect(failed).toMatchObject({ status: "failed", failedStep: "voicing" })
+    expect(failed.error).toBe(
+      "Voicing isn't built yet. Your script is saved and this AI video wasn't counted."
+    )
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+    await retryProject(db, projectId)
+    expect(await status()).toBe("voicing")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+    await runJobs(db, ["voice"])
+    expect(await status()).toBe("failed")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("keeps the approved script after Go", async () => {
+    const { scenes } = await writeScript()
+    await startAiVideo(db, projectId)
+    await expect(saveScript(db, projectId, scenes)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This script was sent to voicing and can't change now",
+    })
+  })
+
+  it("refuses a script past Free's 5-minute cap", async () => {
+    await writeScript()
+    await saveScript(
+      db,
+      projectId,
+      scenesOf(Array.from({ length: 10 }, () => words(100)))
+    )
+    await expect(startAiVideo(db, projectId)).rejects.toMatchObject({
+      code: "VALIDATION",
+      message:
+        "The script runs about 6.7 min. Keep it between 1 and 5.5 minutes.",
+    })
+    expect(await status()).toBe("awaiting_script")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("refuses a scene without narration on Go", async () => {
+    const written = await writeScript()
+    await saveScript(db, projectId, [
+      ...written.scenes,
+      { ...written.scenes[0]!, id: "empty", narration: "" },
+    ])
+    await expect(startAiVideo(db, projectId)).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "Every scene needs narration",
+    })
+  })
+
+  it("stops after five scripts for one video", async () => {
+    for (let i = 0; i < 5; i++) {
+      await writeScript(i % 3)
+      await backToAngles(db, projectId)
+      expect(await status()).toBe("awaiting_angle")
+    }
+    await expect(chooseAngle(db, projectId, 0)).rejects.toMatchObject({
+      code: "CONFLICT",
+      message:
+        "You've written 5 scripts for this video. Edit this one or start a new video.",
+    })
+    expect(await status()).toBe("awaiting_angle")
+  })
+
+  it("goes back to the angles only from the script", async () => {
+    await expect(backToAngles(db, projectId)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    })
+    await chooseAngle(db, projectId, 0)
+    await expect(backToAngles(db, projectId)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    })
+    expect(await status()).toBe("scripting")
+  })
+
+  it("cancelling the script returns to the angles", async () => {
+    await chooseAngle(db, projectId, 0)
+    await cancelProject(db, projectId)
+    expect(await status()).toBe("awaiting_angle")
+  })
+
+  it("answers NOT_FOUND for another workspace's project", async () => {
+    await writeScript()
+    testViewer.workspaceId = crypto.randomUUID()
+    for (const result of [
+      await chooseAngleAction(projectId, 0),
+      await backToAnglesAction(projectId),
+      await saveScriptAction(projectId, []),
+      await startAiVideoAction(projectId),
+    ]) {
+      expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } })
+    }
+    expect(await status()).toBe("awaiting_script")
+  })
+
+  it("answers NOT_FOUND for a recording's project", async () => {
+    const stream = await projectRepository(db).create({
+      workspaceId,
+      name: "Stream",
+      settings: defaultProjectSettings,
+    })
+    testViewer.workspaceId = workspaceId
+    for (const result of [
+      await chooseAngleAction(stream.id, 0),
+      await backToAnglesAction(stream.id),
+      await saveScriptAction(stream.id, scenesOf(["One line"])),
+      await startAiVideoAction(stream.id),
+    ]) {
+      expect(result).toMatchObject({
+        ok: false,
+        error: { code: "NOT_FOUND", message: "AI video not found" },
+      })
+    }
+  })
+
+  it("runs the script steps through the actions", async () => {
+    testViewer.workspaceId = workspaceId
+    expect(await chooseAngleAction(projectId, 2)).toMatchObject({ ok: true })
+    await runJobs(db, ["write_script"])
+    const saved = await saveScriptAction(
+      projectId,
+      scenesOf([words(100), words(100)])
+    )
+    expect(saved).toMatchObject({ ok: true, value: { version: 2 } })
+    expect(await startAiVideoAction(projectId)).toMatchObject({ ok: true })
+    expect(await status()).toBe("voicing")
+    expect(
+      (await aiRepository(db).latestScript(projectId))!.usageEventId
+    ).not.toBeNull()
+  })
+})

@@ -263,6 +263,16 @@ export function projectRepository(db: Db) {
         .where(eq(projects.id, id))
     },
 
+    async lock(id: string): Promise<Project> {
+      const [row] = await db
+        .select()
+        .from(projects)
+        .where(eq(projects.id, id))
+        .for("update")
+      if (!row) throw new AppError("NOT_FOUND", "Project not found")
+      return row
+    },
+
     transition(id: string, to: ProjectStatus): Promise<Project> {
       return withTransaction(db, async (tx) => {
         const [current] = await tx

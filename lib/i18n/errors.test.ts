@@ -32,6 +32,32 @@ describe("translateError", () => {
     ).toBe("Algo deu errado. Veja os logs para mais detalhes.")
   })
 
+  it("translates the AI script messages", () => {
+    expect(
+      translateError(
+        "You've written 5 scripts for this video. Edit this one or start a new video.",
+        "pt-BR"
+      )
+    ).toBe(
+      "Você escreveu 5 roteiros para este vídeo. Edite este ou comece um vídeo novo."
+    )
+    expect(
+      translateError(
+        "The script runs about 6.7 min. Keep it between 1 and 5.5 minutes.",
+        "pt-BR"
+      )
+    ).toBe("O roteiro tem cerca de 6.7 min. Deixe entre 1 e 5.5 minutos.")
+    expect(
+      translateError(
+        "Scene 3's narration is over 600 characters. Split the scene.",
+        "pt-BR"
+      )
+    ).toBe("A narração da cena 3 passa de 600 caracteres. Divida a cena.")
+    expect(
+      translateError("Can't move a project from voicing to voicing", "pt-BR")
+    ).toBe("Não dá para mover um projeto de narrando para narrando")
+  })
+
   it("does not read object members as messages", () => {
     expect(translateError("constructor", "pt-BR")).toBe("constructor")
     expect(translateError("toString", "pt-BR")).toBe("toString")
@@ -181,9 +207,24 @@ const indirect: Record<string, string> = {
     "Groq's own text, or Groq returned N",
   "features/relay/session.ts RELAY_UNAVAILABLE":
     "the relay error, in the downloads catalog",
+  "features/ai/service.ts scenesProblem(parsed.error)":
+    "scenesProblem, in builders",
+  "features/ai/service.ts problem": "scriptProblem, in builders",
 }
 
 const builders: { file: string; from: string; to: string; before: RegExp }[] = [
+  {
+    file: "features/ai/script.ts",
+    from: "export function scriptProblem",
+    to: "\n}\n",
+    before: /return\s+$/,
+  },
+  {
+    file: "features/ai/service.ts",
+    from: "function scenesProblem",
+    to: "\n}\n",
+    before: /return\s+$/,
+  },
   {
     file: "features/clips/parts.ts",
     from: "export function partsProblem",
@@ -428,6 +469,8 @@ describe("pt-BR error catalog", () => {
         "Use at most 7 characters",
         "Invalid clip id",
         "Your plan allows 7 publishes a day",
+        "Every scene needs narration",
+        "Invalid script",
       ])
     )
   })

@@ -89,6 +89,13 @@ const projects: Record<string, string> = {
     "O YouTube ainda não tem vídeos longos sobre esse tema. Tente um tema mais amplo.",
   "Claude's angles didn't cite the videos found":
     "Os ângulos do Claude não citaram os vídeos encontrados",
+  "Pick an angle first": "Escolha um ângulo primeiro",
+  "This script was sent to voicing and can't change now":
+    "Este roteiro foi para a narração e não pode mais mudar",
+  "Every scene needs narration": "Toda cena precisa de narração",
+  "Invalid script": "Roteiro inválido",
+  "Voicing isn't built yet. Your script is saved and this AI video wasn't counted.":
+    "A narração ainda não está pronta. Seu roteiro está salvo e este vídeo com IA não foi contado.",
 }
 
 const downloads: Record<string, string> = {

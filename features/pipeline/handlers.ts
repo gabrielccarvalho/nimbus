@@ -3,8 +3,10 @@ import "server-only"
 import { withTransaction, type Db } from "@/lib/db"
 import { AppError, toUserMessage } from "@/lib/errors"
 
+import { refundAiVideo } from "../ai/metering"
 import { clipRepository } from "../clips/repository"
 import { jobQueue, type Job } from "../jobs/queue"
+import type { JobType } from "../jobs/schema"
 import type { JobHandlers } from "../jobs/worker-loop"
 import { failMusicProbe, probeMusicStep } from "../music/probe-step"
 import { projectRepository } from "../projects/repository"
@@ -27,6 +29,8 @@ import { syncStatsStep } from "./steps/sync-stats"
 import { syncStatsBatchStep } from "./steps/sync-stats-batch"
 import { syncUploadsStep } from "./steps/sync-uploads"
 import { transcribeStep } from "./steps/transcribe"
+import { voiceStep } from "./steps/voice"
+import { writeScriptStep } from "./steps/write-script"
 
 export const pipelineHandlers: JobHandlers = {
   download: downloadStep,
@@ -45,7 +49,11 @@ export const pipelineHandlers: JobHandlers = {
   sync_stats_batch: syncStatsBatchStep,
   probe_music: probeMusicStep,
   research: researchStep,
+  write_script: writeScriptStep,
+  voice: voiceStep,
 }
+
+export const AI_DRAFT_JOB_TYPES: ReadonlySet<JobType> = new Set(["voice"])
 
 const MINUTE = 60_000
 
@@ -55,6 +63,7 @@ export function jobStallTimeoutMs(job: Job): number {
     case "transcribe":
     case "render_edit":
     case "publish_clip":
+    case "write_script":
       return 30 * MINUTE
     case "select":
       return 20 * MINUTE
@@ -67,7 +76,6 @@ export function jobStallTimeoutMs(job: Job): number {
       return 15 * MINUTE
     case "sweep":
     case "sync_stats_batch":
-    case "write_script":
       return 10 * MINUTE
     case "sync_stats":
     case "sync_channel":
@@ -120,6 +128,9 @@ export async function onJobFinalFailure(db: Db, job: Job, error: AppError) {
     return
   }
   if (job.type === "render_edit" || job.type === "sweep") return
+  if (AI_DRAFT_JOB_TYPES.has(job.type)) {
+    await refundAiVideo(db, job.projectId)
+  }
   await projectRepository(db).markFailed(job.projectId, error.message)
 }
 
