@@ -7,6 +7,8 @@ import {
   setClipReviewStatus,
 } from "@/features/clips/service"
 import { HeuristicSelector } from "@/features/highlights/heuristic"
+import { findMoreHighlights } from "@/features/projects/settings-service"
+import { storedParts } from "@/features/clips/parts"
 import { settingsRepository } from "@/features/settings/repository"
 import { insightsRepository } from "@/features/insights/repository"
 import { projectRepository } from "@/features/projects/repository"
@@ -344,5 +346,28 @@ describe("clip review", () => {
     await expect(
       setClipReviewStatus(env.db, projectId, clip!.id, "candidate")
     ).rejects.toThrow(/rendering/)
+  })
+
+  it("doesn't exclude recording ranges for a horizontal clip's shots", async () => {
+    const projectId = await analyzed()
+    const clips = clipRepository(env.db)
+    await clips.replaceCandidates(projectId, [])
+    const source = await env.db.query.assets.findFirst({
+      where: and(eq(assets.projectId, projectId), eq(assets.kind, "source")),
+    })
+    await clips.addCandidates(projectId, [
+      {
+        ...storedParts([
+          { assetId: source!.id, startMs: 0, endMs: source!.durationMs! },
+        ]),
+        format: "horizontal",
+        title: "Shots",
+        status: "approved",
+      },
+    ])
+    await findMoreHighlights(env.db, projectId)
+    await runJobs(env.db, ["select"])
+    const added = await clips.listForProject(projectId)
+    expect(added.some((c) => c.format === "vertical")).toBe(true)
   })
 })

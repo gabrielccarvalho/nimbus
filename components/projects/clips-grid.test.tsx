@@ -76,6 +76,7 @@ function clip(id: string, title: string, overrides: Partial<Clip> = {}) {
     captionOverrides: null,
     layout,
     effects: null,
+    format: "vertical",
     ...overrides,
   } as Clip
 }
@@ -296,5 +297,20 @@ describe("ClipsReview", () => {
     const ranges = strip.querySelectorAll("[data-slot=timeline-range]")
     await userEvent.click(ranges[1]!)
     expect(push).toHaveBeenCalledWith("/projects/p1/clips/b")
+  })
+
+  it("draws only vertical clips on the source strip", () => {
+    render(
+      <ClipsReview
+        clips={[...clips, clip("h", "Long video", { format: "horizontal" })]}
+        {...data}
+        durationMs={120_000}
+        snapshot={
+          { id: "p1", status: "ready_for_review", jobs: [], clips: [] } as never
+        }
+      />
+    )
+    const strip = screen.getByRole("img", { name: "Clips in the recording" })
+    expect(strip.querySelectorAll("[data-slot=timeline-range]")).toHaveLength(3)
   })
 })

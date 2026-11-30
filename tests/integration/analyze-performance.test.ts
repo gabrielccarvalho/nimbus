@@ -19,6 +19,7 @@ import { transcriptRepository } from "@/features/transcription/repository"
 import { resetEnvCache } from "@/lib/env"
 import {
   account,
+  clips as clipsTable,
   publications,
   publicationStats,
   usageEvents,
@@ -412,5 +413,18 @@ describe("eligible insight clips", () => {
     expect(ids).not.toContain(clips[0]!.id)
     expect(ids).not.toContain(clips[1]!.id)
     expect(await eligibleInsightCount(env.db, channel.id)).toBe(count)
+  })
+
+  it("leaves publications of horizontal clips out of the Shorts analysis", async () => {
+    const { channel, clips } = await seed(2)
+    await env.db
+      .update(clipsTable)
+      .set({ format: "horizontal" })
+      .where(eq(clipsTable.id, clips[1]!.id))
+
+    const eligible = await eligibleInsightClips(env.db, channel.id)
+
+    expect(eligible).toHaveLength(1)
+    expect(await eligibleInsightCount(env.db, channel.id)).toBe(1)
   })
 })

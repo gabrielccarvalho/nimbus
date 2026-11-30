@@ -37,7 +37,9 @@ export const selectStep: JobHandler = async ({
   const existing = more
     ? await clipRepository(db).listForProject(project.id)
     : []
-  const exclude = existing.flatMap(clipParts)
+  const exclude = existing
+    .filter((clip) => clip.format === "vertical")
+    .flatMap(clipParts)
 
   if (settings.selectorMode === "manual" && !more) {
     await projectRepository(db).setAwaitingManualSelection(project.id, true)

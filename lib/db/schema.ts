@@ -437,7 +437,7 @@ export const publications = pgTable(
     publishedAt: timestamptz("published_at"),
     clipStartMs: integer("clip_start_ms"),
     clipEndMs: integer("clip_end_ms"),
-    clipParts: jsonb("clip_parts").$type<TimeRange[] | null>(),
+    clipParts: jsonb("clip_parts").$type<ClipPart[] | null>(),
     durationMs: integer("duration_ms"),
     dailySyncedAt: timestamptz("daily_synced_at"),
     ...timestamps,

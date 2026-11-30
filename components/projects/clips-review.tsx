@@ -387,19 +387,21 @@ function ClipsTimeline({
       className="h-10"
     >
       {audio && <AudioTimelineLayers audio={audio} />}
-      {clips.flatMap((clip) =>
-        clipParts(clip).map((part) => (
-          <TimelineRange
-            key={`${clip.id}:${part.startMs}`}
-            startMs={part.startMs}
-            endMs={part.endMs}
-            variant="clip"
-            title={clip.title}
-            className="pointer-events-auto cursor-pointer"
-            onClick={() => onOpen(clip.id)}
-          />
-        ))
-      )}
+      {clips
+        .filter((clip) => clip.format === "vertical")
+        .flatMap((clip) =>
+          clipParts(clip).map((part) => (
+            <TimelineRange
+              key={`${clip.id}:${part.startMs}`}
+              startMs={part.startMs}
+              endMs={part.endMs}
+              variant="clip"
+              title={clip.title}
+              className="pointer-events-auto cursor-pointer"
+              onClick={() => onOpen(clip.id)}
+            />
+          ))
+        )}
     </Timeline>
   )
 }

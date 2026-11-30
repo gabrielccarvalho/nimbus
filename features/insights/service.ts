@@ -55,7 +55,7 @@ function insightAgeDays({
 }
 
 export function isInsightEligible(row: ChannelPublication): boolean {
-  return insightAgeDays(row) !== null
+  return row.clip?.format !== "horizontal" && insightAgeDays(row) !== null
 }
 
 export async function eligibleInsightCount(
