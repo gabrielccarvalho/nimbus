@@ -23,6 +23,7 @@ import type {
   DownloadInput,
   DownloadProgress,
   Downloader,
+  SearchHit,
   VideoInfo,
 } from "./downloader"
 import { isYouTubeUrl } from "./url"
@@ -52,6 +53,8 @@ const MAX_OUTSTANDING_PARTS = 8
 // yt-dlp's own socket timeout must outlast the session's, or its generic
 // "timed out" error would hide the relay one.
 const REQUEST_MARGIN_MS = 30_000
+
+const YOUTUBE_HOME = "https://www.youtube.com/"
 
 export class RelayDownloader implements Downloader {
   readonly id = "relay"
@@ -123,6 +126,42 @@ export class RelayDownloader implements Downloader {
     try {
       return await this.throughProxy(session, (ytDlp) =>
         ytDlp.info(url, session.signal)
+      )
+    } catch (error) {
+      throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
+  async search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal,
+    onWaiting?: (waiting: boolean) => void
+  ): Promise<SearchHit[]> {
+    const session = this.session(signal, onWaiting)
+    try {
+      return await this.throughProxy(session, (ytDlp) =>
+        ytDlp.search(query, limit, session.signal)
+      )
+    } catch (error) {
+      throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
+  async captions(
+    videoId: string,
+    language: string,
+    dir: string,
+    signal?: AbortSignal
+  ): Promise<string | null> {
+    const session = this.session(signal)
+    try {
+      return await this.throughProxy(session, (ytDlp) =>
+        ytDlp.captions(videoId, language, dir, session.signal)
       )
     } catch (error) {
       throw session.failure ?? error
@@ -394,6 +433,28 @@ export class FallbackDownloader implements Downloader {
   download(input: DownloadInput) {
     return this.attempt(input.url, (downloader) => downloader.download(input))
   }
+
+  search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal,
+    onWaiting?: (waiting: boolean) => void
+  ) {
+    return this.attempt(YOUTUBE_HOME, (downloader) =>
+      downloader.search(query, limit, signal, onWaiting)
+    )
+  }
+
+  captions(
+    videoId: string,
+    language: string,
+    dir: string,
+    signal?: AbortSignal
+  ) {
+    return this.attempt(YOUTUBE_HOME, (downloader) =>
+      downloader.captions(videoId, language, dir, signal)
+    )
+  }
 }
 
 export class UnavailableRelay implements Downloader {
@@ -404,6 +465,14 @@ export class UnavailableRelay implements Downloader {
   }
 
   async download(): Promise<string> {
+    throw relayUnavailable()
+  }
+
+  async search(): Promise<SearchHit[]> {
+    throw relayUnavailable()
+  }
+
+  async captions(): Promise<string | null> {
     throw relayUnavailable()
   }
 }

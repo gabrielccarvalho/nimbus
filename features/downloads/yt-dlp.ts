@@ -1,21 +1,28 @@
 import "server-only"
 
-import { readdir } from "node:fs/promises"
+import { mkdir, readdir, readFile } from "node:fs/promises"
 import path from "node:path"
 
 import { AppError } from "@/lib/errors"
 import { runProcess, type RunOptions } from "@/lib/process/run"
 
 import type { ExportedCookies } from "./browser-cookies"
-import type { DownloadInput, Downloader, VideoInfo } from "./downloader"
+import type {
+  DownloadInput,
+  Downloader,
+  SearchHit,
+  VideoInfo,
+} from "./downloader"
 import {
   describeYtDlpError,
   parseInfo,
   parseResolvedFormats,
+  parseSearch,
   PROGRESS_TEMPLATE,
   RESOLVE_TEMPLATES,
   downloadProgress,
   type ResolvedFormat,
+  vttText,
 } from "./yt-dlp-parse"
 
 const FORMAT = [
@@ -129,6 +136,56 @@ export class YtDlpDownloader implements Downloader {
     )
     if (result.code !== 0) throw this.describeError(result.stderrTail)
     return parseInfo(result.stdout)
+  }
+
+  async search(
+    query: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<SearchHit[]> {
+    const result = await this.run(
+      [
+        "--flat-playlist",
+        "--dump-single-json",
+        "--skip-download",
+        `ytsearch${limit}:${query}`,
+      ],
+      { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
+    )
+    if (result.code !== 0) throw this.describeError(result.stderrTail)
+    return parseSearch(result.stdout)
+  }
+
+  async captions(
+    videoId: string,
+    language: string,
+    dir: string,
+    signal?: AbortSignal
+  ): Promise<string | null> {
+    await mkdir(dir, { recursive: true })
+    const result = await this.run(
+      [
+        "--skip-download",
+        "--write-subs",
+        "--write-auto-subs",
+        "--sub-langs",
+        `${language}.*,${language}`,
+        "--sub-format",
+        "vtt",
+        "--paths",
+        dir,
+        "--output",
+        "captions.%(ext)s",
+        `https://www.youtube.com/watch?v=${videoId}`,
+      ],
+      { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
+    )
+    if (result.code !== 0) throw this.describeError(result.stderrTail)
+    const file = (await readdir(dir))
+      .sort()
+      .find((name) => name.endsWith(".vtt"))
+    if (!file) return null
+    return vttText(await readFile(path.join(dir, file), "utf8")) || null
   }
 
   async resolve(url: string, signal?: AbortSignal): Promise<ResolvedFormat[]> {

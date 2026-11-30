@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs"
 import { chmod, writeFile } from "node:fs/promises"
+import path from "node:path"
 import { Readable } from "node:stream"
 import { setTimeout as sleep } from "node:timers/promises"
 
@@ -15,14 +17,27 @@ export const VIDEO_URL = "https://rr1.googlevideo.com/videoplayback?itag=137"
 export const AUDIO_URL = "https://rr1.googlevideo.com/videoplayback?itag=140"
 export const COMBINED_URL = "https://rr1.googlevideo.com/videoplayback?itag=18"
 export const YOUTUBE = "https://www.youtube.com/watch?v=abc"
+export const SEARCH_URL = "https://www.youtube.com/results?search_query=gta"
+export const CAPTIONS_URL = "https://www.youtube.com/api/timedtext?v=abc"
+export const SEARCH_JSON = readFileSync(
+  path.join(
+    import.meta.dirname,
+    "../../features/downloads/__fixtures__/ytsearch.json"
+  ),
+  "utf8"
+)
+const CAPTIONS_VTT =
+  "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nRelayed opening\n"
 
 // Through a proxy it fetches the page with curl and prints what the relay
 // answered; without one it behaves like a direct yt-dlp.
 export const STUB = `#!/bin/sh
 echo "$*" >> "$CALLS"
-proxy=""; prev=""; for a in "$@"; do [ "$prev" = "--proxy" ] && proxy="$a"; prev="$a"; done
+proxy=""; out=""; prev=""; for a in "$@"; do [ "$prev" = "--proxy" ] && proxy="$a"; [ "$prev" = "--paths" ] && out="$a"; prev="$a"; done
 case "$*" in
   *--proxy*relay-blocked*) echo "ERROR: [youtube] relay-blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
+  *--proxy*ytsearch*) curl -sfk --proxy "$proxy" "${SEARCH_URL}" || exit 1 ;;
+  *--proxy*--write-subs*) curl -sfk --proxy "$proxy" -o "$out/captions.en.vtt" "${CAPTIONS_URL}" || exit 1 ;;
   *--proxy*--print*) curl -sfk --proxy "$proxy" "${YOUTUBE}&print=1" || exit 1 ;;
   *--proxy*) curl -sfk --proxy "$proxy" "${YOUTUBE}" || exit 1 ;;
   *blocked*) echo "ERROR: [youtube] blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
@@ -146,9 +161,14 @@ export function fakeExtension(
   const answer = (task: RelayTask) => {
     if (task.kind === "fetch") {
       const { url } = task.request as RelayRequest
-      const body = url.includes("print=1")
-        ? printed(options.formats ?? [VIDEO, AUDIO], sources)
-        : JSON.stringify({ id: "abc", title: "Relayed", duration: 60 })
+      const body =
+        url === SEARCH_URL
+          ? SEARCH_JSON
+          : url === CAPTIONS_URL
+            ? CAPTIONS_VTT
+            : url.includes("print=1")
+              ? printed(options.formats ?? [VIDEO, AUDIO], sources)
+              : JSON.stringify({ id: "abc", title: "Relayed", duration: 60 })
       return {
         result: {
           status: 200,

@@ -13,6 +13,7 @@ import {
   RelayDownloader,
 } from "@/features/downloads/relay"
 import { YtDlpDownloader } from "@/features/downloads/yt-dlp"
+import { parseSearch } from "@/features/downloads/yt-dlp-parse"
 import { jobQueue } from "@/features/jobs/queue"
 import { relayRepository } from "@/features/relay/repository"
 import type { RelayTask, TransferRequest } from "@/features/relay/schema"
@@ -26,7 +27,10 @@ import { fixtures } from "../../scripts/make-fixtures"
 import {
   AUDIO_URL,
   COMBINED,
+  CAPTIONS_URL,
   COMBINED_URL,
+  SEARCH_JSON,
+  SEARCH_URL,
   VIDEO_URL,
   YOUTUBE,
   fakeExtension as startExtension,
@@ -117,6 +121,46 @@ describe("RelayDownloader", () => {
         kind: "fetch",
         jobId: ids.jobId,
         request: { method: "GET", url: YOUTUBE },
+      })
+    } finally {
+      await extension.stop()
+    }
+  })
+
+  it("relays a search through the importer's browser", async () => {
+    const ids = await setup()
+    const extension = fakeExtension(ids.userId)
+    const waiting: boolean[] = []
+    try {
+      const hits = await relay(ids, memoryStorage().storage).search(
+        "GTA 6",
+        5,
+        undefined,
+        (value) => waiting.push(value)
+      )
+      expect(hits).toEqual(parseSearch(SEARCH_JSON))
+      expect(extension.seen[0]).toMatchObject({
+        kind: "fetch",
+        request: { method: "GET", url: SEARCH_URL },
+      })
+      expect(await readFile(calls, "utf8")).toContain("ytsearch5:GTA 6")
+    } finally {
+      await extension.stop()
+    }
+  })
+
+  it("relays a caption download", async () => {
+    const ids = await setup()
+    const extension = fakeExtension(ids.userId)
+    try {
+      const text = await relay(ids, memoryStorage().storage).captions(
+        "abc",
+        "en",
+        path.join(env.scratchDir, "captions")
+      )
+      expect(text).toBe("Relayed opening")
+      expect(extension.seen[0]).toMatchObject({
+        request: { url: CAPTIONS_URL },
       })
     } finally {
       await extension.stop()
@@ -436,6 +480,14 @@ describe("FallbackDownloader", () => {
         if (error) throw error
         return `${id}.mp4`
       }),
+      search: vi.fn(async () => {
+        if (error) throw error
+        return []
+      }),
+      captions: vi.fn(async () => {
+        if (error) throw error
+        return id
+      }),
     }
   }
 
@@ -471,6 +523,20 @@ describe("FallbackDownloader", () => {
     )
     await downloader.info(YOUTUBE)
     expect(downloader.scratchBytes(100)).toBe(200)
+  })
+
+  it("sends searches and captions through the same rules", async () => {
+    const direct = stub("direct", botCheck)
+    const viaRelay = stub("relay")
+    const downloader = new FallbackDownloader(direct, viaRelay)
+    expect(await downloader.search("GTA 6", 5)).toEqual([])
+    expect(await downloader.captions("abc", "en", "/tmp")).toBe("relay")
+    expect(direct.search).toHaveBeenCalledOnce()
+    expect(direct.captions).not.toHaveBeenCalled()
+
+    const always = stub("direct")
+    await new FallbackDownloader(always, viaRelay, "always").search("x", 1)
+    expect(always.search).not.toHaveBeenCalled()
   })
 
   it("never relays other sites", async () => {
@@ -554,6 +620,16 @@ describe("getDownloader", () => {
       message:
         "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then import the link again.",
     })
+  })
+
+  it("fails a search at once without an importer", async () => {
+    const ids = await setup()
+    setEnv({ ...s3, YOUTUBE_VIA_EXTENSION: "always" })
+    const downloader = getDownloader({ relayUserId: null, jobId: ids.jobId })
+    await expect(downloader.search("GTA 6", 5)).rejects.toEqual(relayError)
+    await expect(downloader.captions("abc", "en", "/tmp")).rejects.toEqual(
+      relayError
+    )
   })
 
   it("returns the direct downloader for Twitch and with local storage", async () => {

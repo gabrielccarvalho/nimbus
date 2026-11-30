@@ -8,7 +8,12 @@ import { contentTypeOf, parseIsoDuration } from "@/features/analytics/shorts"
 import { AppError } from "@/lib/errors"
 
 import type { PrivacyStatus } from "./schema"
-import type { VideoStats, YouTubeClient } from "./youtube"
+import type {
+  PublicChannel,
+  PublicVideo,
+  VideoStats,
+  YouTubeClient,
+} from "./youtube"
 import type { RetentionPoint } from "./stats"
 
 const API = "https://www.googleapis.com"
@@ -355,6 +360,83 @@ export class YouTubeHttp implements YouTubeClient {
       nextPageToken: body.nextPageToken ?? null,
       total: body.pageInfo?.totalResults ?? items.length,
     }
+  }
+
+  async publicVideos(token: string, ids: string[]): Promise<PublicVideo[]> {
+    if (ids.length > 50) {
+      throw new AppError("INTERNAL", "videos.list takes at most 50 ids")
+    }
+    if (ids.length === 0) return []
+    const query = new URLSearchParams({
+      part: "snippet,statistics,contentDetails",
+      id: ids.join(","),
+    })
+    const response = await send(`${API}/youtube/v3/videos?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+    })
+    if (!response.ok) throw await failure(response)
+    const body = (await response.json()) as {
+      items?: {
+        id: string
+        snippet: {
+          channelId: string
+          channelTitle: string
+          title: string
+          description?: string
+          publishedAt: string
+        }
+        contentDetails?: { duration?: string }
+        statistics?: { viewCount?: string }
+      }[]
+    }
+    return (body.items ?? []).map((item) => ({
+      videoId: item.id,
+      channelId: item.snippet.channelId,
+      channelTitle: item.snippet.channelTitle,
+      title: item.snippet.title,
+      description: item.snippet.description ?? "",
+      publishedAt: new Date(item.snippet.publishedAt),
+      durationMs: item.contentDetails?.duration
+        ? parseIsoDuration(item.contentDetails.duration)
+        : null,
+      views: Number(item.statistics?.viewCount ?? 0),
+    }))
+  }
+
+  async channelsById(token: string, ids: string[]): Promise<PublicChannel[]> {
+    if (ids.length > 50) {
+      throw new AppError("INTERNAL", "channels.list takes at most 50 ids")
+    }
+    if (ids.length === 0) return []
+    const query = new URLSearchParams({
+      part: "snippet,statistics,contentDetails",
+      id: ids.join(","),
+    })
+    const response = await send(`${API}/youtube/v3/channels?${query}`, {
+      headers: { authorization: `Bearer ${token}` },
+    })
+    if (!response.ok) throw await failure(response)
+    const body = (await response.json()) as {
+      items?: {
+        id: string
+        snippet: { title: string }
+        statistics?: {
+          subscriberCount?: string
+          hiddenSubscriberCount?: boolean
+        }
+        contentDetails?: { relatedPlaylists?: { uploads?: string } }
+      }[]
+    }
+    return (body.items ?? []).map((item) => ({
+      channelId: item.id,
+      title: item.snippet.title,
+      subscribers:
+        item.statistics?.subscriberCount === undefined ||
+        item.statistics.hiddenSubscriberCount
+          ? null
+          : Number(item.statistics.subscriberCount),
+      uploadsPlaylistId: item.contentDetails?.relatedPlaylists?.uploads ?? null,
+    }))
   }
 
   async videoDetails(token: string, videoIds: string[]) {

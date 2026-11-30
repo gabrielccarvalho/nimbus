@@ -2,7 +2,7 @@ import type { DownloadProgress } from "./downloader"
 import { AppError } from "@/lib/errors"
 
 import type { AudiencePoint } from "../analysis/schema"
-import type { VideoInfo } from "./downloader"
+import type { SearchHit, VideoInfo } from "./downloader"
 
 export const PROGRESS_PREFIX = "progress"
 export const PROGRESS_TEMPLATE = `download:${PROGRESS_PREFIX} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s`
@@ -41,6 +41,80 @@ export function parseInfo(json: string): VideoInfo {
         : null,
     heatmap: parseHeatmap(raw.heatmap),
   }
+}
+
+export function parseSearch(stdout: string): SearchHit[] {
+  let raw: { entries?: unknown }
+  try {
+    raw = JSON.parse(stdout) as { entries?: unknown }
+  } catch {
+    throw new AppError("EXTERNAL", "yt-dlp returned unreadable video details")
+  }
+  if (!Array.isArray(raw.entries)) return []
+  const count = (value: unknown) =>
+    typeof value === "number" && Number.isFinite(value) && value >= 0
+      ? value
+      : null
+  return raw.entries.flatMap((entry: unknown) => {
+    if (typeof entry !== "object" || entry === null) return []
+    const { id, title, channel_id, channel, uploader, duration, view_count } =
+      entry as Record<string, unknown>
+    if (typeof id !== "string" || typeof channel_id !== "string") return []
+    const seconds = count(duration)
+    return [
+      {
+        videoId: id,
+        title: typeof title === "string" ? title.trim() : "",
+        channelId: channel_id,
+        channelTitle:
+          typeof channel === "string"
+            ? channel
+            : typeof uploader === "string"
+              ? uploader
+              : "",
+        durationMs: seconds === null ? null : Math.round(seconds * 1000),
+        views: count(view_count),
+      },
+    ]
+  })
+}
+
+const CUE_TIMING = /^((?:\d+:)?\d{2}:\d{2}\.\d{3})\s+-->/
+
+const ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&nbsp;": " ",
+}
+
+function cueStartMs(timestamp: string) {
+  const seconds = timestamp
+    .split(":")
+    .reduce((total, part) => total * 60 + Number(part), 0)
+  return Math.round(seconds * 1000)
+}
+
+// Auto captions roll: each cue repeats the line before it.
+export function vttText(vtt: string, maxMs = 90_000): string {
+  const kept: string[] = []
+  for (const block of vtt.split(/\r?\n\s*\r?\n/)) {
+    const lines = block.split(/\r?\n/)
+    const timing = lines.findIndex((line) => CUE_TIMING.test(line))
+    if (timing < 0) continue
+    if (cueStartMs(CUE_TIMING.exec(lines[timing]!)![1]!) >= maxMs) continue
+    for (const line of lines.slice(timing + 1)) {
+      const text = line
+        .replace(/<[^>]*>/g, "")
+        .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (entity) => ENTITIES[entity]!)
+        .replace(/\s+/g, " ")
+        .trim()
+      if (text && text !== kept.at(-1)) kept.push(text)
+    }
+  }
+  return kept.join(" ")
 }
 
 export type ResolvedFormat = {

@@ -1,7 +1,12 @@
 import { eq } from "drizzle-orm"
+import { http, HttpResponse } from "msw"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { YOUTUBE_SCOPES } from "@/features/accounts/schema"
+import {
+  FAKE_SEARCH_CHANNELS,
+  FAKE_SEARCH_HITS,
+} from "@/features/downloads/fake-search"
 import { clipRepository } from "@/features/clips/repository"
 import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
@@ -11,9 +16,11 @@ import {
   syncYouTubeChannel,
 } from "@/features/publishing/service"
 import { YouTubeFake } from "@/features/publishing/youtube-fake"
+import { YouTubeHttp } from "@/features/publishing/youtube-http"
 import { AppError } from "@/lib/errors"
 import { account, user, workspaces, youtubeQuotaUsage } from "@/lib/db/schema"
 
+import { server } from "../utils/msw"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 
 let env: TestEnv
@@ -225,5 +232,163 @@ describe("unlinking Google", () => {
       accountId: relinked.google.id,
       status: "ok",
     })
+  })
+})
+
+describe("public stats", () => {
+  const API = "https://www.googleapis.com/youtube/v3"
+
+  it("reads public video and channel stats", async () => {
+    const asked: URLSearchParams[] = []
+    server.use(
+      http.get(`${API}/videos`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams)
+        return HttpResponse.json({
+          items: [
+            {
+              id: "C0ce_TW2iFI",
+              snippet: {
+                channelId: "UCPSK03NlFkv5bzbwv0pI32Q",
+                channelTitle: "MrWasted",
+                title: "I Found Every Ending in GTA 6",
+                description: "Every ending",
+                publishedAt: "2026-10-01T12:00:00Z",
+              },
+              contentDetails: { duration: "PT9M38S" },
+              statistics: { viewCount: "263753" },
+            },
+            {
+              id: "hiddenViews",
+              snippet: {
+                channelId: "UCx",
+                channelTitle: "X",
+                title: "T",
+                publishedAt: "2026-10-02T12:00:00Z",
+              },
+            },
+          ],
+        })
+      }),
+      http.get(`${API}/channels`, ({ request }) => {
+        asked.push(new URL(request.url).searchParams)
+        return HttpResponse.json({
+          items: [
+            {
+              id: "UCPSK03NlFkv5bzbwv0pI32Q",
+              snippet: { title: "MrWasted" },
+              statistics: { subscriberCount: "1500000" },
+              contentDetails: {
+                relatedPlaylists: { uploads: "UUPSK03NlFkv5bzbwv0pI32Q" },
+              },
+            },
+            {
+              id: "UChidden",
+              snippet: { title: "Hidden" },
+              statistics: { hiddenSubscriberCount: true },
+            },
+          ],
+        })
+      })
+    )
+    const client = new YouTubeHttp()
+
+    expect(
+      await client.publicVideos("t", ["C0ce_TW2iFI", "hiddenViews"])
+    ).toEqual([
+      {
+        videoId: "C0ce_TW2iFI",
+        channelId: "UCPSK03NlFkv5bzbwv0pI32Q",
+        channelTitle: "MrWasted",
+        title: "I Found Every Ending in GTA 6",
+        description: "Every ending",
+        publishedAt: new Date("2026-10-01T12:00:00Z"),
+        durationMs: 578_000,
+        views: 263_753,
+      },
+      expect.objectContaining({
+        videoId: "hiddenViews",
+        description: "",
+        durationMs: null,
+        views: 0,
+      }),
+    ])
+    expect(
+      await client.channelsById("t", ["UCPSK03NlFkv5bzbwv0pI32Q", "UChidden"])
+    ).toEqual([
+      {
+        channelId: "UCPSK03NlFkv5bzbwv0pI32Q",
+        title: "MrWasted",
+        subscribers: 1_500_000,
+        uploadsPlaylistId: "UUPSK03NlFkv5bzbwv0pI32Q",
+      },
+      {
+        channelId: "UChidden",
+        title: "Hidden",
+        subscribers: null,
+        uploadsPlaylistId: null,
+      },
+    ])
+    expect(asked.map((params) => Object.fromEntries(params))).toEqual([
+      {
+        part: "snippet,statistics,contentDetails",
+        id: "C0ce_TW2iFI,hiddenViews",
+      },
+      {
+        part: "snippet,statistics,contentDetails",
+        id: "UCPSK03NlFkv5bzbwv0pI32Q,UChidden",
+      },
+    ])
+  })
+
+  it("asks for at most 50 ids and nothing for none", async () => {
+    const client = new YouTubeHttp()
+    const ids = Array.from({ length: 51 }, (_, i) => `v${i}`)
+    await expect(client.publicVideos("t", ids)).rejects.toThrow(/at most 50/)
+    await expect(client.channelsById("t", ids)).rejects.toThrow(/at most 50/)
+    expect(await client.publicVideos("t", [])).toEqual([])
+    expect(await client.channelsById("t", [])).toEqual([])
+  })
+
+  it("answers the fake search's videos, channels and uploads", async () => {
+    const fake = new YouTubeFake()
+    const videos = await fake.publicVideos(
+      "t",
+      FAKE_SEARCH_HITS.map((hit) => hit.videoId)
+    )
+    expect(videos).toHaveLength(12)
+    expect(videos.filter((video) => video.durationMs === 90_000)).toHaveLength(
+      1
+    )
+
+    const channels = await fake.channelsById(
+      "t",
+      FAKE_SEARCH_CHANNELS.map((channel) => channel.channelId)
+    )
+    expect(channels.map((channel) => channel.uploadsPlaylistId)).toEqual([
+      "UU-fake-a",
+      "UU-fake-b",
+      "UU-fake-c",
+      "UU-fake-d",
+    ])
+
+    for (const channel of channels) {
+      const page = await fake.playlistPage(
+        "t",
+        channel.uploadsPlaylistId!,
+        null
+      )
+      const uploads = await fake.publicVideos(
+        "t",
+        page.items.map((item) => item.videoId)
+      )
+      const views = uploads.map((video) => video.views).sort((a, b) => a - b)
+      const median = views[Math.floor(views.length / 2)]!
+      expect(views.filter((count) => count > 5 * median)).toHaveLength(1)
+      for (const { publishedAt } of page.items) {
+        const days = (Date.now() - publishedAt!.getTime()) / 86_400_000
+        expect(days).toBeGreaterThanOrEqual(30)
+        expect(days).toBeLessThanOrEqual(45.01)
+      }
+    }
   })
 })

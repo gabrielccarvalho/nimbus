@@ -169,6 +169,21 @@ export function projectRepository(db: Db) {
       return rows.flatMap((row) => (row.sourceUrl ? [row.sourceUrl] : []))
     },
 
+    async researchingFor(userId: string) {
+      const [row] = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.importedBy, userId),
+            eq(projects.kind, "ai"),
+            eq(projects.status, "researching")
+          )
+        )
+        .limit(1)
+      return row !== undefined
+    },
+
     async searchIndex(workspaceId: string, { limit = 500 } = {}) {
       const [projectRows, clipRows] = await Promise.all([
         db

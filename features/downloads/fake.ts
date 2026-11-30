@@ -3,7 +3,13 @@ import path from "node:path"
 
 import { AppError } from "@/lib/errors"
 
-import type { DownloadInput, Downloader, VideoInfo } from "./downloader"
+import type {
+  DownloadInput,
+  Downloader,
+  SearchHit,
+  VideoInfo,
+} from "./downloader"
+import { FAKE_SEARCH_HITS } from "./fake-search"
 
 const FAKE_HEATMAP = Array.from({ length: 20 }, (_, i) => ({
   startMs: i * 1000,
@@ -29,6 +35,17 @@ export class FakeDownloader implements Downloader {
       thumbnailUrl: null,
       heatmap: url.includes("heatmap") ? FAKE_HEATMAP : [],
     }
+  }
+
+  async search(query: string): Promise<SearchHit[]> {
+    return FAKE_SEARCH_HITS.map((hit) => ({
+      ...hit,
+      title: `${query}: ${hit.title}`,
+    }))
+  }
+
+  async captions(videoId: string) {
+    return `Fake opening for ${videoId}`
   }
 
   async download({ dir, signal, onProgress }: DownloadInput) {

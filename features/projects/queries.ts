@@ -85,8 +85,12 @@ export async function countProjects() {
 export async function hasDownloadingYouTubeImport() {
   await connection()
   const { user } = await requireViewer()
-  const urls = await projectRepository(getDb()).downloadingUrls(user.id)
-  return urls.some(isYouTubeUrl)
+  const projects = projectRepository(getDb())
+  const [urls, researching] = await Promise.all([
+    projects.downloadingUrls(user.id),
+    projects.researchingFor(user.id),
+  ])
+  return researching || urls.some(isYouTubeUrl)
 }
 
 export async function getProject(id: string) {

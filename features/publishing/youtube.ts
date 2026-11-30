@@ -22,6 +22,24 @@ export type VideoStats = {
   privacy: PrivacyStatus
 }
 
+export type PublicVideo = {
+  videoId: string
+  channelId: string
+  channelTitle: string
+  title: string
+  description: string
+  publishedAt: Date
+  durationMs: number | null
+  views: number
+}
+
+export type PublicChannel = {
+  channelId: string
+  title: string
+  subscribers: number | null
+  uploadsPlaylistId: string | null
+}
+
 export interface YouTubeClient {
   myChannel(
     token: string
@@ -67,6 +85,8 @@ export interface YouTubeClient {
     total: number
   }>
   videoDetails(token: string, videoIds: string[]): Promise<VideoDetails[]>
+  publicVideos(token: string, ids: string[]): Promise<PublicVideo[]>
+  channelsById(token: string, ids: string[]): Promise<PublicChannel[]>
   videoContentType(
     token: string,
     videoId: string,

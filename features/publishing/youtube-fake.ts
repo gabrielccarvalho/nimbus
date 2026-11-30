@@ -3,9 +3,18 @@ import "server-only"
 import { AppError } from "@/lib/errors"
 
 import type { ChannelDay, DailyViews } from "@/features/analytics/schema"
+import {
+  FAKE_SEARCH_CHANNELS,
+  FAKE_SEARCH_UPLOADS,
+} from "@/features/downloads/fake-search"
 import type { TrendingVideo } from "@/features/music/schema"
 
-import type { VideoStats, YouTubeClient } from "./youtube"
+import type {
+  PublicChannel,
+  PublicVideo,
+  VideoStats,
+  YouTubeClient,
+} from "./youtube"
 
 const DAY_MS = 86_400_000
 
@@ -171,9 +180,25 @@ export class YouTubeFake implements YouTubeClient {
 
   async playlistPage(
     _token: string,
-    _playlistId: string,
+    playlistId: string,
     pageToken: string | null
   ) {
+    const searched = FAKE_SEARCH_CHANNELS.find(
+      (channel) => channel.uploadsPlaylistId === playlistId
+    )
+    if (searched) {
+      const uploads = FAKE_SEARCH_UPLOADS.filter(
+        (upload) => upload.channelId === searched.channelId
+      ).sort((a, b) => a.daysAgo - b.daysAgo)
+      return {
+        items: uploads.map((upload) => ({
+          videoId: upload.videoId,
+          publishedAt: new Date(Date.now() - upload.daysAgo * DAY_MS),
+        })),
+        nextPageToken: null,
+        total: uploads.length,
+      }
+    }
     const all = [
       ...this.uploads.map((upload) => upload.id),
       ...FAKE_PAST_UPLOADS.map((upload) => upload.id),
@@ -209,6 +234,39 @@ export class YouTubeFake implements YouTubeClient {
         },
       ]
     })
+  }
+
+  async publicVideos(_token: string, ids: string[]): Promise<PublicVideo[]> {
+    if (ids.length > 50) {
+      throw new AppError("INTERNAL", "videos.list takes at most 50 ids")
+    }
+    return ids.flatMap((videoId) => {
+      const upload = FAKE_SEARCH_UPLOADS.find(
+        (candidate) => candidate.videoId === videoId
+      )
+      if (!upload) return []
+      return [
+        {
+          videoId,
+          channelId: upload.channelId,
+          channelTitle: upload.channelTitle,
+          title: upload.title,
+          description: upload.description,
+          publishedAt: new Date(Date.now() - upload.daysAgo * DAY_MS),
+          durationMs: upload.durationMs,
+          views: upload.views,
+        },
+      ]
+    })
+  }
+
+  async channelsById(_token: string, ids: string[]): Promise<PublicChannel[]> {
+    if (ids.length > 50) {
+      throw new AppError("INTERNAL", "channels.list takes at most 50 ids")
+    }
+    return FAKE_SEARCH_CHANNELS.filter((channel) =>
+      ids.includes(channel.channelId)
+    ).map((channel) => ({ ...channel }))
   }
 
   async videoContentType(_token: string, videoId: string) {
