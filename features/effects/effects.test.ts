@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { coverCrop, planLayout, toPixels } from "../layout/geometry"
+import { coverCrop, FRAMES, planLayout, toPixels } from "../layout/geometry"
 import { FULL_FRAME, type LayoutInput } from "../layout/schema"
 import {
   activeEffect,
@@ -191,6 +191,18 @@ describe("frameAt", () => {
         { crop: fillPlan.crop, dest: { x: 0, y: 0, w: 1080, h: 1920 } },
       ],
     })
+  })
+
+  it("zooms inside the horizontal frame", () => {
+    const frame = frameAt(
+      fill,
+      { width: 1920, height: 1080 },
+      [zoom(0, 1_000)],
+      500,
+      FRAMES.horizontal
+    )
+    expect(frame.regions[0]!.dest).toEqual({ x: 0, y: 0, w: 1920, h: 1080 })
+    expect(frame.regions[0]!.crop.w).toBeCloseTo(1920 / 1.4)
   })
 
   it("focus switches to a full-frame webcam region", () => {

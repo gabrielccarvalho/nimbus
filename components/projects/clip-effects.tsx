@@ -5,7 +5,7 @@ import * as React from "react"
 import { useVideoPlayer } from "@/components/ui/video-player"
 import { zoomFocusAt } from "@/features/effects/frame"
 import type { ClipEffects } from "@/features/effects/schema"
-import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "@/features/layout/geometry"
+import { FRAMES, type OutputFrame } from "@/features/layout/geometry"
 import { useMessages } from "@/lib/i18n/client"
 import { cn } from "@/lib/utils"
 
@@ -14,6 +14,7 @@ import { editor } from "./messages/editor"
 
 export function ClipEffectsPreview({
   source,
+  frame = FRAMES.vertical,
   effects,
   selected,
   onEffectsChange,
@@ -24,6 +25,7 @@ export function ClipEffectsPreview({
   ...props
 }: Omit<React.ComponentProps<typeof ClipPreview>, "effects"> & {
   source: { width: number; height: number }
+  frame?: OutputFrame
   effects: ClipEffects | null
   selected: number | null
   onEffectsChange(effects: ClipEffects): void
@@ -40,10 +42,17 @@ export function ClipEffectsPreview({
     if (!effects || selectedEffect?.kind !== "zoom") return
     const rect = event.currentTarget.getBoundingClientRect()
     if (!rect.width || !rect.height) return
-    const focus = zoomFocusAt(props.layout, source, effects.events, currentMs, {
-      x: ((event.clientX - rect.left) / rect.width) * OUTPUT_WIDTH,
-      y: ((event.clientY - rect.top) / rect.height) * OUTPUT_HEIGHT,
-    })
+    const focus = zoomFocusAt(
+      props.layout,
+      source,
+      effects.events,
+      currentMs,
+      {
+        x: ((event.clientX - rect.left) / rect.width) * frame.width,
+        y: ((event.clientY - rect.top) / rect.height) * frame.height,
+      },
+      frame
+    )
     onEffectsChange({
       edited: true,
       events: effects.events.map((effect) =>
@@ -59,6 +68,7 @@ export function ClipEffectsPreview({
     >
       <ClipPreview
         effects={effects?.events}
+        frame={frame}
         className={previewClassName}
         {...props}
       />

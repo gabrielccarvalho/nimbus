@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { OUTPUT_HEIGHT, SPLIT_HEIGHTS } from "../layout/geometry"
+import { FRAMES, splitHeights, type OutputFrame } from "../layout/geometry"
 
 export const CAPTION_TOKENS = {
   background: "oklch(1 0 0)",
@@ -189,7 +189,8 @@ export function placeCaption(
 
 export function captionBaseline(
   style: Pick<CaptionStyle, "position"> & { positionY?: number },
-  layout: { mode: keyof typeof BASELINE; camPosition?: "top" | "bottom" }
+  layout: { mode: keyof typeof BASELINE; camPosition?: "top" | "bottom" },
+  frame: OutputFrame = FRAMES.vertical
 ) {
   if (style.position === "custom" && style.positionY !== undefined)
     return style.positionY
@@ -200,8 +201,8 @@ export function captionBaseline(
     layout.camPosition === "bottom" &&
     (layout.mode === "cam-top" || layout.mode === "split-50")
   ) {
-    const [cam] = SPLIT_HEIGHTS[layout.mode]
-    const camShare = cam / OUTPUT_HEIGHT
+    const [cam] = splitHeights(layout.mode, frame)
+    const camShare = cam / frame.height
     const within = (BASELINE[layout.mode] - camShare) / (1 - camShare)
     return within * (1 - camShare)
   }

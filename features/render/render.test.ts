@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 
 import { clipEffectsSchema } from "../effects/schema"
-import { planLayout } from "../layout/geometry"
+import { FRAMES, planLayout } from "../layout/geometry"
 import { FULL_FRAME } from "../layout/schema"
 import { hasRoomFor } from "@/lib/storage/disk"
 
@@ -169,6 +169,24 @@ describe("audioGraph", () => {
 })
 
 describe("verticalGraph", () => {
+  it("scales a fill clip to the horizontal frame", () => {
+    const fill = {
+      webcamRect: null,
+      gameplayRect: FULL_FRAME,
+      gameplayFocusX: 0.5,
+      mode: "no-cam-fill" as const,
+    }
+    expect(
+      verticalGraph({
+        plan: planLayout(fill, 1920, 1080, FRAMES.horizontal),
+        startMs: 0,
+        endMs: 1_000,
+        fps: 30,
+        frame: FRAMES.horizontal,
+      })
+    ).toContain("scale=1920:1080")
+  })
+
   it("builds cam-top with captions", async () => {
     const graph = verticalGraph({
       plan: planLayout(

@@ -1,6 +1,6 @@
 import type { TimeRange } from "../analysis/schema"
 import type { LayoutPlan, PixelRect } from "../layout/geometry"
-import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "../layout/geometry"
+import { FRAMES, type OutputFrame } from "../layout/geometry"
 import {
   DUCK_DB,
   DUCK_RAMP_MS,
@@ -152,6 +152,7 @@ export function verticalGraph({
   subtitles,
   audio,
   parts,
+  frame = FRAMES.vertical,
 }: {
   plan: LayoutPlan
   startMs: number
@@ -160,6 +161,7 @@ export function verticalGraph({
   subtitles?: Subtitles
   audio?: AudioPlan | null
   parts?: readonly TimeRange[] | null
+  frame?: OutputFrame
 }) {
   const { offsetMs } = seekFor(startMs)
   const from = seconds(offsetMs)
@@ -176,7 +178,7 @@ export function verticalGraph({
   if (plan.mode === "no-cam-blur-fill") {
     return [
       `${trim},split=2[bgsrc][fg]`,
-      `[bgsrc]${crop(plan.background)},scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT},boxblur=20:2,eq=brightness=-0.15,setsar=1[bg]`,
+      `[bgsrc]${crop(plan.background)},scale=${frame.width}:${frame.height},boxblur=20:2,eq=brightness=-0.15,setsar=1[bg]`,
       `[fg]scale=${plan.foreground.w}:${plan.foreground.h},setsar=1[fgs]`,
       `[bg][fgs]overlay=(W-w)/2:(H-h)/2,${tail}`,
       audioLines,
@@ -185,7 +187,7 @@ export function verticalGraph({
 
   if (plan.mode === "no-cam-fill") {
     return [
-      `${trim},${crop(plan.crop)},scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT},setsar=1,${tail}`,
+      `${trim},${crop(plan.crop)},scale=${frame.width}:${frame.height},setsar=1,${tail}`,
       audioLines,
     ].join(";\n")
   }
@@ -193,8 +195,8 @@ export function verticalGraph({
   const [top, bottom] = plan.regions
   return [
     `${trim},split=2[top_src][bottom_src]`,
-    `[top_src]${crop(top.crop)},scale=${OUTPUT_WIDTH}:${top.outHeight},setsar=1[top]`,
-    `[bottom_src]${crop(bottom.crop)},scale=${OUTPUT_WIDTH}:${bottom.outHeight},setsar=1[bottom]`,
+    `[top_src]${crop(top.crop)},scale=${frame.width}:${top.outHeight},setsar=1[top]`,
+    `[bottom_src]${crop(bottom.crop)},scale=${frame.width}:${bottom.outHeight},setsar=1[bottom]`,
     `[top][bottom]vstack=inputs=2,${tail}`,
     audioLines,
   ].join(";\n")

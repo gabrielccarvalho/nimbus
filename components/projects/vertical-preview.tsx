@@ -5,7 +5,7 @@ import * as React from "react"
 import { useVideoPlayer } from "@/components/ui/video-player"
 import { frameAt } from "@/features/effects/frame"
 import type { Effect } from "@/features/effects/schema"
-import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "@/features/layout/geometry"
+import { FRAMES, type OutputFrame } from "@/features/layout/geometry"
 import type { LayoutInput } from "@/features/layout/schema"
 import { cn } from "@/lib/utils"
 
@@ -17,16 +17,18 @@ function drawPreview(
   video: HTMLVideoElement,
   layout: LayoutInput,
   effects: readonly Effect[],
-  tMs: number
+  tMs: number,
+  frame: OutputFrame
 ) {
   const context = canvas.getContext("2d")
   if (!context || !video.videoWidth) return
-  const scale = canvas.width / OUTPUT_WIDTH
+  const scale = canvas.width / frame.width
   const { regions } = frameAt(
     layout,
     { width: video.videoWidth, height: video.videoHeight },
     effects,
-    tMs
+    tMs,
+    frame
   )
   context.fillStyle = "#000"
   context.fillRect(0, 0, canvas.width, canvas.height)
@@ -50,11 +52,14 @@ function drawPreview(
 export function VerticalPreviewCanvas({
   layout,
   effects = NO_EFFECTS,
+  frame = FRAMES.vertical,
   className,
+  style,
   ...props
 }: Omit<React.ComponentProps<"canvas">, "width" | "height"> & {
   layout: LayoutInput
   effects?: readonly Effect[]
+  frame?: OutputFrame
 }) {
   const { videoRef, currentMs } = useVideoPlayer()
   const canvasRef = React.useRef<HTMLCanvasElement>(null)
@@ -63,7 +68,8 @@ export function VerticalPreviewCanvas({
     const video = videoRef.current
     const canvas = canvasRef.current
     if (!video || !canvas) return
-    const draw = () => drawPreview(canvas, video, layout, effects, currentMs)
+    const draw = () =>
+      drawPreview(canvas, video, layout, effects, currentMs, frame)
     draw()
     video.addEventListener("loadeddata", draw)
     video.addEventListener("seeked", draw)
@@ -71,14 +77,15 @@ export function VerticalPreviewCanvas({
       video.removeEventListener("loadeddata", draw)
       video.removeEventListener("seeked", draw)
     }
-  }, [videoRef, layout, effects, currentMs])
+  }, [videoRef, layout, effects, currentMs, frame])
 
   return (
     <canvas
       ref={canvasRef}
       width={PREVIEW_WIDTH}
-      height={(PREVIEW_WIDTH * OUTPUT_HEIGHT) / OUTPUT_WIDTH}
-      className={cn("aspect-[9/16] w-full bg-black", className)}
+      height={(PREVIEW_WIDTH * frame.height) / frame.width}
+      className={cn("w-full bg-black", className)}
+      style={{ aspectRatio: `${frame.width} / ${frame.height}`, ...style }}
       {...props}
     />
   )

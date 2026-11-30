@@ -4,6 +4,7 @@ import {
   overlayFontSize,
   type TextOverlay,
 } from "./overlay"
+import { FRAMES } from "../layout/geometry"
 import type { CaptionLane, CaptionPage } from "./pages"
 import { assColor, CAPTION_FONTS, type CaptionStyle } from "./styles"
 
@@ -59,8 +60,8 @@ export function buildAss({
   lanes,
   style,
   overlays = [],
-  width = 1080,
-  height = 1920,
+  width = FRAMES.vertical.width,
+  height = FRAMES.vertical.height,
 }: {
   lanes: readonly CaptionLane[]
   style: CaptionStyle

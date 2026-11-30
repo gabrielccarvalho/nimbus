@@ -3,6 +3,7 @@ import * as React from "react"
 
 import { ui } from "@/components/ui/messages"
 import { OVERLAY_MARGIN_X, OVERLAY_TOP_Y } from "@/features/captions/overlay"
+import { FRAMES, type OutputFrame } from "@/features/layout/geometry"
 import { useMessages } from "@/lib/i18n/client"
 
 type CaptionPreviewWord = { text: string; startMs: number; endMs: number }
@@ -26,25 +27,29 @@ type CaptionPreviewStyle = {
   highlight: boolean
 }
 
-const FRAME_WIDTH = 1080
+const FrameContext = React.createContext<OutputFrame>(FRAMES.vertical)
 
-const units = (value: number) => `calc(${value} / ${FRAME_WIDTH} * 100cqw)`
+const unitsOf = (frame: OutputFrame) => (value: number) =>
+  `calc(${value} / ${frame.width} * 100cqw)`
 
 function CaptionPreview({
   className,
   children,
+  frame = FRAMES.vertical,
+  style,
   ...props
-}: React.ComponentProps<"div">) {
+}: React.ComponentProps<"div"> & { frame?: OutputFrame }) {
   return (
     <div
       data-slot="caption-preview"
       className={cn(
-        "@container relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-black",
+        "@container relative w-full overflow-hidden rounded-lg bg-black",
         className
       )}
+      style={{ aspectRatio: `${frame.width} / ${frame.height}`, ...style }}
       {...props}
     >
-      {children}
+      <FrameContext value={frame}>{children}</FrameContext>
     </div>
   )
 }
@@ -141,6 +146,7 @@ function CaptionPreviewText({
   maxBaseline?: number
   onBaselineChange?: (baseline: number) => void
 }) {
+  const units = unitsOf(React.useContext(FrameContext))
   const drag = useBaselineDrag({
     baseline,
     min: minBaseline,
@@ -229,7 +235,6 @@ function CaptionPreviewText({
   )
 }
 
-const FRAME_HEIGHT = 1920
 const OVERLAY_OUTLINE = 8
 
 function CaptionPreviewOverlay({
@@ -250,6 +255,8 @@ function CaptionPreviewOverlay({
   color: string
   outlineColor: string
 }) {
+  const frame = React.useContext(FrameContext)
+  const units = unitsOf(frame)
   return (
     <div
       data-slot="caption-preview-overlay"
@@ -263,7 +270,7 @@ function CaptionPreviewOverlay({
         top:
           position === "center"
             ? "50%"
-            : `${(OVERLAY_TOP_Y / FRAME_HEIGHT) * 100}%`,
+            : `${(OVERLAY_TOP_Y / frame.height) * 100}%`,
         left: units(OVERLAY_MARGIN_X),
         right: units(OVERLAY_MARGIN_X),
         fontFamily,

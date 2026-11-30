@@ -20,7 +20,7 @@ import { captionBaseline, resolveCaptionStyle } from "../../captions/styles"
 import { clipParts, timelineItems } from "../../clips/parts"
 import { clipRepository } from "../../clips/repository"
 import type { JobHandler } from "../../jobs/worker-loop"
-import { OUTPUT_HEIGHT, OUTPUT_WIDTH, planLayout } from "../../layout/geometry"
+import { FRAMES, planLayout } from "../../layout/geometry"
 import { renderableLayout } from "../../layout/schema"
 import { planAudio } from "../../music/envelope"
 import { musicRepository } from "../../music/repository"
@@ -238,8 +238,8 @@ export const renderClipStep: JobHandler = async ({
     mime: "video/mp4",
     bytes: (await storage.stat(outputKey))?.bytes ?? 0,
     durationMs,
-    width: OUTPUT_WIDTH,
-    height: OUTPUT_HEIGHT,
+    width: FRAMES.vertical.width,
+    height: FRAMES.vertical.height,
     fps,
     codec: encoder,
   })

@@ -1,9 +1,9 @@
 import {
   coverCrop,
-  OUTPUT_HEIGHT,
-  OUTPUT_WIDTH,
+  FRAMES,
   planLayout,
   toPixels,
+  type OutputFrame,
 } from "../layout/geometry"
 import { usesWebcam, type LayoutInput } from "../layout/schema"
 import type { Effect } from "./schema"
@@ -31,7 +31,12 @@ export type Frame = { regions: FrameRegion[] }
 
 type Planned = FrameRegion & { zoomable: boolean }
 
-const FULL_OUTPUT = { x: 0, y: 0, w: OUTPUT_WIDTH, h: OUTPUT_HEIGHT }
+const fullOutput = (frame: OutputFrame) => ({
+  x: 0,
+  y: 0,
+  w: frame.width,
+  h: frame.height,
+})
 
 const clamp = (n: number, min: number, max: number) =>
   Math.min(Math.max(n, min), max)
@@ -53,26 +58,27 @@ export function activeEffect<K extends Effect["kind"]>(
 
 function baseRegions(
   layout: LayoutInput,
-  source: { width: number; height: number }
+  source: { width: number; height: number },
+  frame: OutputFrame = FRAMES.vertical
 ): Planned[] {
-  const plan = planLayout(layout, source.width, source.height)
+  const plan = planLayout(layout, source.width, source.height, frame)
   if (plan.mode === "no-cam-fill") {
-    return [{ crop: plan.crop, dest: FULL_OUTPUT, zoomable: true }]
+    return [{ crop: plan.crop, dest: fullOutput(frame), zoomable: true }]
   }
   if (plan.mode === "no-cam-blur-fill") {
     const { w, h } = plan.foreground
     return [
       {
         crop: plan.background,
-        dest: FULL_OUTPUT,
+        dest: fullOutput(frame),
         blur: true,
         zoomable: false,
       },
       {
         crop: { x: 0, y: 0, w: source.width, h: source.height },
         dest: {
-          x: Math.floor((OUTPUT_WIDTH - w) / 2),
-          y: Math.floor((OUTPUT_HEIGHT - h) / 2),
+          x: Math.floor((frame.width - w) / 2),
+          y: Math.floor((frame.height - h) / 2),
           w,
           h,
         },
@@ -84,12 +90,12 @@ function baseRegions(
   return [
     {
       crop: top.crop,
-      dest: { x: 0, y: 0, w: OUTPUT_WIDTH, h: top.outHeight },
+      dest: { x: 0, y: 0, w: frame.width, h: top.outHeight },
       zoomable: top.content === "gameplay",
     },
     {
       crop: bottom.crop,
-      dest: { x: 0, y: top.outHeight, w: OUTPUT_WIDTH, h: bottom.outHeight },
+      dest: { x: 0, y: top.outHeight, w: frame.width, h: bottom.outHeight },
       zoomable: bottom.content === "gameplay",
     },
   ]
@@ -97,9 +103,10 @@ function baseRegions(
 
 export function zoomRegion(
   layout: LayoutInput,
-  source: { width: number; height: number }
+  source: { width: number; height: number },
+  frame: OutputFrame = FRAMES.vertical
 ): FloatRect {
-  const crop = baseRegions(layout, source).find(
+  const crop = baseRegions(layout, source, frame).find(
     (region) => region.zoomable
   )?.crop
   if (!crop) return { x: 0, y: 0, w: 1, h: 1 }
@@ -162,7 +169,8 @@ function focusRegion(
   layout: LayoutInput,
   source: { width: number; height: number },
   events: readonly Effect[],
-  tMs: number
+  tMs: number,
+  frame: OutputFrame
 ): Planned | undefined {
   const focus = activeEffect(events, "focus", tMs)
   if (!focus || !usesWebcam(layout.mode) || !layout.webcamRect) return
@@ -174,10 +182,10 @@ function focusRegion(
         source.width,
         source.height
       ),
-      OUTPUT_WIDTH / OUTPUT_HEIGHT,
+      frame.width / frame.height,
       game ? layout.gameplayFocusX : undefined
     ),
-    dest: FULL_OUTPUT,
+    dest: fullOutput(frame),
     zoomable: game,
   }
 }
@@ -186,13 +194,14 @@ export function frameAt(
   layout: LayoutInput,
   source: { width: number; height: number },
   events: readonly Effect[],
-  tMs: number
+  tMs: number,
+  frame: OutputFrame = FRAMES.vertical
 ): Frame {
   const shake = activeEffect(events, "shake", tMs)
   const zoom = activeEffect(events, "zoom", tMs)
-  const focus = focusRegion(layout, source, events, tMs)
+  const focus = focusRegion(layout, source, events, tMs, frame)
   return {
-    regions: (focus ? [focus] : baseRegions(layout, source)).map(
+    regions: (focus ? [focus] : baseRegions(layout, source, frame)).map(
       ({ zoomable, ...region }) => {
         const zoomed =
           zoom && zoomable
@@ -212,17 +221,18 @@ export function zoomFocusAt(
   source: { width: number; height: number },
   events: readonly Effect[],
   tMs: number,
-  point: { x: number; y: number }
+  point: { x: number; y: number },
+  frame: OutputFrame = FRAMES.vertical
 ): { x: number; y: number } {
-  const focus = focusRegion(layout, source, events, tMs)
-  const planned = focus?.zoomable ? [focus] : baseRegions(layout, source)
+  const focus = focusRegion(layout, source, events, tMs, frame)
+  const planned = focus?.zoomable ? [focus] : baseRegions(layout, source, frame)
   const index = planned.findIndex((region) => region.zoomable)
   const gameplay = planned[index]
   if (!gameplay) return { x: 0.5, y: 0.5 }
   const { crop, dest } =
     focus && !focus.zoomable
       ? gameplay
-      : frameAt(layout, source, events, tMs).regions[index]!
+      : frameAt(layout, source, events, tMs, frame).regions[index]!
   const sourceX = crop.x + ((point.x - dest.x) / dest.w) * crop.w
   const sourceY = crop.y + ((point.y - dest.y) / dest.h) * crop.h
   return {

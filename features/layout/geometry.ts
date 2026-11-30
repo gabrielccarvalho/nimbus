@@ -5,13 +5,29 @@ import {
   type Rect,
   type WebcamLayoutMode,
 } from "./schema"
+import type { ClipFormat } from "../clips/schema"
 
-export const OUTPUT_WIDTH = 1080
-export const OUTPUT_HEIGHT = 1920
+export type OutputFrame = { width: number; height: number }
+
+export const FRAMES: Record<ClipFormat, OutputFrame> = {
+  vertical: { width: 1080, height: 1920 },
+  horizontal: { width: 1920, height: 1080 },
+}
+
+export const OUTPUT_WIDTH = FRAMES.vertical.width
+export const OUTPUT_HEIGHT = FRAMES.vertical.height
 
 export const SPLIT_HEIGHTS: Record<WebcamLayoutMode, [number, number]> = {
   "cam-top": [672, 1248],
   "split-50": [960, 960],
+}
+
+export function splitHeights(
+  mode: WebcamLayoutMode,
+  frame: OutputFrame = FRAMES.vertical
+): [number, number] {
+  const cam = even((SPLIT_HEIGHTS[mode][0] * frame.height) / OUTPUT_HEIGHT)
+  return [cam, frame.height - cam]
 }
 
 export type PixelRect = { x: number; y: number; w: number; h: number }
@@ -73,7 +89,8 @@ export type LayoutPlan =
 export function planLayout(
   layout: LayoutInput,
   width: number,
-  height: number
+  height: number,
+  frame: OutputFrame = FRAMES.vertical
 ): LayoutPlan {
   const full = { x: 0, y: 0, w: evenFloor(width), h: evenFloor(height) }
   if (layout.mode === "no-cam-fill") {
@@ -81,25 +98,25 @@ export function planLayout(
       mode: "no-cam-fill",
       crop: coverCrop(
         toPixels(layout.gameplayRect, width, height),
-        OUTPUT_WIDTH / OUTPUT_HEIGHT,
+        frame.width / frame.height,
         layout.gameplayFocusX
       ),
     }
   }
   if (!usesWebcam(layout.mode) || !layout.webcamRect) {
-    const scale = Math.min(OUTPUT_WIDTH / width, OUTPUT_HEIGHT / height)
+    const scale = Math.min(frame.width / width, frame.height / height)
     return {
       mode: "no-cam-blur-fill",
-      background: coverCrop(full, OUTPUT_WIDTH / OUTPUT_HEIGHT),
+      background: coverCrop(full, frame.width / frame.height),
       foreground: { w: even(width * scale), h: even(height * scale) },
     }
   }
-  const [camHeight, gameplayHeight] = SPLIT_HEIGHTS[layout.mode]
+  const [camHeight, gameplayHeight] = splitHeights(layout.mode, frame)
   const cam = {
     content: "webcam" as const,
     crop: coverCrop(
       toPixels(layout.webcamRect, width, height),
-      OUTPUT_WIDTH / camHeight
+      frame.width / camHeight
     ),
     outHeight: camHeight,
   }
@@ -107,7 +124,7 @@ export function planLayout(
     content: "gameplay" as const,
     crop: coverCrop(
       toPixels(layout.gameplayRect, width, height),
-      OUTPUT_WIDTH / gameplayHeight,
+      frame.width / gameplayHeight,
       layout.gameplayFocusX
     ),
     outHeight: gameplayHeight,

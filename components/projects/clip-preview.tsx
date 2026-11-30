@@ -17,6 +17,7 @@ import {
   type CaptionStyle,
 } from "@/features/captions/styles"
 import type { Effect } from "@/features/effects/schema"
+import { FRAMES, type OutputFrame } from "@/features/layout/geometry"
 import type { LayoutInput } from "@/features/layout/schema"
 import { useMessages } from "@/lib/i18n/client"
 
@@ -40,6 +41,7 @@ export function ClipLoop({
 export function ClipPreview({
   layout,
   effects,
+  frame = FRAMES.vertical,
   lanes,
   startMs,
   captionStyle,
@@ -50,6 +52,7 @@ export function ClipPreview({
 }: {
   layout: LayoutInput
   effects?: readonly Effect[]
+  frame?: OutputFrame
   lanes: readonly CaptionLane<number | null>[]
   startMs: number
   captionStyle: CaptionStyle
@@ -67,11 +70,13 @@ export function ClipPreview({
     <CaptionPreview
       role={placeable ? "group" : "img"}
       aria-label={t.label}
+      frame={frame}
       className={className}
     >
       <VerticalPreviewCanvas
         layout={layout}
         effects={effects}
+        frame={frame}
         aria-hidden
         className="absolute inset-0 size-full"
       />
@@ -82,7 +87,9 @@ export function ClipPreview({
             pages={lane.pages}
             currentMs={clipMs}
             captionStyle={style}
-            baseline={lane.baseline ?? captionBaseline(captionStyle, layout)}
+            baseline={
+              lane.baseline ?? captionBaseline(captionStyle, layout, frame)
+            }
             onBaselineChange={
               onBaselineChange &&
               ((baseline) => onBaselineChange(index, baseline))

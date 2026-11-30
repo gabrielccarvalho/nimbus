@@ -4,6 +4,7 @@ import { detectOverlayRect, type GrayFrame } from "./border-heuristic"
 import { combineDetection, webcamFromFace } from "./detection"
 import {
   coverCrop,
+  FRAMES,
   fitRectToAspect,
   gameplayBox,
   gameplaySlotAspect,
@@ -169,6 +170,14 @@ const base = {
 }
 
 describe("layout geometry", () => {
+  it("covers a 4:3 source to a horizontal frame", () => {
+    const fill = { ...base, mode: "no-cam-fill" as const }
+    expect(planLayout(fill, 1440, 1080, FRAMES.horizontal)).toMatchObject({
+      mode: "no-cam-fill",
+      crop: { x: 0, y: 134, w: 1440, h: 810 },
+    })
+  })
+
   it("converts to even pixels inside the frame", () => {
     expect(
       toPixels({ x: 0.7833, y: 0.7704, w: 0.2, h: 0.2 }, 1920, 1080)

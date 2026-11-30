@@ -69,7 +69,7 @@ export const renderEditStep: JobHandler = async ({
   const storage = getStorage()
   await assertDiskSpace(
     env.SCRATCH_DIR,
-    estimateRenderBytes(outputMs, width * height) +
+    estimateRenderBytes(outputMs, { width, height }) +
       storage.localCopyCost(source.bytes)
   )
 

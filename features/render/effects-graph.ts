@@ -5,6 +5,7 @@ import {
   type FrameRegion,
 } from "../effects/frame"
 import type { Effect } from "../effects/schema"
+import { FRAMES, type OutputFrame } from "../layout/geometry"
 import { usesWebcam, type LayoutInput } from "../layout/schema"
 import type { TimeRange } from "../analysis/schema"
 import type { AudioPlan } from "../music/envelope"
@@ -26,6 +27,7 @@ type EffectsInput = {
   startMs: number
   endMs: number
   fps: number
+  frame?: OutputFrame
 }
 
 type Placement = { w: number; h: number; x: number; y: number }
@@ -53,10 +55,10 @@ function slotsAt(
   tMs: number,
   events = input.events
 ): FrameRegion[] {
-  const { layout, source } = input
+  const { layout, source, frame = FRAMES.vertical } = input
   const unfocused = events.filter((event) => event.kind !== "focus")
   return [
-    ...frameAt(layout, source, unfocused, tMs).regions,
+    ...frameAt(layout, source, unfocused, tMs, frame).regions,
     ...focusTargets(input).flatMap((target) => {
       const focus: Effect = {
         kind: "focus",
@@ -64,7 +66,7 @@ function slotsAt(
         endMs: tMs + 1,
         target,
       }
-      return frameAt(layout, source, [focus, ...unfocused], tMs).regions
+      return frameAt(layout, source, [focus, ...unfocused], tMs, frame).regions
     }),
   ]
 }
