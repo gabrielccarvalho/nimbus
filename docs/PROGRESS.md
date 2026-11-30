@@ -573,14 +573,41 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Player with two video elements and music routed to the active part
 - [x] Editor: 16:9 stage, Shots lane, Shot inspector, `{` and `}`; layout, focus and Auto effects hidden
 - [x] End to end: approve and render a three-file clip, ADR and docs
-- [ ] Before step 2 (AI project): adapt the single-recording consumers to horizontal clips: the exclusion in `features/pipeline/steps/select.ts`, the review list in `components/projects/clips-review.tsx`, `features/insights/service.ts` and the `publications.clipParts` type in `lib/db/schema.ts`
-- [ ] Before step 2: the Shots lane mounts one `<video preload="metadata">` per shot; load thumbnails only for visible blocks, or one frame per file, before 300-shot clips ship
-- [ ] Before step 2: an unrendered horizontal clip shows a blank card in the clips grid
+- [x] Before step 2 (AI project): adapt the single-recording consumers to horizontal clips: the exclusion in `features/pipeline/steps/select.ts`, the review list in `components/projects/clips-review.tsx`, `features/insights/service.ts` and the `publications.clipParts` type in `lib/db/schema.ts`
+- [x] Before step 2: the Shots lane mounts one `<video preload="metadata">` per shot; load thumbnails only for visible blocks, or one frame per file, before 300-shot clips ship
+- [x] Before step 2: an unrendered horizontal clip shows a blank card in the clips grid
 - [ ] Safari: seeking before metadata loads on the second element
 - [ ] The hidden idle element doesn't flash at a cut
 - [ ] iOS: `play()` on the second element after a cut
 - [ ] Shot thumbnails with `#t=` on real footage
 - [ ] The brief music pause after a swap is acceptable
+
+### Phase 55: AI video research and script (ADR-0099 to ADR-0102)
+
+- [x] Horizontal clips kept out of the recording-only consumers: selection, the review list, insights and `publications.clipParts`
+- [x] Shot thumbnails mount only in view; a horizontal clip's card shows its first shot
+- [x] `projects.kind` (`stream` | `ai`), `projects.brief` and the `researching`, `awaiting_angle`, `scripting`, `awaiting_script` and `voicing` statuses, kept per kind in `assertTransition`
+- [x] AI videos metered per month (Free 1, Creator 4, Studio 15, Admin unlimited), Free capped at 5 minutes, a failed run before the draft given back
+- [x] YouTube search through yt-dlp `ytsearch` and subtitles; public stats from `videos.list`, `channels.list` and `playlistItems.list` booked against the daily quota
+- [x] Outlier score against the channel's median recent upload, both age-corrected
+- [x] Scenes, their edits and a length estimate per language (`SPEECH_RATES`)
+- [x] `ai_research` and versioned `ai_scripts`, the AI video charged on Go and refunded once
+- [x] `AiWriter` port: queries, angles and a streamed script from Claude, with a fake for tests and e2e
+- [x] Create an AI video and run research, with two free re-runs
+- [x] Pick an angle, write the script, save edits with a version, Go
+- [x] AI video in the sidebar and the brief form at `/ai/new`
+- [x] Research page with outliers and angles
+- [x] Script page with scene edits, a live length and Go
+- [x] End to end: sidebar, brief, research, an angle, a saved script edit, Go, the voicing stub fails and the AI video comes back on the plan page
+- [ ] Step 3 replaces the voicing stub; until then Go fails and refunds, so don't deploy this phase to the hosted app alone
+- [ ] Research detail `waitingForBrowser`: hosted research can't yet tell the person to open their browser with the extension
+- [ ] Real `ytsearch` and subtitles through the extension relay
+- [ ] Real Claude output: the prompts, and whether a 15-minute script fits the 64k-token stream
+- [ ] `write_script`'s 30-minute stall timeout is a stopgap; the fix is liveness on stream events
+- [ ] `saveEdit` updates in place don't bump the version, so a fast Research → Script remount can overwrite the save sent on unmount
+- [ ] Tune the outlier constants and the speech rates on real runs
+- [ ] Step 3: `recoverExpired` marks exhausted jobs failed without `onFinalFailure`, so a stalled voice job would never refund
+- [ ] Step 3: `retryProject` from `voicing` doesn't check the plan's length cap again
 
 ### Phase 50: Link previews (ADR-0091)
 
@@ -590,6 +617,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 ### Not verified
 
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
+- AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.
 
 - Joined clips on a real recording: rendering was checked with real ffmpeg on the 20 s fixture, and the editor through component tests, not by hand in a browser. How long the preview stalls at a cut on a multi-hour proxy is unknown.
 - Whether Claude proposes good joined clips: the prompt change was tested against parsing and post-processing only, no real selection was run.
