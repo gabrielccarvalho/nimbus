@@ -57,7 +57,13 @@ import type {
   SuggestionStatus,
 } from "@/features/insights/schema"
 import type { RetentionPoint } from "@/features/publishing/stats"
-import type { AiBrief } from "@/features/ai/schema"
+import type {
+  AiBrief,
+  Angle,
+  Outlier,
+  Scene,
+  ScriptOrigin,
+} from "@/features/ai/schema"
 import type {
   AssetKind,
   AudioTrack,
@@ -292,6 +298,38 @@ export const signals = pgTable("signals", {
   cuts: jsonb("cuts").$type<number[]>().notNull().default([]),
   ...timestamps,
 })
+
+export const aiResearch = pgTable("ai_research", {
+  id: text("id").primaryKey(),
+  projectId: text("project_id")
+    .notNull()
+    .unique()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  queries: jsonb("queries").$type<string[]>().notNull(),
+  outliers: jsonb("outliers").$type<Outlier[]>().notNull(),
+  angles: jsonb("angles").$type<Angle[]>().notNull(),
+  chosenAngle: integer("chosen_angle"),
+  runs: integer("runs").notNull().default(0),
+  ...timestamps,
+})
+
+export const aiScripts = pgTable(
+  "ai_scripts",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    version: integer("version").notNull(),
+    angleIndex: integer("angle_index").notNull(),
+    origin: text("origin").$type<ScriptOrigin>().notNull(),
+    scenes: jsonb("scenes").$type<Scene[]>().notNull(),
+    approvedAt: timestamptz("approved_at"),
+    usageEventId: text("usage_event_id"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("ai_scripts_version_idx").on(t.projectId, t.version)]
+)
 
 export const clips = pgTable(
   "clips",

@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { aiRepository } from "@/features/ai/repository"
+import type { Angle, Scene } from "@/features/ai/schema"
 import { signalsRepository } from "@/features/analysis/repository"
 import { clipRepository } from "@/features/clips/repository"
 import {
@@ -8,6 +10,7 @@ import {
   projectRepository,
 } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
+import { cancelProject } from "@/features/projects/service"
 import { settingsRepository } from "@/features/settings/repository"
 import { defaultAppSettings } from "@/features/settings/schema"
 import { transcriptRepository } from "@/features/transcription/repository"
@@ -236,6 +239,137 @@ describe("transcript and signals repositories", () => {
     })
     expect((await signalsRepository(env.db).get(project.id))?.loudness).toEqual(
       [-20, -18]
+    )
+  })
+})
+
+describe("aiRepository", () => {
+  const scene = (narration: string): Scene => ({
+    id: crypto.randomUUID(),
+    narration,
+    visual: "A city skyline at night",
+    searchTerms: ["city night"],
+  })
+  const angle: Angle = {
+    title: "The leak",
+    hook: "Nobody expected this",
+    structure: ["Setup", "Leak", "Fallout"],
+    why: "It outperformed the channel",
+    evidence: ["abc"],
+  }
+
+  async function aiProject() {
+    const project = await projectRepository(env.db).create({
+      name: "GTA 6",
+      settings: defaultProjectSettings,
+      kind: "ai",
+      brief: { topic: "GTA 6", lengthMinutes: 5, language: "en" },
+    })
+    return project.id
+  }
+
+  it("versions scripts: Claude's stay, edits collapse into one version", async () => {
+    const projectId = await aiProject()
+    const repo = aiRepository(env.db)
+    await repo.addScript(projectId, {
+      angleIndex: 1,
+      origin: "claude",
+      scenes: [scene("a")],
+    })
+    await repo.saveEdit(projectId, [scene("a edited")])
+    await repo.saveEdit(projectId, [scene("a edited twice")])
+    const latest = await repo.latestScript(projectId)
+    expect(latest).toMatchObject({ version: 2, origin: "edit", angleIndex: 1 })
+    expect(latest!.scenes[0]!.narration).toBe("a edited twice")
+
+    await repo.addScript(projectId, {
+      angleIndex: 0,
+      origin: "claude",
+      scenes: [scene("b")],
+    })
+    expect(await repo.latestScript(projectId)).toMatchObject({
+      version: 3,
+      origin: "claude",
+    })
+    expect(await repo.countScripts(projectId, "claude")).toBe(2)
+  })
+
+  it("starts a new edit version once the latest is approved, and tracks its charge", async () => {
+    const projectId = await aiProject()
+    const repo = aiRepository(env.db)
+    await repo.addScript(projectId, {
+      angleIndex: 0,
+      origin: "claude",
+      scenes: [scene("a")],
+    })
+    await repo.saveEdit(projectId, [scene("edited")])
+    const edit = await repo.latestScript(projectId)
+    await repo.approve(edit!.id, "event-1")
+    expect(await repo.chargedScript(projectId)).toMatchObject({
+      id: edit!.id,
+      usageEventId: "event-1",
+      approvedAt: expect.any(Date),
+    })
+
+    await repo.saveEdit(projectId, [scene("after approval")])
+    expect(await repo.latestScript(projectId)).toMatchObject({
+      version: 3,
+      origin: "edit",
+      approvedAt: null,
+    })
+    expect(await repo.chargedScript(projectId)).toMatchObject({ version: 2 })
+
+    await repo.clearCharge(edit!.id)
+    expect(await repo.chargedScript(projectId)).toBeUndefined()
+  })
+
+  it("counts research runs and resets the chosen angle", async () => {
+    const projectId = await aiProject()
+    const repo = aiRepository(env.db)
+    const research = { queries: ["gta 6"], outliers: [], angles: [angle] }
+    expect(await repo.saveResearch(projectId, research)).toMatchObject({
+      runs: 1,
+      chosenAngle: null,
+    })
+    await repo.chooseAngle(projectId, 0)
+    expect((await repo.getResearch(projectId))?.chosenAngle).toBe(0)
+    await repo.saveResearch(projectId, { ...research, queries: ["gta vi"] })
+    expect(await repo.getResearch(projectId)).toMatchObject({
+      runs: 2,
+      chosenAngle: null,
+      queries: ["gta vi"],
+      angles: [angle],
+    })
+  })
+
+  it("removes research and scripts with the project", async () => {
+    const projectId = await aiProject()
+    const repo = aiRepository(env.db)
+    await repo.saveResearch(projectId, {
+      queries: ["gta 6"],
+      outliers: [],
+      angles: [angle],
+    })
+    await repo.addScript(projectId, {
+      angleIndex: 0,
+      origin: "claude",
+      scenes: [scene("a")],
+    })
+    await projectRepository(env.db).delete(projectId)
+    expect(await repo.getResearch(projectId)).toBeUndefined()
+    expect(await repo.latestScript(projectId)).toBeUndefined()
+  })
+
+  it("cancels research back to the angles it already has", async () => {
+    const projectId = await aiProject()
+    await aiRepository(env.db).saveResearch(projectId, {
+      queries: ["gta 6"],
+      outliers: [],
+      angles: [angle],
+    })
+    await cancelProject(env.db, projectId)
+    expect((await projectRepository(env.db).getOrThrow(projectId)).status).toBe(
+      "awaiting_angle"
     )
   })
 })

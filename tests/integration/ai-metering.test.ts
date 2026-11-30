@@ -1,10 +1,22 @@
 import { eq } from "drizzle-orm"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { aiVideosLeft, assertAiVideoAllowance } from "@/features/ai/metering"
+import {
+  aiVideosLeft,
+  assertAiVideoAllowance,
+  chargeAiVideo,
+  refundAiVideo,
+} from "@/features/ai/metering"
+import { aiRepository } from "@/features/ai/repository"
 import { accountRepository } from "@/features/accounts/repository"
 import { usagePeriod, type PlanId } from "@/features/accounts/schema"
 import { recordUsage } from "@/features/accounts/usage"
+import { projectRepository } from "@/features/projects/repository"
+import {
+  defaultProjectSettings,
+  type ProjectStatus,
+} from "@/features/projects/schema"
+import { withTransaction } from "@/lib/db"
 import { user, workspaces } from "@/lib/db/schema"
 
 import { createTestEnv, type TestEnv } from "../utils/test-env"
@@ -101,5 +113,93 @@ describe("AI video allowance", () => {
       end
     )
     expect(totals.claudeRuns).toBe(1)
+  })
+})
+
+async function seedAwaitingScript(plan: PlanId = "free") {
+  const workspaceId = await workspaceOn(plan)
+  const projects = projectRepository(env.db)
+  const created = await projects.create({
+    workspaceId,
+    name: "GTA 6",
+    settings: defaultProjectSettings,
+    kind: "ai",
+    brief: { topic: "GTA 6", lengthMinutes: 5, language: "en" },
+  })
+  const steps: ProjectStatus[] = [
+    "awaiting_angle",
+    "scripting",
+    "awaiting_script",
+  ]
+  for (const status of steps) {
+    await projects.transition(created.id, status)
+  }
+  const script = await aiRepository(env.db).addScript(created.id, {
+    angleIndex: 0,
+    origin: "claude",
+    scenes: [
+      {
+        id: "s1",
+        narration: "The trailer broke every record.",
+        visual: "Trailer view counter",
+        searchTerms: ["gta 6 trailer"],
+      },
+    ],
+  })
+  const project = await projects.getOrThrow(created.id)
+  return { project, scriptId: script.id, workspaceId }
+}
+
+describe("charging an AI video", () => {
+  afterEach(() => vi.useRealTimers())
+
+  it("records one AI video and stamps the script with it", async () => {
+    const { project, scriptId, workspaceId } = await seedAwaitingScript()
+    await withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
+    const charged = await aiRepository(env.db).chargedScript(project.id)
+    expect(charged).toMatchObject({
+      id: scriptId,
+      approvedAt: expect.any(Date),
+      usageEventId: expect.any(String),
+    })
+    expect(await aiVideosLeft(env.db, workspaceId)).toBe(0)
+  })
+
+  it("re-checks the allowance when it charges", async () => {
+    const { project, scriptId, workspaceId } = await seedAwaitingScript()
+    await recordUsage(env.db, { id: null, workspaceId }, "ai_video", 1)
+    await expect(
+      withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
+    ).rejects.toThrow("You've used your plan's 1 AI videos for this month")
+    expect(await aiRepository(env.db).chargedScript(project.id)).toBeUndefined()
+  })
+
+  it("answers NOT_FOUND for another project's script", async () => {
+    const mine = await seedAwaitingScript()
+    const other = await seedAwaitingScript()
+    await expect(
+      withTransaction(env.db, (tx) =>
+        chargeAiVideo(tx, mine.project, other.scriptId)
+      )
+    ).rejects.toMatchObject({ code: "NOT_FOUND" })
+    expect(await aiVideosLeft(env.db, mine.workspaceId)).toBe(1)
+  })
+
+  it("gives a failed run's AI video back in the month it was charged", async () => {
+    const { project, scriptId, workspaceId } = await seedAwaitingScript()
+    vi.setSystemTime(new Date("2026-11-30T23:59:00Z"))
+    await withTransaction(env.db, (tx) => chargeAiVideo(tx, project, scriptId))
+    vi.setSystemTime(new Date("2026-12-01T00:01:00Z"))
+    await refundAiVideo(env.db, project.id)
+    await refundAiVideo(env.db, project.id)
+    const totals = (from: string, to: string) =>
+      accountRepository(env.db).usageTotals(
+        workspaceId,
+        new Date(from),
+        new Date(to)
+      )
+    expect((await totals("2026-11-01", "2026-12-01")).aiVideos).toBe(0)
+    expect((await totals("2026-12-01", "2027-01-01")).aiVideos).toBe(0)
+    expect(await aiRepository(env.db).chargedScript(project.id)).toBeUndefined()
   })
 })

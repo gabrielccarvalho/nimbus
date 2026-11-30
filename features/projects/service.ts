@@ -6,6 +6,7 @@ import { logger } from "@/lib/logger"
 import { storageKeys, type StorageAdapter } from "@/lib/storage"
 
 import { assertRenderAllowance } from "../accounts/usage"
+import { aiRepository } from "../ai/repository"
 import { clipRepository } from "../clips/repository"
 import { jobQueue } from "../jobs/queue"
 import { jobTypes } from "../jobs/schema"
@@ -61,8 +62,12 @@ export async function cancelProject(db: Db, projectId: string) {
   if (!isRunning(project.status)) {
     throw new AppError("CONFLICT", "Nothing is running for this project")
   }
+  const research =
+    project.kind === "ai"
+      ? await aiRepository(db).getResearch(projectId)
+      : undefined
   const target = cancelTarget(project.kind, project.status, {
-    hasAngles: false,
+    hasAngles: (research?.angles.length ?? 0) > 0,
   })
   await withTransaction(db, async (tx) => {
     await jobQueue(tx).cancelForProject(

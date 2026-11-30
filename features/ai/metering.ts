@@ -1,10 +1,16 @@
 import "server-only"
 
-import type { Db } from "@/lib/db"
+import { sql } from "drizzle-orm"
+
+import { withTransaction, type Db } from "@/lib/db"
+import { AppError } from "@/lib/errors"
 
 import { aiVideosError } from "../accounts/limits"
 import { accountRepository } from "../accounts/repository"
 import { planFor, usagePeriod } from "../accounts/schema"
+import { recordUsage } from "../accounts/usage"
+import { projectRepository, type Project } from "../projects/repository"
+import { aiRepository } from "./repository"
 
 export const FREE_RESEARCH_RERUNS = 2
 
@@ -37,4 +43,39 @@ export async function assertAiVideoAllowance(db: Db, workspaceId: string) {
   if (!state) return
   const error = aiVideosError(state.plan, state.used)
   if (error) throw error
+}
+
+export async function chargeAiVideo(
+  tx: Db,
+  project: Project,
+  scriptId: string
+) {
+  const ai = aiRepository(tx)
+  if (!(await ai.getScript(project.id, scriptId))) {
+    throw new AppError("NOT_FOUND", "Script not found")
+  }
+  if (project.workspaceId) {
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtext(${`ai-video:${project.workspaceId}`}))`
+    )
+    await assertAiVideoAllowance(tx, project.workspaceId)
+  }
+  const eventId = await recordUsage(tx, project, "ai_video", 1)
+  await ai.approve(scriptId, eventId ?? null)
+}
+
+export async function refundAiVideo(db: Db, projectId: string) {
+  const project = await projectRepository(db).getOrThrow(projectId)
+  await withTransaction(db, async (tx) => {
+    const ai = aiRepository(tx)
+    const script = await ai.chargedScript(projectId)
+    if (!script?.usageEventId) return
+    if (project.workspaceId) {
+      await accountRepository(tx).deleteUsage({
+        workspaceId: project.workspaceId,
+        id: script.usageEventId,
+      })
+    }
+    await ai.clearCharge(script.id)
+  })
 }

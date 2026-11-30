@@ -75,6 +75,7 @@ const projects: Record<string, string> = {
   "Invalid upload parts": "Partes do envio inválidas",
   "This upload is already complete": "Este envio já foi concluído",
   "Nothing has been rendered yet": "Nada foi renderizado ainda",
+  "Script not found": "Roteiro não encontrado",
 }
 
 const downloads: Record<string, string> = {
