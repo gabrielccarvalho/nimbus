@@ -17,6 +17,8 @@ export const editor = defineMessages({
       backToClips: "Back to clips",
       clipOf: (index: number, count: number) => `Clip ${index} of ${count}`,
       parts: (count: number, duration: string) => `${count} parts, ${duration}`,
+      shots: (count: number, duration: string) =>
+        `${count} ${plural("en-US", count, { one: "shot", other: "shots" })} · ${duration}`,
       previousClip: "Previous clip",
       nextClip: "Next clip",
       decision: "Review decision",
@@ -78,6 +80,8 @@ export const editor = defineMessages({
       setStart: "Set start at playhead",
       setEnd: "Set end at playhead",
       deleteSelected: "Delete selected",
+      previousShot: "Previous shot",
+      nextShot: "Next shot",
       youtubeSong: (channel: string) =>
         `${channel} · add it with Add sound after you upload from the YouTube app.`,
       opensYoutube: "Opens YouTube",
@@ -96,6 +100,7 @@ export const editor = defineMessages({
       captions: "Captions",
       effects: "Effects",
       video: "Video",
+      shots: "Shots",
       audio: "Audio",
       music: "Music",
       hideCaptions: "Hide captions",
@@ -114,6 +119,13 @@ export const editor = defineMessages({
       musicAt: (name: string, time: string) => `Music ${name} at ${time}`,
       partAt: (index: number, count: number, from: string, to: string) =>
         `Part ${index} of ${count}, ${from} → ${to} in the recording`,
+      shotAt: (
+        index: number,
+        count: number,
+        file: string,
+        from: string,
+        to: string
+      ) => `Shot ${index} of ${count}, ${file}, ${from} → ${to}`,
       clipRange: (from: string, to: string) => `Clip ${from} → ${to}`,
       originalAudio: (db: number) => `Original audio ${db} dB`,
       originalAudioMuted: "Original audio muted",
@@ -181,6 +193,9 @@ export const editor = defineMessages({
       earlier: "Earlier",
       later: "Later",
       addPart: "Add a part",
+      shotOf: (index: number, count: number) => `Shot ${index} of ${count}`,
+      shotHelp: (seconds: number, file: string) =>
+        `${seconds.toFixed(1)} s of ${file}. Shots play in order, back to back.`,
     },
     inspector: {
       label: "Clip inspector",
@@ -198,6 +213,12 @@ export const editor = defineMessages({
         score: "Clip score",
         scoreValue: (score: number) => score.toFixed(2),
         why: "Why this clip",
+      },
+      shot: {
+        label: "Shot",
+        position: (index: number, count: number) => `${index} / ${count}`,
+        inOut: (from: string, to: string) => `In ${from} · Out ${to}`,
+        seconds: (seconds: number) => `${seconds.toFixed(1)} s`,
       },
       captions: {
         styles: {
@@ -249,6 +270,8 @@ export const editor = defineMessages({
       remove: "Remove the selected item",
       previousClip: "Previous clip",
       nextClip: "Next clip",
+      previousShot: "Previous shot",
+      nextShot: "Next shot",
       undo: "Undo",
       redo: "Redo",
     },
@@ -273,6 +296,8 @@ export const editor = defineMessages({
       clipOf: (index: number, count: number) => `Corte ${index} de ${count}`,
       parts: (count: number, duration: string) =>
         `${count} partes, ${duration}`,
+      shots: (count: number, duration: string) =>
+        `${count} ${plural("pt-BR", count, { one: "cena", other: "cenas" })} · ${duration}`,
       previousClip: "Corte anterior",
       nextClip: "Próximo corte",
       decision: "Decisão da revisão",
@@ -334,6 +359,8 @@ export const editor = defineMessages({
       setStart: "Começar na agulha",
       setEnd: "Terminar na agulha",
       deleteSelected: "Excluir o item selecionado",
+      previousShot: "Cena anterior",
+      nextShot: "Próxima cena",
       youtubeSong: (channel: string) =>
         `${channel} · adicione com Adicionar som depois de enviar pelo app do YouTube.`,
       opensYoutube: "Abre o YouTube",
@@ -352,6 +379,7 @@ export const editor = defineMessages({
       captions: "Legendas",
       effects: "Efeitos",
       video: "Vídeo",
+      shots: "Cenas",
       audio: "Áudio",
       music: "Música",
       hideCaptions: "Ocultar legendas",
@@ -371,6 +399,13 @@ export const editor = defineMessages({
       musicAt: (name: string, time: string) => `Música ${name} em ${time}`,
       partAt: (index: number, count: number, from: string, to: string) =>
         `Parte ${index} de ${count}, ${from} → ${to} na gravação`,
+      shotAt: (
+        index: number,
+        count: number,
+        file: string,
+        from: string,
+        to: string
+      ) => `Cena ${index} de ${count}, ${file}, ${from} → ${to}`,
       clipRange: (from: string, to: string) => `Corte ${from} → ${to}`,
       originalAudio: (db: number) => `Áudio original ${db} dB`,
       originalAudioMuted: "Áudio original silenciado",
@@ -439,6 +474,9 @@ export const editor = defineMessages({
       earlier: "Antes",
       later: "Depois",
       addPart: "Adicionar parte",
+      shotOf: (index: number, count: number) => `Cena ${index} de ${count}`,
+      shotHelp: (seconds: number, file: string) =>
+        `${decimal(seconds, 1)} s de ${file}. As cenas tocam em ordem, uma atrás da outra.`,
     },
     inspector: {
       label: "Inspetor do corte",
@@ -456,6 +494,12 @@ export const editor = defineMessages({
         score: "Nota do corte",
         scoreValue: (score: number) => decimal(score, 2),
         why: "Por que este corte",
+      },
+      shot: {
+        label: "Cena",
+        position: (index: number, count: number) => `${index} / ${count}`,
+        inOut: (from: string, to: string) => `Entrada ${from} · Saída ${to}`,
+        seconds: (seconds: number) => `${decimal(seconds, 1)} s`,
       },
       captions: {
         styles: {
@@ -508,6 +552,8 @@ export const editor = defineMessages({
       remove: "Remover o item selecionado",
       previousClip: "Corte anterior",
       nextClip: "Próximo corte",
+      previousShot: "Cena anterior",
+      nextShot: "Próxima cena",
       undo: "Desfazer",
       redo: "Refazer",
     },

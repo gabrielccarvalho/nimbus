@@ -73,6 +73,17 @@ describe("a clip's timeline", () => {
       { startMs: 59_000, endMs: 60_500 },
     ])
   })
+
+  it("keeps each range on its part's file", () => {
+    const shots = [
+      { assetId: "a", startMs: 1_000, endMs: 6_000 },
+      { assetId: "b", startMs: 0, endMs: 2_000 },
+    ]
+    expect(sourceRanges(shots, { startMs: 4_000, endMs: 6_000 })).toEqual([
+      { assetId: "a", startMs: 5_000, endMs: 6_000 },
+      { assetId: "b", startMs: 0, endMs: 1_000 },
+    ])
+  })
 })
 
 describe("moving things onto the timeline", () => {

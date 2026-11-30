@@ -31,6 +31,7 @@ import {
 } from "@/features/layout/schema"
 import type { ProjectSettings } from "@/features/projects/schema"
 import type { CaptionState } from "@/features/timeline/captions"
+import { formatTimestamp } from "@/lib/format"
 import { useMessages } from "@/lib/i18n/client"
 import { common } from "@/lib/i18n/common"
 import { cn } from "@/lib/utils"
@@ -55,10 +56,12 @@ const INSET = "rounded-[14px] bg-graphite-2"
 export function ClipInspector({
   tab,
   onTabChange,
+  tabs = INSPECTOR_TABS,
   children,
 }: {
   tab: InspectorTab
   onTabChange: (tab: InspectorTab) => void
+  tabs?: readonly InspectorTab[]
   children: React.ReactNode
 }) {
   const t = useMessages(editor).inspector
@@ -66,14 +69,14 @@ export function ClipInspector({
     <Tabs
       value={tab}
       onValueChange={(next) => {
-        const found = INSPECTOR_TABS.find((item) => item === next)
+        const found = tabs.find((item) => item === next)
         if (found) onTabChange(found)
       }}
       className="min-h-0 flex-1 gap-0"
     >
       <div className="shrink-0 px-3.5 pt-3.5 pb-3">
         <TabsList aria-label={t.label} className="flex w-full flex-nowrap">
-          {INSPECTOR_TABS.map((item) => (
+          {tabs.map((item) => (
             <TabsTrigger
               key={item}
               value={item}
@@ -88,6 +91,39 @@ export function ClipInspector({
         {children}
       </div>
     </Tabs>
+  )
+}
+
+export function ShotSection({
+  index,
+  count,
+  file,
+  part,
+}: {
+  index: number
+  count: number
+  file: string
+  part: { startMs: number; endMs: number }
+}) {
+  const id = React.useId()
+  const t = useMessages(editor).inspector.shot
+  return (
+    <section
+      aria-labelledby={`${id}-label`}
+      className="grid shrink-0 gap-1 px-4 pt-3.5 pb-3 shadow-[inset_0_-1px_0_var(--hair)]"
+    >
+      <span className="mono-label text-tertiary">
+        <span id={`${id}-label`}>{t.label}</span> ·{" "}
+        {t.position(index + 1, count)}
+      </span>
+      <b className="truncate text-sm font-semibold" title={file}>
+        {file}
+      </b>
+      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+        {t.inOut(formatTimestamp(part.startMs), formatTimestamp(part.endMs))} ·{" "}
+        {t.seconds((part.endMs - part.startMs) / 1000)}
+      </span>
+    </section>
   )
 }
 

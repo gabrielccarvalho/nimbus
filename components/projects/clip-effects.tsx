@@ -22,8 +22,10 @@ export function ClipEffectsPreview({
   previewClassName,
   style,
   children,
+  "data-testid": testId,
   ...props
 }: Omit<React.ComponentProps<typeof ClipPreview>, "effects"> & {
+  "data-testid"?: string
   source: { width: number; height: number }
   frame?: OutputFrame
   effects: ClipEffects | null
@@ -63,6 +65,7 @@ export function ClipEffectsPreview({
 
   return (
     <div
+      data-testid={testId}
       className={cn("relative mx-auto w-full max-w-[260px]", className)}
       style={style}
     >

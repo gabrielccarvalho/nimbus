@@ -19,6 +19,8 @@ export function editorShortcuts(locale: Locale): readonly Shortcut[] {
     { keys: ["X"], label: c.reject },
     { keys: ["["], label: t.previousClip },
     { keys: ["]"], label: t.nextClip },
+    { keys: ["{"], label: t.previousShot },
+    { keys: ["}"], label: t.nextShot },
     { keys: ["⌘", "Z"], label: t.undo },
     { keys: ["⇧", "⌘", "Z"], label: t.redo },
   ]

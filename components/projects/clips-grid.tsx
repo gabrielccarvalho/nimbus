@@ -59,6 +59,7 @@ function ClipTile({
   const approved = ["approved", "rendering", "rendered"].includes(clip.status)
   const rejected = clip.status === "rejected"
   const locked = clip.status === "rendering" || clip.status === "rendered"
+  const horizontal = clip.format === "horizontal"
 
   React.useEffect(() => {
     const video = videoRef.current
@@ -93,7 +94,10 @@ function ClipTile({
           data-clip-id={clip.id}
           aria-labelledby={`${id}-title`}
           aria-describedby={`${id}-status ${id}-meta`}
-          className="relative block aspect-[9/16] w-full overflow-hidden rounded-[14px] bg-graphite-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav"
+          className={cn(
+            "relative block w-full overflow-hidden rounded-[14px] bg-graphite-2 outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lav",
+            horizontal ? "aspect-video" : "aspect-[9/16]"
+          )}
           onPointerEnter={(event) => {
             if (event.pointerType === "mouse") onHoverChange(true)
           }}
@@ -106,7 +110,12 @@ function ClipTile({
             loop
             playsInline
             preload="metadata"
-            src={render?.url ?? `${src}#t=${(clip.startMs / 1000).toFixed(1)}`}
+            src={
+              render?.url ??
+              (horizontal
+                ? undefined
+                : `${src}#t=${(clip.startMs / 1000).toFixed(1)}`)
+            }
             className="absolute inset-0 -z-0 size-full object-cover"
           />
         </Link>

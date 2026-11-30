@@ -2,9 +2,8 @@
 
 import * as React from "react"
 
-import type { TimeRange } from "@/features/analysis/schema"
 import type { TextOverlay } from "@/features/captions/overlay"
-import { clipParts } from "@/features/clips/parts"
+import { clipParts, type ClipPart } from "@/features/clips/parts"
 import type { Clip } from "@/features/clips/repository"
 import type { ClipEffects } from "@/features/effects/schema"
 import type { LayoutInput } from "@/features/layout/schema"
@@ -15,7 +14,7 @@ import type { CaptionState } from "@/features/timeline/captions"
 export type ClipEditState = {
   startMs: number
   endMs: number
-  parts: TimeRange[]
+  parts: ClipPart[]
   title: string
   hook: string
   styleRef: ProjectSettings["captionStyle"]

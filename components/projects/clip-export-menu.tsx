@@ -37,7 +37,8 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
-import type { ClipStatus } from "@/features/clips/schema"
+import type { ClipFormat, ClipStatus } from "@/features/clips/schema"
+import { FRAMES } from "@/features/layout/geometry"
 import type { ProjectSettingsData } from "@/features/projects/queries"
 import type { RenderQuality } from "@/features/projects/schema"
 import { retryPublicationAction } from "@/features/publishing/actions"
@@ -45,6 +46,7 @@ import { ACTIVE_PUBLICATION_STATUSES } from "@/features/publishing/schema"
 import { formatBytes } from "@/lib/format"
 import { useLocale } from "@/lib/i18n/client"
 import { translateError } from "@/lib/i18n/errors"
+import { cn } from "@/lib/utils"
 
 import { review } from "./messages/review"
 import { ProjectSettingsSheet } from "./project-settings-sheet"
@@ -120,6 +122,7 @@ export function ClipExportMenu({
 }: {
   clip: React.ComponentProps<typeof PublishDialog>["clip"] & {
     error: string | null
+    format?: ClipFormat
   }
   render?: ClipRender
   renderJob?: RenderJob
@@ -142,6 +145,7 @@ export function ClipExportMenu({
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [settingsUsed, setSettingsUsed] = React.useState(false)
   const rendering = clip.status === "rendering"
+  const frame = FRAMES[clip.format ?? "vertical"]
   const state = outputState({
     clipStatus: clip.status,
     render,
@@ -236,7 +240,7 @@ export function ClipExportMenu({
               <span className="text-xs text-tertiary">
                 {render
                   ? [
-                      `${render.width ?? 1080}×${render.height ?? 1920}`,
+                      `${render.width ?? frame.width}×${render.height ?? frame.height}`,
                       render.durationMs !== null &&
                         t.seconds(render.durationMs / 1000),
                       t.quality[quality],
@@ -244,7 +248,7 @@ export function ClipExportMenu({
                     ]
                       .filter(Boolean)
                       .join(" · ")
-                  : `1080×1920 · ${t.seconds(durationMs / 1000)} · ${t.quality[quality]}`}
+                  : `${frame.width}×${frame.height} · ${t.seconds(durationMs / 1000)} · ${t.quality[quality]}`}
               </span>
               {clip.status === "failed" && clip.error && (
                 <span className="text-xs break-words text-pink">
@@ -360,7 +364,11 @@ export function ClipExportMenu({
       )}
       {render && (
         <Dialog open={watchOpen} onOpenChange={setWatchOpen}>
-          <DialogContent className="sm:max-w-sm">
+          <DialogContent
+            className={
+              clip.format === "horizontal" ? "sm:max-w-3xl" : "sm:max-w-sm"
+            }
+          >
             <DialogHeader>
               <DialogTitle>{t.watchTitle}</DialogTitle>
               <DialogDescription>{t.watchDescription}</DialogDescription>
@@ -372,7 +380,10 @@ export function ClipExportMenu({
               autoPlay
               preload="metadata"
               aria-label={t.video}
-              className="mx-auto aspect-[9/16] max-h-[70dvh] rounded-2xl bg-black"
+              className={cn(
+                "mx-auto max-h-[70dvh] rounded-2xl bg-black",
+                clip.format === "horizontal" ? "aspect-video" : "aspect-[9/16]"
+              )}
             />
           </DialogContent>
         </Dialog>

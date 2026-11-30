@@ -13,7 +13,7 @@ import {
   VideoPlayerProvider,
   VideoPlayerVideo,
 } from "@/components/ui/video-player"
-import { partsRange } from "@/features/clips/parts"
+import { type ClipPart, partsRange } from "@/features/clips/parts"
 import type { TextOverlay } from "@/features/captions/overlay"
 import type { CaptionPage } from "@/features/captions/pages"
 import type { ClipEffects } from "@/features/effects/schema"
@@ -59,7 +59,7 @@ const spoken: CaptionPage[] = [
 type State = {
   startMs: number
   endMs: number
-  parts?: { startMs: number; endMs: number }[]
+  parts?: ClipPart[]
   effects: ClipEffects | null
   captions: CaptionState
   captionsEnabled: boolean
@@ -68,7 +68,11 @@ type State = {
   selection: TimelineSelection | null
 }
 
-function setup(initial: Partial<State> = {}, hasWebcam = true) {
+function setup(
+  initial: Partial<State> = {},
+  hasWebcam = true,
+  props: Partial<React.ComponentProps<typeof ClipTimeline>> = {}
+) {
   const changes: State[] = []
   const onPlanEffects = vi.fn()
   function Harness() {
@@ -133,6 +137,7 @@ function setup(initial: Partial<State> = {}, hasWebcam = true) {
           previewUnavailable={false}
           selection={state.selection}
           onSelectionChange={(selection) => set({ selection })}
+          {...props}
         />
       </VideoPlayerProvider>
     )
@@ -674,5 +679,81 @@ describe("rulerTicks", () => {
       -2000, -1000, 0, 1000, 2000, 3000, 4000,
     ])
     expect(rulerTicks(0, 0, 500)).toEqual([])
+  })
+})
+
+describe("a horizontal clip's shots", () => {
+  const partSources = [
+    {
+      assetId: "a",
+      url: "/media/a.mp4",
+      width: 1920,
+      height: 1080,
+      durationMs: 10_000,
+      name: "wide-16x9.mp4",
+    },
+    {
+      assetId: "b",
+      url: "/media/b.mp4",
+      width: 1440,
+      height: 1080,
+      durationMs: 4_000,
+      name: "gameplay-4x3.mp4",
+    },
+  ]
+  const shots = [
+    { assetId: "a", startMs: 1_000, endMs: 6_000 },
+    { assetId: "b", startMs: 0, endMs: 3_950 },
+  ]
+  const horizontal = { startMs: 0, endMs: 8_950, parts: shots }
+  const props = {
+    format: "horizontal" as const,
+    partSources,
+    sourceDurationMs: 20_000,
+  }
+
+  it("shows each shot with a frame and the name of its file", async () => {
+    setup(horizontal, false, props)
+    const lane = screen.getByRole("group", { name: "Shots" })
+    const second = within(lane).getByRole("button", {
+      name: "Shot 2 of 2, gameplay-4x3.mp4, 0:00.0 → 0:03.9",
+    })
+    expect(second).toHaveTextContent("gameplay-4x3.mp4")
+    expect(second.querySelector("video")).toHaveAttribute(
+      "src",
+      "/media/b.mp4#t=0"
+    )
+    await add("Effect")
+    expect(
+      screen.queryByRole("menuitem", { name: "Auto effects" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("keeps a shot's trim inside its own file", async () => {
+    const { latest } = setup(horizontal, false, props)
+    screen.getAllByTestId("clip-part")[1]!.focus()
+    await userEvent.keyboard("{Shift>}{ArrowRight}{/Shift}")
+    await waitFor(() =>
+      expect(latest().parts?.[1]).toEqual({
+        assetId: "b",
+        startMs: 0,
+        endMs: 4_000,
+      })
+    )
+  })
+
+  it("goes to the next and previous shot with } and {", async () => {
+    const { latest } = setup(horizontal, false, props)
+    expect(
+      screen.getByRole("button", { name: "Next shot (})" })
+    ).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: "}", shiftKey: true })
+    expect(latest().selection).toEqual({ type: "part", index: 1 })
+    expect(await screen.findByText("Shot 2 of 2")).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: "Add a part" })
+    ).not.toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: "{", shiftKey: true })
+    expect(latest().selection).toEqual({ type: "part", index: 0 })
   })
 })

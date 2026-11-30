@@ -60,19 +60,27 @@ import {
   updateClipAction,
 } from "@/features/clips/actions"
 import {
+  CLIP_PART_MIN_MS,
   clipParts,
+  type ClipPart,
   partsDuration,
   partsRange,
   remapItems,
   resizeParts,
+  sourceRanges,
   timelineItems,
 } from "@/features/clips/parts"
 import type { Clip } from "@/features/clips/repository"
-import { CLIP_MAX_EDIT_MS, CLIP_MIN_EDIT_MS } from "@/features/clips/schema"
-import type { TimeRange } from "@/features/analysis/schema"
-import { detectWebcam } from "@/features/layout/detect-webcam"
-import { withDetection } from "@/features/layout/geometry"
 import {
+  CLIP_MAX_EDIT_MS,
+  CLIP_MAX_EDIT_MS_HORIZONTAL,
+  CLIP_MIN_EDIT_MS,
+  type ClipFormat,
+} from "@/features/clips/schema"
+import { detectWebcam } from "@/features/layout/detect-webcam"
+import { FRAMES, withDetection } from "@/features/layout/geometry"
+import {
+  FILL_LAYOUT,
   needsWebcam,
   renderableLayout,
   usesWebcam,
@@ -88,6 +96,7 @@ import {
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import { classifyAspect } from "@/features/pipeline/steps/probe-parse"
 import type {
+  PartSource,
   ProjectSettingsData,
   SourceLoudness,
 } from "@/features/projects/queries"
@@ -105,7 +114,9 @@ import {
   CaptionsPanel,
   ClipInspector,
   DetailsPanel,
+  INSPECTOR_TABS,
   LayoutPanel,
+  ShotSection,
   type InspectorTab,
 } from "./clip-inspector"
 import { ClipTimeline, type TimelineSelection } from "./clip-timeline"
@@ -135,15 +146,18 @@ const BADGE =
   "pointer-events-none absolute rounded-[7px] bg-night/72 px-[7px] py-[5px] text-[11px] leading-none font-semibold whitespace-nowrap backdrop-blur-sm"
 const HATCH =
   "bg-[repeating-linear-gradient(135deg,rgb(255_143_192/0.22)_0_6px,transparent_6px_12px)]"
+const SHOT_TABS = INSPECTOR_TABS.filter((tab) => tab !== "layout")
 
 type ClipEditorProps = {
   projectId: string
   projectName: string
   clip: Clip
-  src: string
-  sourceDurationMs: number
-  sourceWidth: number
-  sourceHeight: number
+  format: ClipFormat
+  partSources: readonly PartSource[]
+  src?: string
+  sourceDurationMs?: number
+  sourceWidth?: number
+  sourceHeight?: number
   fps: number | null
   words: Word[]
   settings: ProjectSettings
@@ -180,7 +194,16 @@ function useWide() {
 export function ClipEditor(props: ClipEditorProps) {
   const editor = useClipEdit(() => initialClipEdit(props.clip, props.settings))
   return (
-    <VideoPlayerProvider parts={editor.edit.parts}>
+    <VideoPlayerProvider
+      parts={editor.edit.parts}
+      sources={
+        props.format === "horizontal"
+          ? Object.fromEntries(
+              props.partSources.map((source) => [source.assetId, source.url])
+            )
+          : undefined
+      }
+    >
       <Editor {...props} editor={editor} />
     </VideoPlayerProvider>
   )
@@ -190,10 +213,12 @@ function Editor({
   projectId,
   projectName,
   clip,
-  src,
-  sourceDurationMs,
-  sourceWidth,
-  sourceHeight,
+  format,
+  partSources,
+  src = "",
+  sourceDurationMs = 0,
+  sourceWidth = FRAMES[format].width,
+  sourceHeight = FRAMES[format].height,
   fps,
   words,
   settings,
@@ -229,8 +254,11 @@ function Editor({
     captions,
   } = edit
   const captionsEnabled = captionsOverride ?? settings.captionsEnabled
-  const [detecting, setDetecting] = React.useState(() =>
-    needsWebcam(clip.layout)
+  const horizontal = format === "horizontal"
+  const fileOf = (part: ClipPart) =>
+    partSources.find((source) => source.assetId === part.assetId)
+  const [detecting, setDetecting] = React.useState(
+    () => !horizontal && needsWebcam(clip.layout)
   )
   const [cropBase, setCropBase] = React.useState(clip.layout)
   const hasWebcam = usesWebcam(layout.mode)
@@ -310,7 +338,9 @@ function Editor({
       ),
     [src, sourceWidth, sourceHeight, patch, toasts]
   )
-  const [autoDetect] = React.useState(() => needsWebcam(clip.layout))
+  const [autoDetect] = React.useState(
+    () => !horizontal && needsWebcam(clip.layout)
+  )
   const [firstPart] = React.useState(() => clipParts(clip)[0]!)
   React.useEffect(() => {
     if (!autoDetect) return
@@ -343,8 +373,13 @@ function Editor({
   const style = resolveCaptionStyle(styleRef)
   const durationMs = endMs - startMs
   const clipWords = React.useMemo(
-    () => wordsInRange(timelineItems(words, parts), startMs, endMs),
-    [words, parts, startMs, endMs]
+    () =>
+      wordsInRange(
+        horizontal ? words : timelineItems(words, parts),
+        startMs,
+        endMs
+      ),
+    [horizontal, words, parts, startMs, endMs]
   )
   const basePages = React.useMemo(
     () =>
@@ -380,8 +415,9 @@ function Editor({
       ? [{ key: `${index}:${plan.trackId}`, src: track.url, plan }]
       : []
   })
-  const output = renderableLayout(layout)
-  const baseline = captionBaseline(style, output)
+  const frame = FRAMES[format]
+  const output = horizontal ? FILL_LAYOUT : renderableLayout(layout)
+  const baseline = captionBaseline(style, output, frame)
   const captionsNearTop = captionsEnabled && baseline < 0.4
   const overrides = Object.entries(captions.pageEdits).map(
     ([index, value]) => ({
@@ -417,7 +453,7 @@ function Editor({
     status: clipStatus,
   })
 
-  const fitted = (current: typeof edit, next: readonly TimeRange[]) => {
+  const fitted = (current: typeof edit, next: readonly ClipPart[]) => {
     const range = partsRange(next)
     const length = range.endMs - range.startMs
     return {
@@ -437,6 +473,17 @@ function Editor({
     }
   }
   const trim = (nextStart: number, nextEnd: number) => {
+    if (horizontal) {
+      changeParts(
+        sourceRanges(parts, { startMs: nextStart, endMs: nextEnd })
+          .map((part) => ({
+            ...part,
+            endMs: Math.min(part.endMs, fileOf(part)?.durationMs ?? part.endMs),
+          }))
+          .filter((part) => part.endMs - part.startMs >= CLIP_PART_MIN_MS)
+      )
+      return
+    }
     setSelection(null)
     patch((current) =>
       fitted(
@@ -449,12 +496,11 @@ function Editor({
       )
     )
   }
-  const changeParts = (next: readonly TimeRange[]) => {
+  const changeParts = (next: readonly ClipPart[]) => {
     const length = partsDuration(next)
-    if (length < CLIP_MIN_EDIT_MS || length > CLIP_MAX_EDIT_MS) {
-      toast.error(
-        toasts.clipLength(CLIP_MIN_EDIT_MS / 1000, CLIP_MAX_EDIT_MS / 60_000)
-      )
+    const maxMs = horizontal ? CLIP_MAX_EDIT_MS_HORIZONTAL : CLIP_MAX_EDIT_MS
+    if (length < CLIP_MIN_EDIT_MS || length > maxMs) {
+      toast.error(toasts.clipLength(CLIP_MIN_EDIT_MS / 1000, maxMs / 60_000))
       return
     }
     setSelection(null)
@@ -462,16 +508,28 @@ function Editor({
       ...fitted(current, next),
       effects: current.effects && {
         ...current.effects,
-        events: remapItems(current.effects.events, current.parts, next),
+        // A horizontal clip's effects are already on its own timeline.
+        events: horizontal
+          ? current.effects.events.flatMap((event) =>
+              event.startMs < length
+                ? [{ ...event, endMs: Math.min(event.endMs, length) }]
+                : []
+            )
+          : remapItems(current.effects.events, current.parts, next),
       },
     }))
   }
-  const timelineEndMs = endMs + sourceDurationMs - parts.at(-1)!.endMs
+  const last = parts.at(-1)!
+  const timelineEndMs =
+    endMs +
+    (horizontal ? (fileOf(last)?.durationMs ?? last.endMs) : sourceDurationMs) -
+    last.endMs
+  const savedParts = parts.length > 1 || horizontal ? parts : null
 
   const payload = {
     startMs,
     endMs,
-    parts: parts.length > 1 ? parts : null,
+    parts: savedParts,
     title,
     hook,
     captionOverrides: {
@@ -577,7 +635,7 @@ function Editor({
       const planned = await planClipEffectsAction(projectId, clip.id, {
         startMs,
         endMs,
-        parts: parts.length > 1 ? parts : null,
+        parts: savedParts,
         layout,
       })
       if (!planned.ok) {
@@ -634,9 +692,24 @@ function Editor({
     "mod+shift+z": () => timeTravel(redo),
   })
 
+  const shotIndex =
+    horizontal && selection?.type === "part" ? selection.index : -1
+  const selectedShot = parts[shotIndex]
   const inspector = (
     <div className="flex min-h-0 flex-1 flex-col">
-      <ClipInspector tab={tab} onTabChange={setTab}>
+      {selectedShot && (
+        <ShotSection
+          index={shotIndex}
+          count={parts.length}
+          file={fileOf(selectedShot)?.name ?? ""}
+          part={selectedShot}
+        />
+      )}
+      <ClipInspector
+        tab={tab}
+        onTabChange={setTab}
+        tabs={horizontal ? SHOT_TABS : INSPECTOR_TABS}
+      >
         <DetailsPanel
           title={title}
           onTitleChange={(next) => patch({ title: next })}
@@ -671,19 +744,23 @@ function Editor({
           }}
           disabled={busy}
         />
-        <LayoutPanel
-          layout={layout}
-          hasWebcam={hasWebcam}
-          detecting={detecting}
-          onFindWebcam={() => {
-            setDetecting(true)
-            void findWebcam(parts[0]!)
-          }}
-          onModeChange={(mode) =>
-            editLayout(withLayoutMode(layout, mode, sourceWidth, sourceHeight))
-          }
-          onCamPositionChange={(camPosition) => editLayout({ camPosition })}
-        />
+        {!horizontal && (
+          <LayoutPanel
+            layout={layout}
+            hasWebcam={hasWebcam}
+            detecting={detecting}
+            onFindWebcam={() => {
+              setDetecting(true)
+              void findWebcam(parts[0]!)
+            }}
+            onModeChange={(mode) =>
+              editLayout(
+                withLayoutMode(layout, mode, sourceWidth, sourceHeight)
+              )
+            }
+            onCamPositionChange={(camPosition) => editLayout({ camPosition })}
+          />
+        )}
       </ClipInspector>
     </div>
   )
@@ -710,9 +787,11 @@ function Editor({
                 ` · ${t.header.clipOf(siblings.index + 1, siblings.count)}`}{" "}
               ·{" "}
               <span className="font-mono tabular-nums">
-                {parts.length > 1
-                  ? t.header.parts(parts.length, formatDuration(durationMs))
-                  : `${formatTimestamp(startMs)} → ${formatTimestamp(endMs)}`}
+                {horizontal
+                  ? t.header.shots(parts.length, formatDuration(durationMs))
+                  : parts.length > 1
+                    ? t.header.parts(parts.length, formatDuration(durationMs))
+                    : `${formatTimestamp(startMs)} → ${formatTimestamp(endMs)}`}
               </span>
             </PageHeaderContext>
             <PageHeaderTitleLine>
@@ -782,7 +861,7 @@ function Editor({
             </SegmentedItem>
           </Segmented>
           <ClipExportMenu
-            clip={{ ...clip, status: clipStatus, audioMix }}
+            clip={{ ...clip, format, status: clipStatus, audioMix }}
             render={render}
             renderJob={renderJob}
             outdated={Boolean(render) && (dirty || clipStatus !== "rendered")}
@@ -816,99 +895,118 @@ function Editor({
             className="flex min-w-0 flex-1 flex-col gap-3 px-[18px] pt-4 pb-3"
           >
             <div className="[container-type:size] flex min-h-0 flex-1 justify-center gap-4">
-              <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
-                <div className="flex h-6 w-full items-center gap-2.5">
-                  <span className="mono-label whitespace-nowrap text-tertiary">
-                    {t.stage.source}
-                    {aspect === "other" ? "" : ` · ${aspect}`}
-                  </span>
-                  <span className="flex-1" />
-                  {hasWebcam && (
-                    <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-                      <i className="size-2.5 rounded-[3px] inset-ring-2 inset-ring-lav" />
-                      {t.stage.webcam}
+              {!horizontal && (
+                <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+                  <div className="flex h-6 w-full items-center gap-2.5">
+                    <span className="mono-label whitespace-nowrap text-tertiary">
+                      {t.stage.source}
+                      {aspect === "other" ? "" : ` · ${aspect}`}
                     </span>
-                  )}
-                  {layout.mode !== "no-cam-blur-fill" && (
-                    <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
-                      <i className="size-2.5 rounded-[3px] outline-[1.5px] -outline-offset-[1.5px] outline-white/60 outline-dashed" />
-                      {t.stage.gameplay}
-                    </span>
-                  )}
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    className="ms-1 h-auto px-0 text-[12.5px]"
-                    disabled={detecting || !cropChanged}
-                    onClick={resetCrop}
-                  >
-                    {t.stage.resetCrop}
-                  </Button>
-                </div>
-                <div
-                  className="flex w-full items-center justify-center"
-                  style={{ height: PANE_HEIGHT }}
-                >
-                  <CropRegionEditor
-                    value={layout.webcamRect ?? DEFAULT_WEBCAM}
-                    onValueChange={(webcamRect) => editLayout({ webcamRect })}
-                    disabled={detecting}
-                    className="overflow-hidden rounded-[14px] bg-black"
-                    style={{
-                      aspectRatio: `${sourceWidth} / ${sourceHeight}`,
-                      width: `min(100%, ${PANE_HEIGHT} * ${ratio})`,
-                    }}
-                  >
-                    <VideoPlayerVideo
-                      src={src}
-                      aria-label={t.stage.sourceVideo}
-                      className="size-full"
-                    />
-                    <GameplayRegion
-                      layout={layout}
-                      width={sourceWidth}
-                      height={sourceHeight}
-                      onLayoutChange={editLayout}
-                    >
-                      <span className={cn(BADGE, "top-2 left-2")}>
+                    <span className="flex-1" />
+                    {hasWebcam && (
+                      <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                        <i className="size-2.5 rounded-[3px] inset-ring-2 inset-ring-lav" />
+                        {t.stage.webcam}
+                      </span>
+                    )}
+                    {layout.mode !== "no-cam-blur-fill" && (
+                      <span className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
+                        <i className="size-2.5 rounded-[3px] outline-[1.5px] -outline-offset-[1.5px] outline-white/60 outline-dashed" />
                         {t.stage.gameplay}
                       </span>
-                    </GameplayRegion>
-                    {hasWebcam && (
-                      <CropRegion
-                        aria-label={t.stage.webcamRegion}
-                        variant="ring"
-                      >
-                        <span className={cn(BADGE, "top-2 left-2 text-lav")}>
-                          {t.stage.webcam}
-                        </span>
-                      </CropRegion>
                     )}
-                  </CropRegionEditor>
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      className="ms-1 h-auto px-0 text-[12.5px]"
+                      disabled={detecting || !cropChanged}
+                      onClick={resetCrop}
+                    >
+                      {t.stage.resetCrop}
+                    </Button>
+                  </div>
+                  <div
+                    className="flex w-full items-center justify-center"
+                    style={{ height: PANE_HEIGHT }}
+                  >
+                    <CropRegionEditor
+                      value={layout.webcamRect ?? DEFAULT_WEBCAM}
+                      onValueChange={(webcamRect) => editLayout({ webcamRect })}
+                      disabled={detecting}
+                      className="overflow-hidden rounded-[14px] bg-black"
+                      style={{
+                        aspectRatio: `${sourceWidth} / ${sourceHeight}`,
+                        width: `min(100%, ${PANE_HEIGHT} * ${ratio})`,
+                      }}
+                    >
+                      <VideoPlayerVideo
+                        src={src}
+                        aria-label={t.stage.sourceVideo}
+                        className="size-full"
+                      />
+                      <GameplayRegion
+                        layout={layout}
+                        width={sourceWidth}
+                        height={sourceHeight}
+                        onLayoutChange={editLayout}
+                      >
+                        <span className={cn(BADGE, "top-2 left-2")}>
+                          {t.stage.gameplay}
+                        </span>
+                      </GameplayRegion>
+                      {hasWebcam && (
+                        <CropRegion
+                          aria-label={t.stage.webcamRegion}
+                          variant="ring"
+                        >
+                          <span className={cn(BADGE, "top-2 left-2 text-lav")}>
+                            {t.stage.webcam}
+                          </span>
+                        </CropRegion>
+                      )}
+                    </CropRegionEditor>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="flex shrink-0 flex-col items-center gap-2">
+              <div
+                className={cn(
+                  "flex shrink-0 flex-col items-center gap-2",
+                  horizontal && "min-w-0 flex-1"
+                )}
+              >
                 <div className="flex h-6 w-full items-center gap-3">
                   <span className="mono-label whitespace-nowrap text-tertiary">
-                    {`${t.stage.output} · 9:16`}
+                    {`${t.stage.output} · ${horizontal ? "16:9" : "9:16"}`}
                   </span>
                   <span className="flex-1" />
-                  <label
-                    htmlFor={safeId}
-                    className="cursor-pointer text-xs whitespace-nowrap text-muted-foreground"
-                  >
-                    {t.stage.safeZones}
-                  </label>
-                  <Switch
-                    id={safeId}
-                    size="sm"
-                    checked={safeZones}
-                    onCheckedChange={setSafeZones}
-                  />
+                  {!horizontal && (
+                    <>
+                      <label
+                        htmlFor={safeId}
+                        className="cursor-pointer text-xs whitespace-nowrap text-muted-foreground"
+                      >
+                        {t.stage.safeZones}
+                      </label>
+                      <Switch
+                        id={safeId}
+                        size="sm"
+                        checked={safeZones}
+                        onCheckedChange={setSafeZones}
+                      />
+                    </>
+                  )}
                 </div>
+                {horizontal && (
+                  <VideoPlayerVideo
+                    aria-label={t.stage.sourceVideo}
+                    className="sr-only"
+                  />
+                )}
                 <ClipEffectsPreview
+                  data-testid="clip-stage"
+                  frame={frame}
                   layout={output}
                   source={{ width: sourceWidth, height: sourceHeight }}
                   effects={effects}
@@ -919,9 +1017,18 @@ function Editor({
                   captionStyle={style}
                   captionsEnabled={captionsEnabled}
                   overlays={textOverlays}
-                  className="mx-0 aspect-[9/16] w-auto max-w-none rounded-[18px] shadow-[0_30px_70px_-30px_rgb(0_0_0/0.9)]"
+                  className={cn(
+                    "mx-0 rounded-[18px] shadow-[0_30px_70px_-30px_rgb(0_0_0/0.9)]",
+                    horizontal
+                      ? "aspect-video max-w-full"
+                      : "aspect-[9/16] w-auto max-w-none"
+                  )}
                   previewClassName="size-full rounded-[18px] inset-ring-1 inset-ring-white/10"
-                  style={{ height: PANE_HEIGHT }}
+                  style={
+                    horizontal
+                      ? { width: `min(100%, ${PANE_HEIGHT} * 16 / 9)` }
+                      : { height: PANE_HEIGHT }
+                  }
                   onBaselineChange={(lane, next) => {
                     if (lane === 0) {
                       patch((current) => ({
@@ -1050,6 +1157,8 @@ function Editor({
             }}
           />
           <ClipTimeline
+            format={format}
+            partSources={partSources}
             parts={parts}
             onPartsChange={changeParts}
             recordingMs={sourceDurationMs}

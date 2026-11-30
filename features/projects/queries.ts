@@ -439,6 +439,10 @@ function sourceLoudness(
 
 export type SourceLoudness = NonNullable<ReturnType<typeof sourceLoudness>>
 
+export type PartSource = NonNullable<
+  Awaited<ReturnType<typeof getClipEditor>>
+>["partSources"][number]
+
 export async function getProjectSettings(id: string) {
   await connection()
   const db = getDb()

@@ -12,7 +12,7 @@ import { setClipStatusAction, updateClipAction } from "@/features/clips/actions"
 import type { Clip } from "@/features/clips/repository"
 import { detectWebcam } from "@/features/layout/detect-webcam"
 import { gameplayBox, refitGameplay } from "@/features/layout/geometry"
-import type { LayoutInput } from "@/features/layout/schema"
+import { FILL_LAYOUT, type LayoutInput } from "@/features/layout/schema"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import type { ProjectSettingsData } from "@/features/projects/queries"
 import type { ProjectSettings } from "@/features/projects/schema"
@@ -124,6 +124,8 @@ function renderEditor(
       sourceHeight={H}
       fps={30}
       words={[]}
+      format="vertical"
+      partSources={[]}
       settings={settings}
       settingsData={{} as ProjectSettingsData}
       installedFonts={[]}
@@ -694,5 +696,128 @@ describe("ClipEditor gameplay box", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Layout" }))
     await userEvent.click(screen.getByRole("button", { name: "Find webcam" }))
     expect(detectWebcam).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("ClipEditor for a horizontal clip", () => {
+  const horizontalClip = {
+    ...clip,
+    format: "horizontal",
+    startMs: 0,
+    endMs: 9_000,
+    parts: [
+      { assetId: "a", startMs: 1_000, endMs: 6_000 },
+      { assetId: "b", startMs: 0, endMs: 2_000 },
+      { assetId: "a", startMs: 7_000, endMs: 9_000 },
+    ],
+    layout: FILL_LAYOUT,
+  } as unknown as Clip
+  const partSources = [
+    {
+      assetId: "a",
+      url: "/media/a.mp4",
+      width: 1920,
+      height: 1080,
+      durationMs: 10_000,
+      name: "wide-16x9.mp4",
+    },
+    {
+      assetId: "b",
+      url: "/media/b.mp4",
+      width: 1440,
+      height: 1080,
+      durationMs: 4_000,
+      name: "gameplay-4x3.mp4",
+    },
+  ]
+  const renderHorizontal = () =>
+    renderEditor(horizontalClip, {
+      format: "horizontal",
+      partSources,
+      src: undefined,
+      sourceDurationMs: undefined,
+      sourceWidth: undefined,
+      sourceHeight: undefined,
+    })
+
+  beforeEach(() => {
+    vi.mocked(updateClipAction).mockResolvedValue({
+      ok: true,
+      value: { effects: null },
+    } as never)
+  })
+
+  it("shows a 16:9 stage and a Shots lane for a horizontal clip", async () => {
+    renderHorizontal()
+    expect(screen.getByTestId("clip-stage")).toHaveClass("aspect-video")
+    expect(screen.getByRole("group", { name: "Shots" })).toBeInTheDocument()
+    expect(screen.getAllByTestId("clip-part")).toHaveLength(3)
+    expect(screen.getByText(/3 shots · 0:09/)).toBeInTheDocument()
+    await add("Effect")
+    expect(
+      await screen.findByRole("menuitem", { name: "Zoom" })
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("menuitem", { name: /part/i })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("menuitem", { name: "Full cam" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("menuitem", { name: "Full game" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("leaves out the layout controls, which don't apply to a full frame", () => {
+    renderHorizontal()
+    expect(
+      screen.queryByRole("tab", { name: "Layout" })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("group", { name: "Webcam region" })
+    ).not.toBeInTheDocument()
+    expect(screen.queryByLabelText("Safe zones")).not.toBeInTheDocument()
+  })
+
+  it("moves to the next shot with }", () => {
+    renderHorizontal()
+    fireEvent.keyDown(document.body, { key: "}" })
+    const shot = screen.getByRole("region", { name: "Shot" })
+    expect(shot).toHaveTextContent("gameplay-4x3.mp4")
+    expect(shot).toHaveTextContent("In 0:00.0 · Out 0:02.0")
+    fireEvent.keyDown(document.body, { key: "{", shiftKey: true })
+    expect(screen.getByRole("region", { name: "Shot" })).toHaveTextContent(
+      "wide-16x9.mp4"
+    )
+  })
+
+  it("stops a trim at the end of the shot's file", async () => {
+    renderHorizontal()
+    const track = screen.getByRole("group", { name: "Shots" })
+    track.getBoundingClientRect = () =>
+      ({ left: 0, top: 0, width: 1000, height: 48 }) as DOMRect
+    const second = screen.getAllByTestId("clip-part")[1]!
+    const end = second.querySelector<HTMLElement>("[data-edge=end]")!
+    fireEvent.pointerDown(end, { button: 0, pointerId: 1, clientX: 700 })
+    fireEvent.pointerMove(second, { pointerId: 1, clientX: 950 })
+    fireEvent.pointerUp(second, { pointerId: 1 })
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalled())
+    const [, , edit] = vi.mocked(updateClipAction).mock.calls.at(-1)!
+    expect((edit as { parts: unknown[] }).parts[1]).toEqual({
+      assetId: "b",
+      startMs: 0,
+      endMs: 4_000,
+    })
+  })
+
+  it("never deletes the last shot", async () => {
+    renderEditor(
+      { ...horizontalClip, endMs: 5_000, parts: [horizontalClip.parts![0]!] },
+      { format: "horizontal", partSources }
+    )
+    await userEvent.click(screen.getByTestId("clip-part"))
+    expect(
+      screen.getByRole("button", { name: "Delete selected (Delete)" })
+    ).toBeDisabled()
   })
 })

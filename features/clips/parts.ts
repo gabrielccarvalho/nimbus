@@ -100,7 +100,7 @@ export function sourceRanges(
     const endMs = Math.min(range.endMs, to)
     if (endMs <= startMs) return []
     const shift = part.startMs - starts[i]!
-    return [{ startMs: startMs + shift, endMs: endMs + shift }]
+    return [{ ...part, startMs: startMs + shift, endMs: endMs + shift }]
   })
 }
 

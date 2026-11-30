@@ -27,19 +27,16 @@ export default async function ClipEditorPage({
   const { id, clipId } = await params
   const data = await getClipEditor(id, clipId)
   if (!data) notFound()
-  const first = data.partSources[0]
   const media =
-    data.format === "horizontal"
-      ? first && { ...first, fps: null }
-      : data.video &&
-        data.source?.durationMs && {
-          url: mediaUrl(data.video.storageKey),
-          durationMs: data.source.durationMs,
-          width: data.source.width ?? 1920,
-          height: data.source.height ?? 1080,
-          fps: data.source.fps,
+    data.format === "vertical" && data.video && data.source?.durationMs
+      ? {
+          src: mediaUrl(data.video.storageKey),
+          sourceDurationMs: data.source.durationMs,
+          sourceWidth: data.source.width ?? 1920,
+          sourceHeight: data.source.height ?? 1080,
         }
-  if (!media) notFound()
+      : undefined
+  if (data.format === "vertical" && !media) notFound()
   const [publishing, settingsData] = await Promise.all([
     getPublishing(id),
     getProjectSettings(id),
@@ -53,11 +50,10 @@ export default async function ClipEditorPage({
       projectId={project.id}
       projectName={project.name}
       clip={clip}
-      src={media.url}
-      sourceDurationMs={media.durationMs}
-      sourceWidth={media.width}
-      sourceHeight={media.height}
-      fps={media.fps}
+      format={data.format}
+      partSources={data.partSources}
+      {...media}
+      fps={media ? (data.source?.fps ?? null) : null}
       words={data.words.filter(
         (w) =>
           w.endMs >= clip.startMs - 60_000 && w.startMs <= clip.endMs + 60_000

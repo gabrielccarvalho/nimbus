@@ -84,12 +84,14 @@ Approve and reject are the product's core gesture, so they look the same everywh
 
 - Anything that changes how a clip looks is edited next to the 9:16 output preview with safe zones, the same component the editor uses, in the inspector or beside the form. A setting whose effect can't be seen until render is a bug in the page.
 - Panes are named with a mono label: "Source · 16:9", "Output · 9:16".
+- A horizontal clip has no source pane: its stage is the one 16:9 output, with no safe zones and no layout controls (webcam modes, gameplay box, the full cam and full game effects), since every shot fills the frame. The dock's first lane is **Shots**: one block per part, showing its file's frame at the part's start and the file's name. Selecting a shot puts a "Shot" section above the inspector's tabs with the file, its in and out points in that file, and its length.
 
 ## Keyboard
 
 - Every primary action and every decision has a key, and the key is printed on or beside the control as a `Kbd`, not only in the shortcuts dialog.
 - The shortcuts dialog (`?`) lists the keys of the page you are on. A page passes its list to the shell the way the editor passes `EDITOR_SHORTCUTS`.
 - Single keys never fire inside a text field.
+- In the editor `[` and `]` go to the previous and next clip; on a horizontal clip `{` and `}` go to the previous and next shot.
 
 ## Lists, empty states and feedback
 

@@ -17,6 +17,8 @@ import {
   MusicNotesIcon,
   PlusIcon,
   ScissorsIcon,
+  SkipBackIcon,
+  SkipForwardIcon,
   SparkleIcon,
   SpeakerHighIcon,
   SpeakerSlashIcon,
@@ -66,8 +68,10 @@ import type { CaptionPage } from "@/features/captions/pages"
 import { CAPTION_BASELINE_RANGE } from "@/features/captions/styles"
 import {
   CLIP_MAX_EDIT_MS,
+  CLIP_MAX_EDIT_MS_HORIZONTAL,
   CLIP_MIN_EDIT_MS,
   MAX_CAPTION_LANES,
+  type ClipFormat,
 } from "@/features/clips/schema"
 import {
   MAX_EFFECT_LANES,
@@ -86,7 +90,7 @@ import {
   type TrendingMusic,
   youtubeWatchUrl,
 } from "@/features/music/schema"
-import type { SourceLoudness } from "@/features/projects/queries"
+import type { PartSource, SourceLoudness } from "@/features/projects/queries"
 import {
   addCaption,
   addCaptionAt,
@@ -109,9 +113,9 @@ import {
 } from "@/features/timeline/lanes"
 import { retimeMusic } from "@/features/timeline/music"
 import { splitCaption, splitItem, splitMusic } from "@/features/timeline/split"
-import type { TimeRange } from "@/features/analysis/schema"
 import {
   CLIP_PART_MIN_MS,
+  type ClipPart,
   movePart,
   partIndexAt,
   partsProblem,
@@ -137,7 +141,7 @@ import {
   TextInspector,
   VideoInspector,
 } from "./timeline-inspector"
-import { useClipHotkeys } from "./use-clip-hotkeys"
+import { type ClipHotkeys, useClipHotkeys } from "./use-clip-hotkeys"
 
 export type TimelineSelection =
   | { type: "video" }
@@ -174,6 +178,7 @@ const THUMB_WIDTH = 96
 const THUMB_HEIGHT = 54
 const THUMB_STEPS_MS = [2000, 5000, 10_000]
 const MAX_THUMBS = 40
+const NO_PART_SOURCES: readonly PartSource[] = []
 
 export const EFFECT_KINDS = [
   { key: "cam", lengthMs: 2000 },
@@ -570,6 +575,8 @@ function ViewHandle({
 }
 
 export function ClipTimeline({
+  format = "vertical",
+  partSources = NO_PART_SOURCES,
   src,
   sourceDurationMs,
   recordingMs,
@@ -604,13 +611,15 @@ export function ClipTimeline({
   onSelectionChange,
   disabled,
 }: {
+  format?: ClipFormat
+  partSources?: readonly PartSource[]
   src: string
   sourceDurationMs: number
   recordingMs: number
   startMs: number
   endMs: number
-  parts: readonly TimeRange[]
-  onPartsChange(parts: TimeRange[]): void
+  parts: readonly ClipPart[]
+  onPartsChange(parts: ClipPart[]): void
   onTrim(startMs: number, endMs: number): void
   hasWebcam: boolean
   effects: ClipEffects | null
@@ -697,12 +706,23 @@ export function ClipTimeline({
   )
   const sampleOf = (tile: { sampleMs: number }) =>
     Math.round(toSourceMs(parts, tile.sampleMs))
+  const horizontal = format === "horizontal"
+  const fileOf = (assetId: string | undefined) =>
+    partSources.find((source) => source.assetId === assetId)
   const frames = useThumbnails(
     src,
-    tiles.map((tile) => ({ atMs: sampleOf(tile), sampleMs: sampleOf(tile) }))
+    horizontal
+      ? []
+      : tiles.map((tile) => ({
+          atMs: sampleOf(tile),
+          sampleMs: sampleOf(tile),
+        }))
   )
   const joined = parts.length > 1
   const starts = partStarts(parts)
+  const effectKinds = horizontal
+    ? EFFECT_KINDS.filter((kind) => kind.key === "zoom" || kind.key === "shake")
+    : EFFECT_KINDS
   const [partDraft, setPartDraft] = React.useState<
     ({ index: number } & Span) | null
   >(null)
@@ -1191,7 +1211,7 @@ export function ClipTimeline({
         next.index,
         next.startMs - at,
         next.endMs - (at + part.endMs - part.startMs),
-        recordingMs
+        horizontal ? fileOf(part.assetId)?.durationMs : recordingMs
       )
     )
     select({ type: "part", index: next.index })
@@ -1249,10 +1269,9 @@ export function ClipTimeline({
 
   const trimTo = (nextStart: number, nextEnd: number) => {
     const length = nextEnd - nextStart
-    if (length < CLIP_MIN_EDIT_MS || length > CLIP_MAX_EDIT_MS) {
-      toast.error(
-        toasts.clipLength(CLIP_MIN_EDIT_MS / 1000, CLIP_MAX_EDIT_MS / 60_000)
-      )
+    const maxMs = horizontal ? CLIP_MAX_EDIT_MS_HORIZONTAL : CLIP_MAX_EDIT_MS
+    if (length < CLIP_MIN_EDIT_MS || length > maxMs) {
+      toast.error(toasts.clipLength(CLIP_MIN_EDIT_MS / 1000, maxMs / 60_000))
       return
     }
     onTrim(nextStart, nextEnd)
@@ -1260,15 +1279,33 @@ export function ClipTimeline({
   const setIn = () => trimTo(currentMs, endMs)
   const setOut = () => trimTo(startMs, currentMs)
 
+  const shot =
+    selection?.type === "part" ? selection.index : partIndexAt(parts, currentMs)
+  const goToShot = (index: number) => {
+    const at = starts[index]
+    if (at === undefined) return
+    seek(at)
+    select({ type: "part", index })
+  }
+  const shotKeys: ClipHotkeys = horizontal
+    ? {
+        "{": () => goToShot(shot - 1),
+        "shift+{": () => goToShot(shot - 1),
+        "}": () => goToShot(shot + 1),
+        "shift+}": () => goToShot(shot + 1),
+      }
+    : {}
+
   useClipHotkeys(
     disabled
-      ? {}
+      ? shotKeys
       : {
           s: () => split?.(),
           i: setIn,
           o: setOut,
           delete: deleteSelected,
           backspace: deleteSelected,
+          ...shotKeys,
         }
   )
 
@@ -1362,10 +1399,12 @@ export function ClipTimeline({
             <CaretDownIcon data-icon="inline-end" aria-hidden />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="min-w-44">
-            <DropdownMenuItem onClick={addPart}>
-              <FilmStripIcon aria-hidden />
-              {t.part}
-            </DropdownMenuItem>
+            {!horizontal && (
+              <DropdownMenuItem onClick={addPart}>
+                <FilmStripIcon aria-hidden />
+                {t.part}
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={addText}>
               <TextTIcon aria-hidden />
               {t.text}
@@ -1388,7 +1427,7 @@ export function ClipTimeline({
                 {t.effect}
               </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
-                {EFFECT_KINDS.map((kind) => (
+                {effectKinds.map((kind) => (
                   <DropdownMenuItem
                     key={kind.key}
                     disabled={kind.key === "cam" && !hasWebcam}
@@ -1397,15 +1436,22 @@ export function ClipTimeline({
                     {effectNames[kind.key]}
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem disabled={planning} onClick={onPlanEffects}>
-                  {effects === null ? (
-                    <MagicWandIcon aria-hidden />
-                  ) : (
-                    <ArrowCounterClockwiseIcon aria-hidden />
-                  )}
-                  {effects === null ? t.autoEffects : t.resetEffects}
-                </DropdownMenuItem>
+                {!horizontal && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      disabled={planning}
+                      onClick={onPlanEffects}
+                    >
+                      {effects === null ? (
+                        <MagicWandIcon aria-hidden />
+                      ) : (
+                        <ArrowCounterClockwiseIcon aria-hidden />
+                      )}
+                      {effects === null ? t.autoEffects : t.resetEffects}
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuSubContent>
             </DropdownMenuSub>
             <DropdownMenuSeparator />
@@ -1517,6 +1563,28 @@ export function ClipTimeline({
         >
           <TrashIcon aria-hidden />
         </IconAction>
+        {horizontal && (
+          <>
+            <IconAction
+              label={t.previousShot}
+              shortcut="{"
+              size="icon-sm"
+              disabled={shot === 0}
+              onClick={() => goToShot(shot - 1)}
+            >
+              <SkipBackIcon aria-hidden />
+            </IconAction>
+            <IconAction
+              label={t.nextShot}
+              shortcut="}"
+              size="icon-sm"
+              disabled={shot === parts.length - 1}
+              onClick={() => goToShot(shot + 1)}
+            >
+              <SkipForwardIcon aria-hidden />
+            </IconAction>
+          </>
+        )}
         {sound ? (
           <span className="ms-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
             <YoutubeLogoIcon aria-hidden className="size-3.5 shrink-0" />
@@ -1668,7 +1736,7 @@ export function ClipTimeline({
             ))}
             <TrackLabel className="h-[52px]">
               <FilmStripIcon aria-hidden />
-              {names.video}
+              {horizontal ? names.shots : names.video}
             </TrackLabel>
             <TrackLabel className="h-10">
               <LabelToggle
@@ -1977,11 +2045,11 @@ export function ClipTimeline({
                     className="inset-y-1 rounded-r-lg bg-sheet/78"
                   />
                   <TimelineTrack
-                    aria-label={names.videoTrack}
+                    aria-label={horizontal ? names.shots : names.videoTrack}
                     durationMs={axisMs}
                     className={TRACK}
                   >
-                    {joined &&
+                    {(joined || horizontal) &&
                       parts.map((part, index) => {
                         const at = starts[index]!
                         const block =
@@ -1992,17 +2060,30 @@ export function ClipTimeline({
                                 endMs: at + part.endMs - part.startMs,
                               }
                         const target = { type: "part", index } as const
+                        const file = horizontal
+                          ? fileOf(part.assetId)
+                          : undefined
                         return (
                           <TimelineBlock
                             key={index}
                             ref={anchorFor(target)}
                             data-testid="clip-part"
-                            aria-label={names.partAt(
-                              index + 1,
-                              parts.length,
-                              formatTimestamp(part.startMs),
-                              formatTimestamp(part.endMs)
-                            )}
+                            aria-label={
+                              horizontal
+                                ? names.shotAt(
+                                    index + 1,
+                                    parts.length,
+                                    file?.name ?? "",
+                                    formatTimestamp(part.startMs),
+                                    formatTimestamp(part.endMs)
+                                  )
+                                : names.partAt(
+                                    index + 1,
+                                    parts.length,
+                                    formatTimestamp(part.startMs),
+                                    formatTimestamp(part.endMs)
+                                  )
+                            }
                             startMs={block.startMs - axisStartMs}
                             endMs={block.endMs - axisStartMs}
                             minMs={CLIP_PART_MIN_MS}
@@ -2028,13 +2109,23 @@ export function ClipTimeline({
                             }}
                             onCommit={commitPart}
                           >
-                            <span className="pointer-events-none truncate text-[11px] font-medium">
-                              {index + 1}
+                            {file && (
+                              <video
+                                aria-hidden
+                                muted
+                                playsInline
+                                preload="metadata"
+                                src={`${file.url}#t=${part.startMs / 1000}`}
+                                className="absolute top-0.5 left-0.5 size-[calc(100%-4px)] rounded-[7px] object-cover opacity-55"
+                              />
+                            )}
+                            <span className="pointer-events-none relative truncate text-[11px] font-medium">
+                              {file ? file.name : index + 1}
                             </span>
                           </TimelineBlock>
                         )
                       })}
-                    {!joined && (
+                    {!joined && !horizontal && (
                       <TimelineBlock
                         ref={anchorFor({ type: "video" })}
                         aria-label={names.clipRange(
@@ -2213,7 +2304,7 @@ export function ClipTimeline({
         }}
       >
         <DropdownMenuContent anchor={spotAnchor} side="top" className="w-40">
-          {EFFECT_KINDS.map((kind) => (
+          {effectKinds.map((kind) => (
             <DropdownMenuItem
               key={kind.key}
               disabled={kind.key === "cam" && !hasWebcam}
@@ -2363,19 +2454,27 @@ export function ClipTimeline({
                 index={selection.index}
                 count={parts.length}
                 part={parts[selection.index]!}
+                file={
+                  horizontal
+                    ? (fileOf(parts[selection.index]!.assetId)?.name ?? "")
+                    : undefined
+                }
                 onChange={(part) => {
                   const next = parts.map((p, i) =>
                     i === selection.index ? part : p
                   )
                   const problem = partsProblem(next, {
-                    format: "vertical",
-                    durationOf: () => recordingMs,
+                    format,
+                    durationOf: (assetId) =>
+                      assetId === undefined
+                        ? recordingMs
+                        : fileOf(assetId)?.durationMs,
                   })
                   if (problem) toast.error(translateError(problem, locale))
                   else onPartsChange(next)
                 }}
                 onMove={(to) => movePartTo(selection.index, to)}
-                onAdd={addPart}
+                onAdd={horizontal ? undefined : addPart}
                 onDelete={deleteSelected}
               />
             )}

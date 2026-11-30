@@ -9,7 +9,7 @@ import { FRAMES, type OutputFrame } from "@/features/layout/geometry"
 import type { LayoutInput } from "@/features/layout/schema"
 import { cn } from "@/lib/utils"
 
-const PREVIEW_WIDTH = 270
+const PREVIEW_HEIGHT = 480
 const NO_EFFECTS: readonly Effect[] = []
 
 function drawPreview(
@@ -82,8 +82,8 @@ export function VerticalPreviewCanvas({
   return (
     <canvas
       ref={canvasRef}
-      width={PREVIEW_WIDTH}
-      height={(PREVIEW_WIDTH * frame.height) / frame.width}
+      width={Math.round((PREVIEW_HEIGHT * frame.width) / frame.height)}
+      height={PREVIEW_HEIGHT}
       className={cn("w-full bg-black", className)}
       style={{ aspectRatio: `${frame.width} / ${frame.height}`, ...style }}
       {...props}

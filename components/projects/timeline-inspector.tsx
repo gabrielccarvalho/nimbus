@@ -574,10 +574,11 @@ function TimestampField({
   )
 }
 
-export function PartInspector({
+export function PartInspector<P extends { startMs: number; endMs: number }>({
   index,
   count,
   part,
+  file,
   onChange,
   onMove,
   onAdd,
@@ -585,19 +586,25 @@ export function PartInspector({
 }: {
   index: number
   count: number
-  part: { startMs: number; endMs: number }
-  onChange: (part: { startMs: number; endMs: number }) => void
+  part: P
+  file?: string
+  onChange: (part: P) => void
   onMove: (to: number) => void
-  onAdd: () => void
+  onAdd?: () => void
   onDelete: () => void
 }) {
   const t = useMessages(editor).item
+  const seconds = (part.endMs - part.startMs) / 1000
   return (
     <>
       <PopoverHeader>
-        <PopoverTitle>{t.partOf(index + 1, count)}</PopoverTitle>
+        <PopoverTitle>
+          {file === undefined
+            ? t.partOf(index + 1, count)
+            : t.shotOf(index + 1, count)}
+        </PopoverTitle>
         <PopoverDescription>
-          {t.partHelp((part.endMs - part.startMs) / 1000)}
+          {file === undefined ? t.partHelp(seconds) : t.shotHelp(seconds, file)}
         </PopoverDescription>
       </PopoverHeader>
       <div className="flex gap-3">
@@ -631,10 +638,12 @@ export function PartInspector({
           {t.later}
           <ArrowRightIcon data-icon="inline-end" aria-hidden />
         </Button>
-        <Button type="button" size="sm" onClick={onAdd}>
-          <PlusIcon data-icon="inline-start" aria-hidden />
-          {t.addPart}
-        </Button>
+        {onAdd && (
+          <Button type="button" size="sm" onClick={onAdd}>
+            <PlusIcon data-icon="inline-start" aria-hidden />
+            {t.addPart}
+          </Button>
+        )}
         {count > 1 && <DeleteButton onDelete={onDelete} />}
       </div>
     </>
