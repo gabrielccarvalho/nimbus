@@ -277,7 +277,10 @@ export function partsProblem(
   if (withFile > 0 && limits.format === "vertical") {
     return "This clip can only use the recording"
   }
-  if (withFile > 0 && withFile < parts.length) {
+  if (
+    (limits.format === "horizontal" || withFile > 0) &&
+    withFile < parts.length
+  ) {
     return "Every shot of this clip needs its file"
   }
   const multi = withFile > 0

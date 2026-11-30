@@ -259,6 +259,12 @@ describe("parts from several files", () => {
     ).toBe("This clip can only use the recording")
   })
 
+  it("rejects a horizontal clip whose parts have no file", () => {
+    expect(partsProblem([{ startMs: 0, endMs: 2_000 }], horizontal)).toBe(
+      "Every shot of this clip needs its file"
+    )
+  })
+
   it("caps horizontal clips at 300 parts and vertical at 12", () => {
     const many = Array.from({ length: 301 }, (_, i) => ({
       assetId: "a",
