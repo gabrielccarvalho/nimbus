@@ -1,6 +1,10 @@
 import { AppError } from "@/lib/errors"
 
-import { projectStatuses, type ProjectStatus } from "../projects/schema"
+import {
+  projectStatuses,
+  type ProjectKind,
+  type ProjectStatus,
+} from "../projects/schema"
 import type { JobType } from "../jobs/schema"
 
 export const RUNNING_STATUSES = [
@@ -10,6 +14,9 @@ export const RUNNING_STATUSES = [
   "analyzing",
   "selecting",
   "rendering",
+  "researching",
+  "scripting",
+  "voicing",
 ] as const satisfies readonly ProjectStatus[]
 
 export type RunningStatus = (typeof RUNNING_STATUSES)[number]
@@ -26,6 +33,11 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   done: ["rendering", "ready_for_review"],
   failed: [],
   cancelled: [],
+  researching: ["awaiting_angle"],
+  awaiting_angle: ["scripting", "researching"],
+  scripting: ["awaiting_script", "awaiting_angle"],
+  awaiting_script: ["voicing", "awaiting_angle"],
+  voicing: [],
 }
 
 export function isRunning(status: ProjectStatus): status is RunningStatus {
@@ -39,25 +51,57 @@ export const RERUN_FROM: readonly ProjectStatus[] = [
   "cancelled",
 ]
 
-export function allowedTransitions(from: ProjectStatus): ProjectStatus[] {
+const RERUN: Record<
+  ProjectKind,
+  { from: readonly ProjectStatus[]; to: readonly ProjectStatus[] }
+> = {
+  stream: { from: RERUN_FROM, to: ["transcribing", "selecting"] },
+  ai: { from: ["failed", "cancelled"], to: ["researching"] },
+}
+
+export function allowedTransitions(
+  from: ProjectStatus,
+  kind: ProjectKind
+): ProjectStatus[] {
   const targets = [...forward[from]]
   if (isRunning(from)) targets.push("failed", "cancelled")
-  if (RERUN_FROM.includes(from)) targets.push("transcribing", "selecting")
+  if (RERUN[kind].from.includes(from)) targets.push(...RERUN[kind].to)
   return targets
 }
 
-export function canTransition(from: ProjectStatus, to: ProjectStatus) {
-  return allowedTransitions(from).includes(to)
+export function canTransition(
+  from: ProjectStatus,
+  to: ProjectStatus,
+  kind: ProjectKind
+) {
+  return allowedTransitions(from, kind).includes(to)
 }
 
-export function assertTransition(from: ProjectStatus, to: ProjectStatus) {
-  if (!canTransition(from, to)) {
+export function assertTransition(
+  from: ProjectStatus,
+  to: ProjectStatus,
+  kind: ProjectKind
+) {
+  if (!canTransition(from, to, kind)) {
     throw new AppError(
       "INVALID_TRANSITION",
       `Can't move a project from ${from} to ${to}`,
       { details: { from, to } }
     )
   }
+}
+
+export function cancelTarget(
+  kind: ProjectKind,
+  status: RunningStatus,
+  { hasAngles }: { hasAngles: boolean }
+): ProjectStatus {
+  if (kind === "stream") {
+    return status === "rendering" ? "ready_for_review" : "cancelled"
+  }
+  if (status === "scripting") return "awaiting_angle"
+  if (status === "researching" && hasAngles) return "awaiting_angle"
+  return "cancelled"
 }
 
 export function retryTarget(
@@ -84,6 +128,9 @@ const statusForJob: Record<JobType, RunningStatus | null> = {
   select: "selecting",
   render_clip: "rendering",
   render_edit: "rendering",
+  research: "researching",
+  write_script: "scripting",
+  voice: "voicing",
   sweep: null,
   publish_clip: null,
   sync_stats: null,
@@ -105,6 +152,9 @@ const jobForStatus: Record<RunningStatus, JobType | null> = {
   analyzing: "analyze",
   selecting: "select",
   rendering: null,
+  researching: "research",
+  scripting: "write_script",
+  voicing: "voice",
 }
 
 export function jobTypeForStep(status: RunningStatus): JobType | null {
@@ -127,18 +177,27 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
   { id: "render", label: "Render", statuses: ["rendering", "done"] },
 ]
 
+export const AI_PIPELINE_STEPS: readonly PipelineStep[] = [
+  { id: "research", label: "Research", statuses: ["researching"] },
+  { id: "angle", label: "Pick an angle", statuses: ["awaiting_angle"] },
+  { id: "script", label: "Write the script", statuses: ["scripting"] },
+  { id: "review", label: "Review the script", statuses: ["awaiting_script"] },
+  { id: "voice", label: "Voice", statuses: ["voicing"] },
+]
+
 export type StepState = "complete" | "current" | "upcoming" | "failed"
 
 export function stepStates(
   status: ProjectStatus,
-  failedStep: ProjectStatus | null = null
+  failedStep: ProjectStatus | null = null,
+  steps: readonly PipelineStep[] = PIPELINE_STEPS
 ): StepState[] {
   const effective =
     status === "failed" || status === "cancelled" ? failedStep : status
   const currentIndex = effective
-    ? PIPELINE_STEPS.findIndex((step) => step.statuses.includes(effective))
+    ? steps.findIndex((step) => step.statuses.includes(effective))
     : -1
-  return PIPELINE_STEPS.map((_, index) => {
+  return steps.map((_, index) => {
     if (status === "done") return "complete"
     if (index < currentIndex) return "complete"
     if (index === currentIndex)

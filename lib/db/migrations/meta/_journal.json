@@ -225,6 +225,13 @@
       "when": 1796037504649,
       "tag": "0031_sturdy_aqueduct",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796053361306,
+      "tag": "0032_chunky_zuras",
+      "breakpoints": true
     }
   ]
 }

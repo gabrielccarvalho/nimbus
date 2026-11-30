@@ -10,6 +10,7 @@ import { clipRepository } from "../clips/repository"
 import { jobQueue } from "../jobs/queue"
 import { jobTypes } from "../jobs/schema"
 import {
+  cancelTarget,
   isRunning,
   jobTypeForStep,
   retryTarget,
@@ -60,6 +61,9 @@ export async function cancelProject(db: Db, projectId: string) {
   if (!isRunning(project.status)) {
     throw new AppError("CONFLICT", "Nothing is running for this project")
   }
+  const target = cancelTarget(project.kind, project.status, {
+    hasAngles: false,
+  })
   await withTransaction(db, async (tx) => {
     await jobQueue(tx).cancelForProject(
       projectId,
@@ -70,10 +74,7 @@ export async function cancelProject(db: Db, projectId: string) {
       (clip) => clip.id
     )
     await clips.setStatus(rendering, "approved")
-    await projectRepository(tx).transition(
-      projectId,
-      project.status === "rendering" ? "ready_for_review" : "cancelled"
-    )
+    await projectRepository(tx).transition(projectId, target)
   })
 }
 

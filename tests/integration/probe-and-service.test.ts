@@ -6,6 +6,7 @@ import {
   assetRepository,
   projectRepository,
 } from "@/features/projects/repository"
+import { defaultProjectSettings } from "@/features/projects/schema"
 import {
   cancelProject,
   deleteProject,
@@ -148,6 +149,33 @@ describe("project service", () => {
     expect((await clipRepository(env.db).get(clip!.id))?.status).toBe(
       "approved"
     )
+  })
+
+  it("starts an AI video in research and keeps it on its own branch", async () => {
+    const projects = projectRepository(env.db)
+    const brief = {
+      topic: "GTA 6",
+      lengthMinutes: 10 as const,
+      language: "pt" as const,
+    }
+    const project = await projects.create({
+      name: "GTA 6",
+      settings: defaultProjectSettings,
+      kind: "ai",
+      brief,
+    })
+    expect(project).toMatchObject({ kind: "ai", brief, status: "researching" })
+    await cancelProject(env.db, project.id)
+    expect((await projects.getOrThrow(project.id)).status).toBe("cancelled")
+    await expect(
+      projects.transition(project.id, "transcribing")
+    ).rejects.toThrow(/Can't move/)
+    await projects.transition(project.id, "researching")
+    const stream = await projects.create({
+      name: "Stream",
+      settings: defaultProjectSettings,
+    })
+    expect(stream).toMatchObject({ kind: "stream", brief: null })
   })
 
   it("deletes the project, its jobs and its files", async () => {

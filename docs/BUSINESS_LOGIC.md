@@ -28,23 +28,23 @@ These hold everywhere. A change that breaks one is a product decision, not a ref
 
 ## Entities
 
-| Entity       | Key fields                                                                                                                                                                                                                                                                                                                      |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project      | id, workspaceId, name, sourceAssetId, sourceUrl, sourceLanguage, awaitingManualSelection, status, failedStep, error, settings snapshot (captionStyle, clipMinMs, clipMaxMs, selectorMode, targetClipCount), createdAt, updatedAt                                                                                                |
-| Asset        | id, projectId, kind (`source` · `footage` · `audio` · `thumbnail` · `proxy` · `render` · `subtitle`), storageKey, mime, bytes, durationMs, width, height, fps, codec                                                                                                                                                            |
-| Transcript   | projectId, language, words[] `{text, startMs, endMs, confidence}`, segments[] `{text, startMs, endMs, firstWord, lastWord}`                                                                                                                                                                                                     |
-| Signals      | projectId, silences[] `{startMs, endMs}`, loudness[] (LUFS, 1 sample / 250 ms), speechDensity[] (words per second per 10 s window)                                                                                                                                                                                              |
-| Clip         | id, projectId, format (`vertical` · `horizontal`), startMs, endMs, parts (`{assetId?, startMs, endMs}`), title, hook, reason, score 0–1, status (`candidate` · `approved` · `rejected` · `rendering` · `rendered` · `failed`), layout, captionOverrides, effects, audioMix, textOverlays, playbookRuleIds, renderAssetId, error |
-| CaptionStyle | presetId + overrides (font, fontSize, primary/highlight color token, outline, position, maxWordsPerPage, maxCharsPerLine, uppercase)                                                                                                                                                                                            |
-| Job          | id, projectId, type, payload, status (`queued` · `running` · `succeeded` · `failed` · `cancelled`), attempts, maxAttempts, runAfter, leasedUntil, leaseOwner, progress 0–100, error, timestamps                                                                                                                                 |
-| Setting      | key, value (JSON, zod-validated per key)                                                                                                                                                                                                                                                                                        |
-| Workspace    | id, name, plan (`free` · `creator` · `studio` · `admin`), image, anthropicKey (encrypted) + hint, billing customer / checkout / subscription ids, planPaidThrough, planCancelledAt; members `{userId, role: owner · member}`. Owns projects, music tracks and one YouTube channel                                               |
-| MusicTrack   | id, workspaceId, title, storageKey, mime, bytes, status, durationMs, peaks[], error                                                                                                                                                                                                                                             |
-| Channel      | id, workspaceId (unique: one channel per workspace), channelId, title, status (`ok` · `needs_reconnect`), uploadsSyncedAt, analyticsSyncedAt                                                                                                                                                                                    |
-| Publication  | id, clipId, channelId, origin (`nimbus` · `imported`), renderAssetId, metadata, status (`queued` · `waiting_quota` · `uploading` · `processing` · `published` · `failed` · `removed`), videoId, url                                                                                                                             |
-| PlaybookRule | id, channelId, target (`selection` · `review`), text, status (`active` · `retired`), supersedesId, sourceSuggestionId                                                                                                                                                                                                           |
-| Suggestion   | id, channelId, target, kind, ruleId, text, rationale, evidenceFor[], evidenceAgainst[], confidence 0–1, status (`pending` · `approved` · `rejected`)                                                                                                                                                                            |
-| UsageEvent   | id, workspaceId, projectId, kind (`render_seconds` · `claude_run`), amount                                                                                                                                                                                                                                                      |
+| Entity       | Key fields                                                                                                                                                                                                                                                                                                                                |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project      | id, workspaceId, name, kind (`stream` · `ai`), brief (AI only: topic, angle?, lengthMinutes 5 · 10 · 15, language), sourceAssetId, sourceUrl, importedBy, sourceLanguage, awaitingManualSelection, status, failedStep, error, settings snapshot (captionStyle, clipMinMs, clipMaxMs, selectorMode, targetClipCount), createdAt, updatedAt |
+| Asset        | id, projectId, kind (`source` · `footage` · `audio` · `thumbnail` · `proxy` · `render` · `subtitle`), storageKey, mime, bytes, durationMs, width, height, fps, codec                                                                                                                                                                      |
+| Transcript   | projectId, language, words[] `{text, startMs, endMs, confidence}`, segments[] `{text, startMs, endMs, firstWord, lastWord}`                                                                                                                                                                                                               |
+| Signals      | projectId, silences[] `{startMs, endMs}`, loudness[] (LUFS, 1 sample / 250 ms), speechDensity[] (words per second per 10 s window)                                                                                                                                                                                                        |
+| Clip         | id, projectId, format (`vertical` · `horizontal`), startMs, endMs, parts (`{assetId?, startMs, endMs}`), title, hook, reason, score 0–1, status (`candidate` · `approved` · `rejected` · `rendering` · `rendered` · `failed`), layout, captionOverrides, effects, audioMix, textOverlays, playbookRuleIds, renderAssetId, error           |
+| CaptionStyle | presetId + overrides (font, fontSize, primary/highlight color token, outline, position, maxWordsPerPage, maxCharsPerLine, uppercase)                                                                                                                                                                                                      |
+| Job          | id, projectId, type, payload, status (`queued` · `running` · `succeeded` · `failed` · `cancelled`), attempts, maxAttempts, runAfter, leasedUntil, leaseOwner, progress 0–100, error, timestamps                                                                                                                                           |
+| Setting      | key, value (JSON, zod-validated per key)                                                                                                                                                                                                                                                                                                  |
+| Workspace    | id, name, plan (`free` · `creator` · `studio` · `admin`), image, anthropicKey (encrypted) + hint, billing customer / checkout / subscription ids, planPaidThrough, planCancelledAt; members `{userId, role: owner · member}`. Owns projects, music tracks and one YouTube channel                                                         |
+| MusicTrack   | id, workspaceId, title, storageKey, mime, bytes, status, durationMs, peaks[], error                                                                                                                                                                                                                                                       |
+| Channel      | id, workspaceId (unique: one channel per workspace), channelId, title, status (`ok` · `needs_reconnect`), uploadsSyncedAt, analyticsSyncedAt                                                                                                                                                                                              |
+| Publication  | id, clipId, channelId, origin (`nimbus` · `imported`), renderAssetId, metadata, status (`queued` · `waiting_quota` · `uploading` · `processing` · `published` · `failed` · `removed`), videoId, url                                                                                                                                       |
+| PlaybookRule | id, channelId, target (`selection` · `review`), text, status (`active` · `retired`), supersedesId, sourceSuggestionId                                                                                                                                                                                                                     |
+| Suggestion   | id, channelId, target, kind, ruleId, text, rationale, evidenceFor[], evidenceAgainst[], confidence 0–1, status (`pending` · `approved` · `rejected`)                                                                                                                                                                                      |
+| UsageEvent   | id, workspaceId, projectId, kind (`render_seconds` · `claude_run`), amount                                                                                                                                                                                                                                                                |
 
 ## Project state machine
 
@@ -85,12 +85,36 @@ stateDiagram-v2
   done --> selecting: settings changed
 ```
 
-The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING_STATUSES`, `RERUN_FROM`); its unit test covers every pair. Change the code, the test and this diagram together.
+An AI video (`kind: ai`, ADR-0099) is created in `researching` and takes its own branch of the same machine:
 
+```mermaid
+stateDiagram-v2
+  [*] --> researching: AI video brief
+  researching --> awaiting_angle
+  awaiting_angle --> scripting: angle picked
+  awaiting_angle --> researching: research again
+  scripting --> awaiting_script
+  scripting --> awaiting_angle: back to the angles
+  awaiting_script --> voicing: Go
+  awaiting_script --> awaiting_angle: back to the angles
+  researching --> failed
+  scripting --> failed
+  voicing --> failed
+  researching --> cancelled
+  scripting --> cancelled
+  voicing --> cancelled
+  failed --> researching: re-run
+  cancelled --> researching: re-run
+```
+
+The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING_STATUSES`, `RERUN`); its unit test covers every pair for each kind. Change the code, the test and these diagrams together.
+
+- Every transition is checked against the project's `kind`: `assertTransition(from, to, kind)`.
 - Illegal transitions throw `AppError("INVALID_TRANSITION")`.
-- "Running" states: `downloading`, `probing`, `transcribing`, `analyzing`, `selecting`, `rendering`. Only these can go to `failed` or `cancelled`.
+- "Running" states: `downloading`, `probing`, `transcribing`, `analyzing`, `selecting`, `rendering`, `researching`, `scripting`, `voicing`. Only these can go to `failed` or `cancelled`. `awaiting_angle` and `awaiting_script` wait for a person and show as "Needs you".
 - On failure the project stores `failedStep`. Retry is legal only from `failed` and returns to `failedStep`.
-- Re-run: from `ready_for_review`, `done`, `failed` or `cancelled` a project can go back to `transcribing` or `selecting`, which is how a settings change ("Transcribe again?", "Find highlights again?") takes effect.
+- Re-run: from `ready_for_review`, `done`, `failed` or `cancelled` a recording can go back to `transcribing` or `selecting`, which is how a settings change ("Transcribe again?", "Find highlights again?") takes effect. An AI video re-runs only from `failed` or `cancelled`, and only into `researching`.
+- Cancel (`cancelTarget`): a recording's `rendering` returns to `ready_for_review`, any other step goes to `cancelled`. An AI video's `scripting` returns to `awaiting_angle`, `researching` does too when it already has angles, and otherwise (and from `voicing`) it goes to `cancelled`.
 - `done → rendering` covers re-rendering an edited clip. `done → ready_for_review` covers approving more clips.
 - A manual selection pauses in `selecting` with `awaitingManualSelection` set; the UI shows it as "Needs you".
 

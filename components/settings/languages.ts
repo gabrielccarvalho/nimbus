@@ -1,8 +1,7 @@
+import { LANGUAGE_CODES } from "@/features/projects/schema"
 import { defaultLocale, type Locale } from "@/lib/i18n/config"
 
 import { settings } from "./messages"
-
-const CODES = ["en", "pt", "es", "fr", "de", "it", "ja", "ko", "zh", "ru"]
 
 const options = new Map<Locale, { value: string; label: string }[]>()
 
@@ -13,7 +12,7 @@ export function languageOptions(locale: Locale) {
     const names = new Intl.DisplayNames([locale], { type: "language" })
     list = [
       { value: "auto", label: settings[locale].fields.languageAuto },
-      ...CODES.map((value) => {
+      ...LANGUAGE_CODES.map((value) => {
         const name = names.of(value) ?? value
         return {
           value,

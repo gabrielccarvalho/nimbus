@@ -14,10 +14,32 @@ export const projectStatuses = [
   "done",
   "failed",
   "cancelled",
+  "researching",
+  "awaiting_angle",
+  "scripting",
+  "awaiting_script",
+  "voicing",
 ] as const
 
 export const projectStatusSchema = z.enum(projectStatuses)
 export type ProjectStatus = z.infer<typeof projectStatusSchema>
+
+export const projectKinds = ["stream", "ai"] as const
+export const projectKindSchema = z.enum(projectKinds)
+export type ProjectKind = z.infer<typeof projectKindSchema>
+
+export const LANGUAGE_CODES = [
+  "en",
+  "pt",
+  "es",
+  "fr",
+  "de",
+  "it",
+  "ja",
+  "ko",
+  "zh",
+  "ru",
+] as const
 
 export const selectorModeSchema = z.enum(["anthropic", "manual", "heuristic"])
 export type SelectorMode = z.infer<typeof selectorModeSchema>

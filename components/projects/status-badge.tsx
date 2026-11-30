@@ -19,6 +19,11 @@ const PROJECT_TONES: Record<ProjectStatus, Tone> = {
   done: "sky",
   failed: "pink",
   cancelled: "neutral",
+  researching: "lav",
+  awaiting_angle: "amber",
+  scripting: "lav",
+  awaiting_script: "amber",
+  voicing: "lav",
 }
 
 export type ProjectSignalInput = {
@@ -50,6 +55,16 @@ export function projectSignal(
       tone: "amber",
       label: t.needsYou,
       detail: t.pasteHighlights,
+      needsYou: true,
+    }
+  if (status === "awaiting_angle" || status === "awaiting_script")
+    return {
+      tone: "amber",
+      label: t.project[status],
+      detail:
+        status === "awaiting_angle"
+          ? t.pickAnAngleDetail
+          : t.reviewScriptDetail,
       needsYou: true,
     }
   if (status === "ready_for_review")

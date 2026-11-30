@@ -57,9 +57,11 @@ import type {
   SuggestionStatus,
 } from "@/features/insights/schema"
 import type { RetentionPoint } from "@/features/publishing/stats"
+import type { AiBrief } from "@/features/ai/schema"
 import type {
   AssetKind,
   AudioTrack,
+  ProjectKind,
   ProjectSettings,
   ProjectStatus,
 } from "@/features/projects/schema"
@@ -221,6 +223,8 @@ export const projects = pgTable(
       onDelete: "cascade",
     }),
     name: text("name").notNull(),
+    kind: text("kind").$type<ProjectKind>().notNull().default("stream"),
+    brief: jsonb("brief").$type<AiBrief | null>(),
     status: text("status").$type<ProjectStatus>().notNull(),
     failedStep: text("failed_step").$type<ProjectStatus>(),
     error: text("error"),

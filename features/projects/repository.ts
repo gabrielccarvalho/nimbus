@@ -6,9 +6,10 @@ import { newId, now, withTransaction, type Db } from "@/lib/db"
 import { assets, clips, jobs, projects } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
 
+import type { AiBrief } from "../ai/schema"
 import type { AudiencePoint } from "../analysis/schema"
 import { assertTransition, isRunning } from "../pipeline/state-machine"
-import type { ProjectSettings, ProjectStatus } from "./schema"
+import type { ProjectKind, ProjectSettings, ProjectStatus } from "./schema"
 
 export type Project = typeof projects.$inferSelect
 export type Asset = typeof assets.$inferSelect
@@ -49,14 +50,24 @@ export function projectRepository(db: Db) {
       settings: ProjectSettings
       sourceUrl?: string
       importedBy?: string | null
+      kind?: ProjectKind
+      brief?: AiBrief
     }): Promise<Project> {
+      const kind = input.kind ?? "stream"
       const [row] = await db
         .insert(projects)
         .values({
           id: input.id ?? newId(),
           workspaceId: input.workspaceId ?? null,
           name: input.name,
-          status: input.sourceUrl ? "downloading" : "uploaded",
+          kind,
+          brief: input.brief ?? null,
+          status:
+            kind === "ai"
+              ? "researching"
+              : input.sourceUrl
+                ? "downloading"
+                : "uploaded",
           sourceUrl: input.sourceUrl ?? null,
           importedBy: input.importedBy ?? null,
           settings: input.settings,
@@ -245,7 +256,7 @@ export function projectRepository(db: Db) {
           .where(eq(projects.id, id))
           .for("update")
         if (!current) throw new AppError("NOT_FOUND", "Project not found")
-        assertTransition(current.status, to)
+        assertTransition(current.status, to, current.kind)
         const [row] = await tx
           .update(projects)
           .set({

@@ -61,13 +61,16 @@ export function jobStallTimeoutMs(job: Job): number {
     case "render_clip":
     case "analyze_performance":
     case "sync_uploads":
+    case "research":
       return 15 * MINUTE
     case "sweep":
     case "sync_stats_batch":
+    case "write_script":
       return 10 * MINUTE
     case "sync_stats":
     case "sync_channel":
     case "probe_music":
+    case "voice":
       return 5 * MINUTE
   }
 }
