@@ -18,6 +18,7 @@ import {
   canTransition,
   isRunning,
   jobTypeForStep,
+  KIND_STATUSES,
   PIPELINE_STEPS,
   retryTarget,
   RUNNING_STATUSES,
@@ -25,7 +26,17 @@ import {
   stepStates,
 } from "./state-machine"
 
-const forward: Array<[ProjectStatus, ProjectStatus]> = [
+const exits = (
+  statuses: readonly ProjectStatus[]
+): Array<[ProjectStatus, ProjectStatus]> =>
+  RUNNING_STATUSES.filter((s) => statuses.includes(s)).flatMap(
+    (s): Array<[ProjectStatus, ProjectStatus]> => [
+      [s, "failed"],
+      [s, "cancelled"],
+    ]
+  )
+
+const streamForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["downloading", "uploaded"],
   ["uploaded", "probing"],
   ["probing", "transcribing"],
@@ -37,6 +48,9 @@ const forward: Array<[ProjectStatus, ProjectStatus]> = [
   ["rendering", "ready_for_review"],
   ["done", "rendering"],
   ["done", "ready_for_review"],
+]
+
+const aiForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["researching", "awaiting_angle"],
   ["awaiting_angle", "scripting"],
   ["awaiting_angle", "researching"],
@@ -44,21 +58,23 @@ const forward: Array<[ProjectStatus, ProjectStatus]> = [
   ["scripting", "awaiting_angle"],
   ["awaiting_script", "voicing"],
   ["awaiting_script", "awaiting_angle"],
-  ...RUNNING_STATUSES.flatMap((s): Array<[ProjectStatus, ProjectStatus]> => [
-    [s, "failed"],
-    [s, "cancelled"],
-  ]),
 ]
 
 const legal: Record<ProjectKind, Array<[ProjectStatus, ProjectStatus]>> = {
   stream: [
-    ...forward,
+    ...streamForward,
+    ...exits(KIND_STATUSES.stream),
     ...RERUN_FROM.flatMap((s): Array<[ProjectStatus, ProjectStatus]> => [
       [s, "transcribing"],
       [s, "selecting"],
     ]),
   ],
-  ai: [...forward, ["failed", "researching"], ["cancelled", "researching"]],
+  ai: [
+    ...aiForward,
+    ...exits(KIND_STATUSES.ai),
+    ["failed", "researching"],
+    ["cancelled", "researching"],
+  ],
 }
 
 const key = (from: ProjectStatus, to: ProjectStatus) => `${from}->${to}`
@@ -103,10 +119,24 @@ describe("pipeline state machine", () => {
     for (const kind of projectKinds) {
       for (const status of projectStatuses) {
         const targets = allowedTransitions(status, kind)
-        expect(targets.includes("failed")).toBe(isRunning(status))
-        expect(targets.includes("cancelled")).toBe(isRunning(status))
+        const running =
+          isRunning(status) && KIND_STATUSES[kind].includes(status)
+        expect(targets.includes("failed")).toBe(running)
+        expect(targets.includes("cancelled")).toBe(running)
       }
     }
+  })
+
+  it("never moves a recording into an AI status", () => {
+    expect(canTransition("researching", "awaiting_angle", "stream")).toBe(false)
+    expect(canTransition("researching", "failed", "stream")).toBe(false)
+    expect(allowedTransitions("awaiting_script", "stream")).toEqual([])
+  })
+
+  it("never moves an AI video into a recording status", () => {
+    expect(canTransition("uploaded", "probing", "ai")).toBe(false)
+    expect(canTransition("rendering", "cancelled", "ai")).toBe(false)
+    expect(allowedTransitions("done", "ai")).toEqual([])
   })
 
   it("only re-runs failed and cancelled projects from transcribe or select", () => {

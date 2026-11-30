@@ -59,14 +59,41 @@ const RERUN: Record<
   ai: { from: ["failed", "cancelled"], to: ["researching"] },
 }
 
+export const KIND_STATUSES: Record<ProjectKind, readonly ProjectStatus[]> = {
+  stream: [
+    "downloading",
+    "uploaded",
+    "probing",
+    "transcribing",
+    "analyzing",
+    "selecting",
+    "ready_for_review",
+    "rendering",
+    "done",
+    "failed",
+    "cancelled",
+  ],
+  ai: [
+    "researching",
+    "awaiting_angle",
+    "scripting",
+    "awaiting_script",
+    "voicing",
+    "failed",
+    "cancelled",
+  ],
+}
+
 export function allowedTransitions(
   from: ProjectStatus,
   kind: ProjectKind
 ): ProjectStatus[] {
+  const own = KIND_STATUSES[kind]
+  if (!own.includes(from)) return []
   const targets = [...forward[from]]
   if (isRunning(from)) targets.push("failed", "cancelled")
   if (RERUN[kind].from.includes(from)) targets.push(...RERUN[kind].to)
-  return targets
+  return targets.filter((to) => own.includes(to))
 }
 
 export function canTransition(

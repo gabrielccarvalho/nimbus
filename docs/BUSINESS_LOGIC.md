@@ -107,9 +107,9 @@ stateDiagram-v2
   cancelled --> researching: re-run
 ```
 
-The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING_STATUSES`, `RERUN`); its unit test covers every pair for each kind. Change the code, the test and these diagrams together.
+The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING_STATUSES`, `KIND_STATUSES`, `RERUN`); its unit test covers every pair for each kind. Change the code, the test and these diagrams together.
 
-- Every transition is checked against the project's `kind`: `assertTransition(from, to, kind)`.
+- Every transition is checked against the project's `kind`: `assertTransition(from, to, kind)`. A kind only moves between its own statuses (`KIND_STATUSES`): a recording never enters an AI status and an AI video never enters a recording one; `failed` and `cancelled` belong to both.
 - Illegal transitions throw `AppError("INVALID_TRANSITION")`.
 - "Running" states: `downloading`, `probing`, `transcribing`, `analyzing`, `selecting`, `rendering`, `researching`, `scripting`, `voicing`. Only these can go to `failed` or `cancelled`. `awaiting_angle` and `awaiting_script` wait for a person and show as "Needs you".
 - On failure the project stores `failedStep`. Retry is legal only from `failed` and returns to `failedStep`.
