@@ -290,7 +290,9 @@ export async function getProjectClips(id: string) {
         clip.id,
         {
           lanes: clipCaptionLanes(
-            timelineItems(words, clipParts(clip)),
+            clip.format === "horizontal"
+              ? words
+              : timelineItems(words, clipParts(clip)),
             clip,
             style,
             null

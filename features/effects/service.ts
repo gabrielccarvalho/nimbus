@@ -34,7 +34,7 @@ export async function autoEffectsFor(
   db: Db,
   projectId: string,
   clips: readonly (Pick<Clip, "id" | "startMs" | "endMs" | "beats" | "layout"> &
-    Partial<Pick<Clip, "parts">>)[]
+    Partial<Pick<Clip, "parts" | "format">>)[]
 ): Promise<Map<string, ClipEffects>> {
   const signals = (await signalsRepository(db).get(projectId)) ?? NO_SIGNALS
   const source = await assetRepository(db).findByKind(projectId, "source")
@@ -42,6 +42,7 @@ export async function autoEffectsFor(
   if (!source?.width || !source.height) return effects
   const size = { width: source.width, height: source.height }
   for (const clip of clips) {
+    if (clip.format === "horizontal") continue
     const used = renderableLayout(clip.layout)
     const region = zoomRegion(used, size)
     const parts = clipParts(clip)
@@ -70,7 +71,7 @@ export async function autoEffectsFor(
 export async function syncAutoEffects(db: Db, projectId: string, on: boolean) {
   const clips = clipRepository(db)
   const unedited = (await clips.listForProject(projectId)).filter(
-    (clip) => !clip.effects?.edited
+    (clip) => !clip.effects?.edited && clip.format !== "horizontal"
   )
   const tracks = on ? await autoEffectsFor(db, projectId, unedited) : null
   for (const clip of unedited) {

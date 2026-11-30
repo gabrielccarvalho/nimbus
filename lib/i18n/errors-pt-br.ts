@@ -210,6 +210,8 @@ const clips: Record<string, string> = {
     "Espere este corte terminar de renderizar",
   "Wait for the recording to be probed before planning effects":
     "Espere a gravação ser verificada antes de planejar os efeitos",
+  "Effects aren't planned for horizontal clips":
+    "Efeitos não são planejados para cortes horizontais",
   "A caption must end after it starts":
     "A legenda precisa terminar depois de começar",
   "Write the caption or delete it": "Escreva a legenda ou exclua",

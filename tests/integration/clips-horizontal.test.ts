@@ -3,8 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { clipRepository } from "@/features/clips/repository"
 import type { ClipEdit } from "@/features/clips/schema"
-import { updateClip } from "@/features/clips/service"
-import { getClipEditor } from "@/features/projects/queries"
+import { planClipEffects, updateClip } from "@/features/clips/service"
+import { syncAutoEffects } from "@/features/effects/service"
+import { getClipEditor, getProjectClips } from "@/features/projects/queries"
+import { transcriptRepository } from "@/features/transcription/repository"
 
 import { projects, workspaces } from "@/lib/db/schema"
 
@@ -50,6 +52,26 @@ const editFrom = (
   textOverlays: clip.textOverlays,
   ...overrides,
 })
+
+async function ownProject(projectId: string) {
+  viewer.workspaceId = crypto.randomUUID()
+  await env.db
+    .insert(workspaces)
+    .values({ id: viewer.workspaceId, name: "Studio" })
+  await env.db
+    .update(projects)
+    .set({ workspaceId: viewer.workspaceId })
+    .where(eq(projects.id, projectId))
+}
+
+const zoom = {
+  kind: "zoom" as const,
+  startMs: 1_000,
+  endMs: 2_000,
+  scale: 1.4,
+  focus: { x: 0.5, y: 0.5 },
+  lane: 0,
+}
 
 describe("updateClip on a horizontal clip", () => {
   it("saves a trimmed shot and keeps its file", async () => {
@@ -97,14 +119,7 @@ describe("updateClip on a horizontal clip", () => {
 describe("getClipEditor on a horizontal clip", () => {
   it("lists every file with its name and no loudness", async () => {
     const { projectId, clipId, assetIds } = await seedHorizontalClip(env.db)
-    viewer.workspaceId = crypto.randomUUID()
-    await env.db
-      .insert(workspaces)
-      .values({ id: viewer.workspaceId, name: "Studio" })
-    await env.db
-      .update(projects)
-      .set({ workspaceId: viewer.workspaceId })
-      .where(eq(projects.id, projectId))
+    await ownProject(projectId)
     const data = await getClipEditor(projectId, clipId)
     expect(data?.format).toBe("horizontal")
     expect(data?.loudness).toBeNull()
@@ -114,5 +129,51 @@ describe("getClipEditor on a horizontal clip", () => {
       url: expect.stringContaining("/"),
       durationMs: expect.any(Number),
     })
+  })
+})
+
+describe("getProjectClips on a horizontal clip", () => {
+  it("captions words already on the clip's timeline", async () => {
+    const { projectId, clipId } = await seedHorizontalClip(env.db)
+    await ownProject(projectId)
+    await transcriptRepository(env.db).save(projectId, {
+      language: "en",
+      words: [{ text: "hello", startMs: 7_000, endMs: 7_400, confidence: 1 }],
+      segments: [
+        {
+          text: "hello",
+          startMs: 7_000,
+          endMs: 7_400,
+          firstWord: 0,
+          lastWord: 0,
+        },
+      ],
+    })
+    const data = await getProjectClips(projectId)
+    const pages = data!.captions[clipId]!.lanes.flatMap((lane) => lane.pages)
+    expect(pages.map((page) => page.startMs)).toEqual([7_000])
+  })
+})
+
+describe("auto effects on a horizontal clip", () => {
+  it("leaves the clip alone when auto effects are switched", async () => {
+    const { projectId, clipId } = await seedHorizontalClip(env.db)
+    const effects = { edited: false, events: [zoom] }
+    await clipRepository(env.db).update(clipId, { effects })
+    await syncAutoEffects(env.db, projectId, true)
+    await syncAutoEffects(env.db, projectId, false)
+    const saved = await clipRepository(env.db).getOrThrow(clipId)
+    expect(saved.effects).toEqual(effects)
+  })
+
+  it("refuses to plan effects", async () => {
+    const { projectId, clipId } = await seedHorizontalClip(env.db)
+    await expect(
+      planClipEffects(env.db, projectId, clipId, {
+        startMs: 0,
+        endMs: 3_000,
+        layout: camTop,
+      })
+    ).rejects.toMatchObject({ code: "VALIDATION" })
   })
 })

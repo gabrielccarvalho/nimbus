@@ -299,6 +299,12 @@ export async function planClipEffects(
   if (clip.projectId !== projectId) {
     throw new AppError("NOT_FOUND", "Clip not found")
   }
+  if (clip.format === "horizontal") {
+    throw new AppError(
+      "VALIDATION",
+      "Effects aren't planned for horizontal clips"
+    )
+  }
   const effects = (
     await autoEffectsFor(db, projectId, [{ ...clip, ...plan }])
   ).get(clip.id)
