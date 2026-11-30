@@ -172,7 +172,9 @@ describe("download step through the relay", () => {
       kind: "fetch",
       request: { method: "GET", url: YOUTUBE, headers: {}, body: null },
     })
-    expect(await jobQueue(env.db).recoverExpired()).toBe(1)
+    expect(await jobQueue(env.db).recoverExpired()).toMatchObject({
+      requeued: 1,
+    })
     expect(await tasksFor(job.id)).toEqual([])
   })
 

@@ -30,7 +30,7 @@ import type { Db } from "@/lib/db"
 import { account, aiScripts, jobs, user } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
 
-import { runJobs } from "../utils/pipeline"
+import { runJobs, testWorker } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 import { testViewer } from "../utils/viewer"
 
@@ -379,6 +379,38 @@ describe("AI video script", () => {
     await cancelProject(db, projectId)
     await onJobFinalFailure(db, voice!, new AppError("EXTERNAL", "boom"))
     expect(await status()).toBe("cancelled")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+  })
+
+  it("gives the AI video back when the voicing worker died on its last attempt", async () => {
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    await db
+      .update(jobs)
+      .set({
+        status: "running",
+        attempts: 3,
+        leasedUntil: new Date(Date.now() - 60_000),
+      })
+      .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "voice")))
+    await testWorker(db).recover()
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "voicing",
+    })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("doesn't fail a project that moved past the job's step", async () => {
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    const [voice] = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "voice")))
+    await projectRepository(db).transition(projectId, "sourcing")
+    await onJobFinalFailure(db, voice!, new AppError("EXTERNAL", "boom"))
+    expect(await status()).toBe("sourcing")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
   })
 

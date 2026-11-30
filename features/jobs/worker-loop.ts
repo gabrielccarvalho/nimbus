@@ -279,8 +279,20 @@ export function createWorker(options: WorkerOptions) {
   let lastRecovery = 0
   async function recover() {
     lastRecovery = Date.now()
-    const recovered = await queue.recoverExpired()
+    const { requeued, failed } = await queue.recoverExpired()
+    const recovered = requeued + failed.length
     if (recovered) logger.warn({ recovered }, "recovered expired job leases")
+    for (const job of failed) {
+      try {
+        await options.onFinalFailure?.(
+          job,
+          new AppError("TIMEOUT", "Worker stopped while running this job")
+        )
+      } catch (error) {
+        logger.error({ err: error, jobId: job.id }, "job bookkeeping failed")
+      }
+    }
+    return recovered
   }
 
   async function loop() {
@@ -346,6 +358,8 @@ export function createWorker(options: WorkerOptions) {
         await Promise.race(active)
       }
     },
+
+    recover,
 
     cancelLocal(jobId: string) {
       controllers

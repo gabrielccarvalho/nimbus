@@ -260,13 +260,14 @@ export function jobQueue(db: Db) {
       return rows.length
     },
 
-    async recoverExpired(): Promise<number> {
+    async recoverExpired(): Promise<{ requeued: number; failed: Job[] }> {
       const at = now()
       const expired = await db
         .select()
         .from(jobs)
         .where(and(eq(jobs.status, "running"), lt(jobs.leasedUntil, at)))
-      let recovered = 0
+      let requeued = 0
+      const failed: Job[] = []
       for (const job of expired) {
         const exhausted = job.attempts >= job.maxAttempts
         const updated = await db
@@ -295,16 +296,17 @@ export function jobQueue(db: Db) {
               lt(jobs.leasedUntil, at)
             )
           )
-          .returning({ id: jobs.id })
+          .returning()
         if (
           updated.length &&
           (job.type === "download" || job.type === "research")
         ) {
           await relayRepository(db).deleteForJob(job.id)
         }
-        recovered += updated.length
+        if (exhausted) failed.push(...updated)
+        else requeued += updated.length
       }
-      return recovered
+      return { requeued, failed }
     },
 
     async get(id: string): Promise<Job | undefined> {

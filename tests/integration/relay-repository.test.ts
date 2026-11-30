@@ -179,7 +179,9 @@ describe("relayRepository", () => {
       .update(jobs)
       .set({ status: "running", leasedUntil: new Date(0) })
       .where(eq(jobs.id, job.id))
-    expect(await jobQueue(env.db).recoverExpired()).toBe(1)
+    expect(await jobQueue(env.db).recoverExpired()).toMatchObject({
+      requeued: 1,
+    })
     expect(await repo.get(task.id)).toBeNull()
   })
 

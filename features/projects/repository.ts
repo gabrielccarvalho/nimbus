@@ -8,7 +8,11 @@ import { AppError } from "@/lib/errors"
 
 import type { AiBrief } from "../ai/schema"
 import type { AudiencePoint } from "../analysis/schema"
-import { assertTransition, isRunning } from "../pipeline/state-machine"
+import {
+  assertTransition,
+  isRunning,
+  type RunningStatus,
+} from "../pipeline/state-machine"
 import type { ProjectKind, ProjectSettings, ProjectStatus } from "./schema"
 
 export type Project = typeof projects.$inferSelect
@@ -298,10 +302,12 @@ export function projectRepository(db: Db) {
 
     async markFailed(
       id: string,
-      message: string
+      message: string,
+      step?: RunningStatus
     ): Promise<Project | undefined> {
       const current = await get(id)
       if (!current || !isRunning(current.status)) return undefined
+      if (step && current.status !== step) return undefined
       const [row] = await db
         .update(projects)
         .set({

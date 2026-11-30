@@ -145,7 +145,10 @@ describe("jobQueue", () => {
     await env.db.execute(
       sql`update jobs set leased_until = now() - interval '1 hour'`
     )
-    expect(await queue.recoverExpired()).toBe(2)
+    expect(await queue.recoverExpired()).toMatchObject({
+      requeued: 1,
+      failed: [expect.objectContaining({ id: exhausted.id, status: "failed" })],
+    })
     expect((await queue.get(alive.id))?.status).toBe("queued")
     expect((await queue.get(exhausted.id))?.status).toBe("failed")
   })
@@ -158,6 +161,28 @@ describe("jobQueue", () => {
 })
 
 describe("worker loop", () => {
+  it("hands a job whose worker died on its last attempt to onFinalFailure", async () => {
+    const queue = jobQueue(env.db)
+    const job = await queue.enqueue({
+      type: "probe",
+      projectId: (await project()).id,
+      maxAttempts: 1,
+    })
+    await queue.lease({ owner: "crashed", leaseMs: 1 })
+    await env.db.execute(
+      sql`update jobs set leased_until = now() - interval '1 hour'`
+    )
+    const onFinalFailure = vi.fn()
+    expect(await worker({}, { onFinalFailure }).recover()).toBe(1)
+    expect(onFinalFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ id: job.id, status: "failed" }),
+      expect.objectContaining({
+        code: "TIMEOUT",
+        message: "Worker stopped while running this job",
+      })
+    )
+  })
+
   it("runs handlers, reports progress and completes jobs", async () => {
     const queue = jobQueue(env.db)
     const job = await queue.enqueue({

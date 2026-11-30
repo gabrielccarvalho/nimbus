@@ -18,7 +18,7 @@ import { analyzeStep } from "./steps/analyze"
 import { analyzePerformanceStep } from "./steps/analyze-performance"
 import { downloadStep } from "./steps/download"
 import { settleRendering } from "../render/service"
-import { jobTypeForStep } from "./state-machine"
+import { jobTypeForStep, statusForJobType } from "./state-machine"
 import { probeStep } from "./steps/probe"
 import { publishClipStep } from "./steps/publish-clip"
 import { renderClipStep } from "./steps/render-clip"
@@ -139,7 +139,8 @@ export async function onJobFinalFailure(db: Db, job: Job, error: AppError) {
   await withTransaction(db, async (tx) => {
     const failed = await projectRepository(tx).markFailed(
       projectId,
-      error.message
+      error.message,
+      statusForJobType(job.type) ?? undefined
     )
     if (failed && AI_DRAFT_JOB_TYPES.has(job.type)) {
       await refundAiVideo(tx, projectId)
