@@ -29,6 +29,8 @@ import {
   type SelectorInput,
 } from "./types"
 
+const NON_STREAMING_MAX_TOKENS = 16000
+
 type JsonFormat<T extends z.ZodType> = ReturnType<typeof betaZodOutputFormat<T>>
 
 export function createClient(apiKey = getEnv().ANTHROPIC_API_KEY) {
@@ -47,7 +49,8 @@ export async function requestJson<T extends z.ZodType>({
   schema,
   retryHint,
   signal,
-  subject = "highlight",
+  subject = { one: "highlight", many: "highlights" },
+  maxTokens = 16000,
 }: {
   client: Anthropic
   model: string
@@ -57,7 +60,8 @@ export async function requestJson<T extends z.ZodType>({
   schema: T
   retryHint: string
   signal: AbortSignal | undefined
-  subject?: string
+  subject?: { one: string; many: string }
+  maxTokens?: number
 }): Promise<z.infer<T>> {
   const format = betaZodOutputFormat(schema)
   const messages: Anthropic.Beta.BetaMessageParam[] = [
@@ -66,11 +70,11 @@ export async function requestJson<T extends z.ZodType>({
   for (let attempt = 0; attempt < 2; attempt++) {
     const response = await request(
       client,
-      { model, effort, system, messages, format },
+      { model, effort, system, messages, format, maxTokens },
       signal
     )
     if (response.stop_reason === "refusal") {
-      throw new AppError("EXTERNAL", `Claude declined to pick ${subject}s`)
+      throw new AppError("EXTERNAL", `Claude declined to pick ${subject.many}`)
     }
     const text = response.content.find((block) => block.type === "text")?.text
     if (text && response.stop_reason !== "max_tokens") {
@@ -88,7 +92,7 @@ export async function requestJson<T extends z.ZodType>({
   }
   throw new AppError(
     "EXTERNAL",
-    `Claude returned invalid ${subject} JSON twice`
+    `Claude returned invalid ${subject.one} JSON twice`
   )
 }
 
@@ -100,28 +104,31 @@ async function request<T extends z.ZodType>(
     system,
     messages,
     format,
+    maxTokens,
   }: {
     model: string
     effort: "medium" | "high"
     system: string
     messages: Anthropic.Beta.BetaMessageParam[]
     format: JsonFormat<T>
+    maxTokens: number
   },
   signal: AbortSignal | undefined
 ) {
+  const body = {
+    model,
+    max_tokens: maxTokens,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default" as const,
+    output_config: { effort, format },
+    system,
+    messages,
+  }
   try {
-    return await client.beta.messages.create(
-      {
-        model,
-        max_tokens: 16000,
-        betas: ["server-side-fallback-2026-07-01"],
-        fallbacks: "default",
-        output_config: { effort, format },
-        system,
-        messages,
-      },
-      { signal }
-    )
+    // The SDK refuses a non-streaming request that could run past 10 minutes.
+    return maxTokens > NON_STREAMING_MAX_TOKENS
+      ? await client.beta.messages.stream(body, { signal }).finalMessage()
+      : await client.beta.messages.create(body, { signal })
   } catch (error) {
     if (
       error instanceof Anthropic.APIError &&

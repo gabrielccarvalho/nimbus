@@ -44,6 +44,7 @@ export async function createTestEnv(
     SCRATCH_DIR: scratchDir,
     TRANSCRIBER: "fake",
     HIGHLIGHT_SELECTOR: "heuristic",
+    AI_WRITER: "fake",
     ...overrides,
   })
   resetEnvCache()

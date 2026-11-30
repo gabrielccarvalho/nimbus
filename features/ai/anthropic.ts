@@ -20,6 +20,7 @@ import { narrationMs } from "./script"
 import type { AiWriter } from "./writer"
 
 const LENGTH_TOLERANCE = 0.25
+const SCRIPT_MAX_TOKENS = 64_000
 
 const minutes = (ms: number) => Number((ms / 60_000).toFixed(1))
 
@@ -41,7 +42,7 @@ export class AnthropicWriter implements AiWriter {
       schema: queriesResponseSchema,
       retryHint: "Reply again with only the JSON, 2 or 3 search phrases.",
       signal,
-      subject: "query",
+      subject: { one: "query", many: "queries" },
     })
     return queries
   }
@@ -68,7 +69,7 @@ export class AnthropicWriter implements AiWriter {
       retryHint:
         "Reply again with only the JSON: exactly 3 angles, citing only videoIds from the list.",
       signal,
-      subject: "angle",
+      subject: { one: "angle", many: "angles" },
     })
     return angles
   }
@@ -110,7 +111,8 @@ export class AnthropicWriter implements AiWriter {
       schema: scriptResponseSchema,
       retryHint: "Reply again with only the JSON, the scenes in order.",
       signal,
-      subject: "script",
+      subject: { one: "script", many: "scripts" },
+      maxTokens: SCRIPT_MAX_TOKENS,
     })
     return scenes
   }

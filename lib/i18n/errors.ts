@@ -17,12 +17,12 @@ const projectStatuses: Record<string, string> = {
   cancelled: "cancelado",
 }
 
-const pickSubjects: Record<string, string> = {
-  highlight: "destaques",
-  insight: "insights",
-  query: "buscas",
-  angle: "ângulos",
-  script: "roteiros",
+const pickSubjects: Record<string, { one: string; pt: string }> = {
+  highlights: { one: "highlight", pt: "destaques" },
+  insights: { one: "insight", pt: "insights" },
+  queries: { one: "query", pt: "buscas" },
+  angles: { one: "angle", pt: "ângulos" },
+  scripts: { one: "script", pt: "roteiros" },
 }
 
 const diskActions: Record<string, string> = {
@@ -190,18 +190,22 @@ const patternsPtBR: [RegExp, Build][] = [
     },
   ],
   [
-    /^Claude declined to pick (\w+)s$/,
-    (subject) =>
-      pickSubjects[subject]
-        ? `O Claude se recusou a escolher ${pickSubjects[subject]}`
-        : null,
+    /^Claude declined to pick (\w+)$/,
+    (subjects) => {
+      const subject = Object.hasOwn(pickSubjects, subjects)
+        ? pickSubjects[subjects]
+        : undefined
+      return subject ? `O Claude se recusou a escolher ${subject.pt}` : null
+    },
   ],
   [
     /^Claude returned invalid (\w+) JSON twice$/,
-    (subject) =>
-      pickSubjects[subject]
-        ? `O Claude retornou um JSON de ${pickSubjects[subject]} inválido duas vezes`
-        : null,
+    (one) => {
+      const subject = Object.values(pickSubjects).find((s) => s.one === one)
+      return subject
+        ? `O Claude retornou um JSON de ${subject.pt} inválido duas vezes`
+        : null
+    },
   ],
   [
     /^the API returned (.+)$/,

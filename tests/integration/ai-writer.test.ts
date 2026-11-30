@@ -28,6 +28,41 @@ const message = (text: string) => ({
   usage: { input_tokens: 10, output_tokens: 10 },
 })
 
+const streamed = (text: string) => {
+  const { content, stop_reason, ...start } = message(text)
+  const events = [
+    {
+      type: "message_start",
+      message: { ...start, content: [], stop_reason: null },
+    },
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: { type: "text", text: "" },
+    },
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: { type: "text_delta", text: content[0]!.text },
+    },
+    { type: "content_block_stop", index: 0 },
+    {
+      type: "message_delta",
+      delta: { stop_reason, stop_sequence: null },
+      usage: { output_tokens: 10 },
+    },
+    { type: "message_stop" },
+  ]
+  return new HttpResponse(
+    events
+      .map(
+        (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`
+      )
+      .join(""),
+    { headers: { "content-type": "text/event-stream" } }
+  )
+}
+
 const brief: AiBrief = { topic: "GTA 6", lengthMinutes: 10, language: "en" }
 const outlier: Outlier = {
   videoId: "abc123DEF45",
@@ -79,8 +114,10 @@ describe("AnthropicWriter", () => {
     ])
     expect(bodies[0]).toMatchObject({
       model: "claude-opus-5-5",
+      max_tokens: 16000,
       output_config: { effort: "medium", format: { type: "json_schema" } },
     })
+    expect(bodies[0]).not.toHaveProperty("stream")
   })
 
   it("returns three angles at high effort", async () => {
@@ -136,18 +173,21 @@ describe("AnthropicWriter", () => {
     server.use(
       http.post(`${BASE}/v1/messages`, async ({ request }) => {
         texts.push(JSON.stringify(await request.json()))
-        return HttpResponse.json(
-          message(
-            JSON.stringify({
-              scenes: texts.length === 1 ? [scene(12), scene(12)] : onTarget,
-            })
-          )
+        return streamed(
+          JSON.stringify({
+            scenes: texts.length === 1 ? [scene(12), scene(12)] : onTarget,
+          })
         )
       })
     )
     const scenes = await writer().script({ brief, angle, outliers: [outlier] })
     expect(texts).toHaveLength(2)
     expect(scenes).toHaveLength(125)
+    expect(JSON.parse(texts[0]!)).toMatchObject({
+      stream: true,
+      max_tokens: 64_000,
+      output_config: { effort: "high" },
+    })
     expect(texts[0]).not.toContain("Rewrite it to the target length")
     expect(texts[1]).toContain(
       "That script runs about 0.2 min; the target is 10 min. Rewrite it to the target length."
@@ -159,12 +199,10 @@ describe("AnthropicWriter", () => {
     server.use(
       http.post(`${BASE}/v1/messages`, () => {
         calls++
-        return HttpResponse.json(
-          message(
-            JSON.stringify({
-              scenes: Array.from({ length: 100 }, () => scene(12)),
-            })
-          )
+        return streamed(
+          JSON.stringify({
+            scenes: Array.from({ length: 100 }, () => scene(12)),
+          })
         )
       })
     )

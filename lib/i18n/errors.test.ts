@@ -82,6 +82,9 @@ describe("translateError", () => {
     expect(
       translateError("Claude returned invalid angle JSON twice", "pt-BR")
     ).toBe("O Claude retornou um JSON de ângulos inválido duas vezes")
+    expect(translateError("Claude declined to pick queries", "pt-BR")).toBe(
+      "O Claude se recusou a escolher buscas"
+    )
     expect(translateError("the API returned an error", "pt-BR")).toBe(
       "a API retornou um erro"
     )
