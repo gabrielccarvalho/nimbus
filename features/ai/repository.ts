@@ -110,7 +110,7 @@ export function aiRepository(db: Db) {
       if (latest.origin === "edit" && !latest.approvedAt) {
         const [row] = await db
           .update(aiScripts)
-          .set({ scenes, updatedAt: now() })
+          .set({ scenes, version: latest.version + 1, updatedAt: now() })
           .where(eq(aiScripts.id, latest.id))
           .returning()
         return row!

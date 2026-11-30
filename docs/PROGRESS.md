@@ -604,7 +604,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Real `ytsearch` and subtitles through the extension relay
 - [ ] Real Claude output: the prompts, and whether a 15-minute script fits the 64k-token stream
 - [ ] `write_script`'s 30-minute stall timeout is a stopgap; the fix is liveness on stream events
-- [ ] `saveEdit` updates in place don't bump the version, so a fast Research → Script remount can overwrite the save sent on unmount
+- [x] `saveEdit` updates in place don't bump the version, so a fast Research → Script remount can overwrite the save sent on unmount (each save now gives the edit row the next version)
 - [ ] Tune the outlier constants and the speech rates on real runs
 - [ ] Step 3: `recoverExpired` marks exhausted jobs failed without `onFinalFailure`, so a stalled voice job would never refund
 - [ ] Step 3: `retryProject` from `voicing` doesn't check the plan's length cap again

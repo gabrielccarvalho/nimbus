@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { accountRepository } from "@/features/accounts/repository"
@@ -24,7 +25,7 @@ import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
 import type { Db } from "@/lib/db"
-import { account, user } from "@/lib/db/schema"
+import { account, aiScripts, user } from "@/lib/db/schema"
 
 import { runJobs } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
@@ -159,7 +160,7 @@ describe("AI video script", () => {
     expect(await status()).toBe("awaiting_angle")
   })
 
-  it("collapses a burst of edits into one version", async () => {
+  it("collapses a burst of edits into one row with a new version each save", async () => {
     const written = await writeScript()
     const edited = [
       { ...written.scenes[0]!, narration: "A new opening line" },
@@ -173,11 +174,33 @@ describe("AI video script", () => {
       first.version
     )
     expect(first.version).toBe(2)
-    expect(second.version).toBe(2)
+    expect(second.version).toBe(3)
     expect(Number.isNaN(Date.parse(second.savedAt))).toBe(false)
     const latest = await aiRepository(db).latestScript(projectId)
-    expect(latest).toMatchObject({ origin: "edit", version: 2 })
+    expect(latest).toMatchObject({ origin: "edit", version: 3 })
     expect(latest!.scenes).toHaveLength(written.scenes.length - 1)
+    const rows = await db
+      .select({ origin: aiScripts.origin })
+      .from(aiScripts)
+      .where(eq(aiScripts.projectId, projectId))
+    expect(rows.map((row) => row.origin).sort()).toEqual(["claude", "edit"])
+  })
+
+  it("refuses the second of two saves from the same version", async () => {
+    const written = await writeScript()
+    const { version } = await saveScript(
+      db,
+      projectId,
+      written.scenes.slice(1),
+      written.version
+    )
+    await saveScript(db, projectId, written.scenes.slice(2), version)
+    await expect(
+      saveScript(db, projectId, written.scenes.slice(3), version)
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+    expect(
+      (await aiRepository(db).latestScript(projectId))!.scenes
+    ).toHaveLength(written.scenes.length - 2)
   })
 
   it("says which scene a merge made too long", async () => {
@@ -233,6 +256,22 @@ describe("AI video script", () => {
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
   })
 
+  it("refuses Go on an edit another tab saved over", async () => {
+    const written = await writeScript()
+    const { version } = await saveScript(
+      db,
+      projectId,
+      written.scenes.slice(1),
+      written.version
+    )
+    await saveScript(db, projectId, written.scenes.slice(2), version)
+    await expect(startAiVideo(db, projectId, version)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    expect(await status()).toBe("awaiting_script")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
   it("goes after a burst of edits on the version it saved", async () => {
     const written = await writeScript()
     let version = written.version
@@ -247,7 +286,7 @@ describe("AI video script", () => {
     await startAiVideo(db, projectId, version)
     expect(await status()).toBe("voicing")
     expect(await aiRepository(db).chargedScript(projectId)).toMatchObject({
-      version: 2,
+      version: 4,
       origin: "edit",
     })
   })
