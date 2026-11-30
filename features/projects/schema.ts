@@ -100,6 +100,7 @@ export const assetKinds = [
   "render",
   "edit",
   "subtitle",
+  "footage",
 ] as const
 export const assetKindSchema = z.enum(assetKinds)
 export type AssetKind = z.infer<typeof assetKindSchema>

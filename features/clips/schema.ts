@@ -6,7 +6,7 @@ import { CAPTION_BASELINE_RANGE } from "../captions/styles"
 import { clipEffectsSchema } from "../effects/schema"
 import { layoutInputSchema } from "../layout/schema"
 import { audioMixSchema } from "../music/schema"
-import { CLIP_MAX_PARTS } from "./parts"
+import { CLIP_MAX_PARTS_HORIZONTAL } from "./parts"
 
 export const clipStatuses = [
   "candidate",
@@ -94,11 +94,19 @@ export const clipTextSchema = z.object({
 
 export const CLIP_MIN_EDIT_MS = 3_000
 export const CLIP_MAX_EDIT_MS = 180_000
+export const CLIP_MAX_EDIT_MS_HORIZONTAL = 1_200_000
+
+export const clipFormatSchema = z.enum(["vertical", "horizontal"])
+export type ClipFormat = z.infer<typeof clipFormatSchema>
+
+export const clipPartSchema = timeRangeSchema.extend({
+  assetId: z.string().min(1).optional(),
+})
 
 export const clipPartsSchema = z
-  .array(timeRangeSchema)
+  .array(clipPartSchema)
   .min(1)
-  .max(CLIP_MAX_PARTS)
+  .max(CLIP_MAX_PARTS_HORIZONTAL)
   .nullish()
 
 export const clipEditSchema = clipTextSchema.extend({

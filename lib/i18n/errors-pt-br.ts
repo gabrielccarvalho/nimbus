@@ -195,6 +195,11 @@ const clips: Record<string, string> = {
     "O corte precisa terminar depois de começar",
   "The clip needs at least one part": "O corte precisa de pelo menos uma parte",
   "Two parts of the clip overlap": "Duas partes do corte se sobrepõem",
+  "Each shot must stay inside its file":
+    "Cada trecho precisa ficar dentro do seu arquivo",
+  "Every shot of this clip needs its file":
+    "Todo trecho deste corte precisa do seu arquivo",
+  "This clip can only use the recording": "Este corte só pode usar a gravação",
   "Clips can only be approved, rejected or reset":
     "Cortes só podem ser aprovados, rejeitados ou redefinidos",
   "This clip is rendering": "Este corte está sendo renderizado",

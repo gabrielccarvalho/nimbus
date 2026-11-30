@@ -24,7 +24,12 @@ import type {
   ChannelContentType,
 } from "@/features/analytics/schema"
 import type { TextOverlay } from "@/features/captions/overlay"
-import type { CaptionOverrides, ClipStatus } from "@/features/clips/schema"
+import type { ClipPart } from "@/features/clips/parts"
+import type {
+  CaptionOverrides,
+  ClipFormat,
+  ClipStatus,
+} from "@/features/clips/schema"
 import type { Beat, ClipEffects } from "@/features/effects/schema"
 import type { JobStatus, JobType } from "@/features/jobs/schema"
 import type {
@@ -293,7 +298,8 @@ export const clips = pgTable(
       .references(() => projects.id, { onDelete: "cascade" }),
     startMs: integer("start_ms").notNull(),
     endMs: integer("end_ms").notNull(),
-    parts: jsonb("parts").$type<TimeRange[] | null>(),
+    format: text("format").$type<ClipFormat>().notNull().default("vertical"),
+    parts: jsonb("parts").$type<ClipPart[] | null>(),
     title: text("title").notNull(),
     hook: text("hook").notNull().default(""),
     description: text("description").notNull().default(""),

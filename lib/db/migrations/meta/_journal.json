@@ -218,6 +218,13 @@
       "when": 1795883543994,
       "tag": "0030_secret_masque",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796037504649,
+      "tag": "0031_sturdy_aqueduct",
+      "breakpoints": true
     }
   ]
 }

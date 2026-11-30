@@ -2367,7 +2367,10 @@ export function ClipTimeline({
                   const next = parts.map((p, i) =>
                     i === selection.index ? part : p
                   )
-                  const problem = partsProblem(next, recordingMs)
+                  const problem = partsProblem(next, {
+                    format: "vertical",
+                    durationOf: () => recordingMs,
+                  })
                   if (problem) toast.error(translateError(problem, locale))
                   else onPartsChange(next)
                 }}

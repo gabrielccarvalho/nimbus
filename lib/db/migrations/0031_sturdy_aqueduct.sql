@@ -1,0 +1,1 @@
+ALTER TABLE "clips" ADD COLUMN "format" text DEFAULT 'vertical' NOT NULL;

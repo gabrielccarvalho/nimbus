@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  type ClipPart,
   clipParts,
   mergeParts,
   movePart,
   overlapsParts,
   partIndexAt,
+  partSourceAt,
+  partStarts,
   partsProblem,
   partsRange,
   remapItems,
@@ -17,7 +20,13 @@ import {
   timelinePoints,
   toSourceMs,
   toTimelineMs,
+  trimPart,
 } from "./parts"
+
+const vertical = (durationMs: number) => ({
+  format: "vertical" as const,
+  durationOf: () => durationMs,
+})
 
 const parts = [
   { startMs: 60_000, endMs: 70_000 },
@@ -165,11 +174,11 @@ describe("editing parts", () => {
 
 describe("checking parts", () => {
   it("accepts parts in any order that don't overlap", () => {
-    expect(partsProblem(parts, 400_000)).toBeNull()
+    expect(partsProblem(parts, vertical(400_000))).toBeNull()
   })
 
   it("names what is wrong", () => {
-    expect(partsProblem(parts, 200_000)).toBe(
+    expect(partsProblem(parts, vertical(200_000))).toBe(
       "The clip must stay inside the recording"
     )
     expect(
@@ -178,13 +187,15 @@ describe("checking parts", () => {
           { startMs: 0, endMs: 5000 },
           { startMs: 4000, endMs: 9000 },
         ],
-        60_000
+        vertical(60_000)
       )
     ).toBe("Two parts of the clip overlap")
-    expect(partsProblem([{ startMs: 0, endMs: 400 }], 60_000)).toBe(
+    expect(partsProblem([{ startMs: 0, endMs: 400 }], vertical(60_000))).toBe(
       "Each part must be at least 1 second long"
     )
-    expect(partsProblem([], 60_000)).toBe("The clip needs at least one part")
+    expect(partsProblem([], vertical(60_000))).toBe(
+      "The clip needs at least one part"
+    )
   })
 
   it("compares clips by their parts, not by where they start and end", () => {
@@ -193,5 +204,107 @@ describe("checking parts", () => {
     expect(overlapsParts(joined, { startMs: 71_000, endMs: 74_000 })).toBe(
       false
     )
+  })
+})
+
+describe("parts from several files", () => {
+  const shots: ClipPart[] = [
+    { assetId: "a", startMs: 5_000, endMs: 8_000 },
+    { assetId: "b", startMs: 0, endMs: 4_000 },
+    { assetId: "a", startMs: 6_000, endMs: 9_000 },
+  ]
+  const durations: Record<string, number> = { a: 10_000, b: 4_000 }
+  const horizontal = {
+    format: "horizontal" as const,
+    durationOf: (id?: string) => (id ? durations[id] : undefined),
+  }
+
+  it("starts a multi-source timeline at zero", () => {
+    expect(partsRange(shots)).toEqual({ startMs: 0, endMs: 10_000 })
+    expect(partStarts(shots)).toEqual([0, 3_000, 7_000])
+  })
+
+  it("maps timeline time to the part's own file", () => {
+    expect(partSourceAt(shots, 3_500)).toEqual({
+      index: 1,
+      assetId: "b",
+      mediaMs: 500,
+    })
+    expect(partSourceAt(shots, 9_999)).toEqual({
+      index: 2,
+      assetId: "a",
+      mediaMs: 8_999,
+    })
+  })
+
+  it("allows the same file twice in a horizontal clip", () => {
+    expect(partsProblem(shots, horizontal)).toBeNull()
+  })
+
+  it("rejects a part past its own file's end", () => {
+    expect(
+      partsProblem([{ assetId: "b", startMs: 0, endMs: 4_500 }], horizontal)
+    ).toBe("Each shot must stay inside its file")
+  })
+
+  it("rejects mixing parts with and without a file", () => {
+    expect(
+      partsProblem([shots[0]!, { startMs: 0, endMs: 2_000 }], horizontal)
+    ).toBe("Every shot of this clip needs its file")
+    expect(
+      partsProblem([shots[0]!], {
+        format: "vertical",
+        durationOf: () => 10_000,
+      })
+    ).toBe("This clip can only use the recording")
+  })
+
+  it("caps horizontal clips at 300 parts and vertical at 12", () => {
+    const many = Array.from({ length: 301 }, (_, i) => ({
+      assetId: "a",
+      startMs: 0,
+      endMs: 1_000 + i,
+    }))
+    expect(partsProblem(many, horizontal)).toBe(
+      "A clip can have at most 300 parts"
+    )
+    const twelve = Array.from({ length: 13 }, (_, i) => ({
+      startMs: i * 2_000,
+      endMs: i * 2_000 + 1_000,
+    }))
+    expect(partsProblem(twelve, vertical(60_000))).toBe(
+      "A clip can have at most 12 parts"
+    )
+  })
+
+  it("keeps assetId through trim, split and storage", () => {
+    expect(trimPart(shots, 1, 0, -1_000, 4_000)[1]).toEqual({
+      assetId: "b",
+      startMs: 0,
+      endMs: 3_000,
+    })
+    expect(
+      splitPartAt(shots, 1_000)
+        ?.slice(0, 2)
+        .map((p) => p.assetId)
+    ).toEqual(["a", "a"])
+    expect(storedParts([shots[0]!])).toEqual({
+      startMs: 0,
+      endMs: 3_000,
+      parts: [shots[0]],
+    })
+  })
+
+  it("merges only neighbours of the same file", () => {
+    expect(
+      mergeParts([
+        { assetId: "a", startMs: 0, endMs: 2_000 },
+        { assetId: "b", startMs: 2_000, endMs: 4_000 },
+        { assetId: "b", startMs: 4_000, endMs: 6_000 },
+      ])
+    ).toEqual([
+      { assetId: "a", startMs: 0, endMs: 2_000 },
+      { assetId: "b", startMs: 2_000, endMs: 6_000 },
+    ])
   })
 })

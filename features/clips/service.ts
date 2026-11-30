@@ -176,7 +176,10 @@ export async function updateClip(
   const parts = mergeParts(
     edit.parts ?? [{ startMs: edit.startMs, endMs: edit.endMs }]
   )
-  const problem = partsProblem(parts, durationMs)
+  const problem = partsProblem(parts, {
+    format: "vertical",
+    durationOf: () => durationMs,
+  })
   if (problem) throw new AppError("VALIDATION", problem)
   const range = partsRange(parts)
   const length = range.endMs - range.startMs
