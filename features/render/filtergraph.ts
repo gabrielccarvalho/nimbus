@@ -270,6 +270,7 @@ export function chooseEncoder(
 
 export function renderArgs({
   input,
+  inputFormat,
   seekMs,
   music,
   graphFile,
@@ -278,6 +279,7 @@ export function renderArgs({
   output,
 }: {
   input: string
+  inputFormat?: string
   seekMs: number | readonly number[]
   music?: readonly { file: string; seekMs: number }[]
   graphFile: string
@@ -286,6 +288,7 @@ export function renderArgs({
   output: string
 }) {
   return [
+    ...(inputFormat ? ["-f", inputFormat, "-safe", "0"] : []),
     ...[seekMs]
       .flat()
       .flatMap((ms) => [...(ms > 0 ? ["-ss", seconds(ms)] : []), "-i", input]),

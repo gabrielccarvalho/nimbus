@@ -1,8 +1,9 @@
 import "server-only"
 
-import { writeFile } from "node:fs/promises"
+import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
+import type { Db } from "@/lib/db"
 import { getEnv } from "@/lib/env"
 import { AppError } from "@/lib/errors"
 import { getFfmpegCapabilities } from "@/lib/media/capabilities"
@@ -17,11 +18,16 @@ import {
   wordsInRange,
 } from "../../captions/pages"
 import { captionBaseline, resolveCaptionStyle } from "../../captions/styles"
-import { clipParts, timelineItems } from "../../clips/parts"
+import {
+  clipParts,
+  isMultiSource,
+  timelineItems,
+  type ClipPart,
+} from "../../clips/parts"
 import { clipRepository } from "../../clips/repository"
 import type { JobHandler } from "../../jobs/worker-loop"
 import { FRAMES, planLayout } from "../../layout/geometry"
-import { renderableLayout } from "../../layout/schema"
+import { FILL_LAYOUT, renderableLayout } from "../../layout/schema"
 import { planAudio } from "../../music/envelope"
 import { musicRepository } from "../../music/repository"
 import { assetRepository, projectRepository } from "../../projects/repository"
@@ -32,12 +38,14 @@ import { runFfmpeg } from "../../render/ffmpeg-runner"
 import {
   chooseEncoder,
   encoderPreference,
+  type Encoder,
   outputFps,
   renderArgs,
   seekFor,
   verticalGraph,
 } from "../../render/filtergraph"
 import { CAPTION_FONTS_DIR } from "../../render/fonts"
+import { SEGMENT_FPS, concatList, segmentArgs } from "../../render/segments"
 import { renderQualityCrf } from "../../settings/schema"
 import { recordUsage } from "../../accounts/usage"
 import { getAppSettings } from "../../settings/service"
@@ -64,8 +72,14 @@ export const renderClipStep: JobHandler = async ({
   if (!clip || clip.projectId !== project.id) {
     throw new AppError("CANCELLED", "Clip was deleted")
   }
-  const layout = renderableLayout(clip.layout)
-  const source = await sourceFile(db, project)
+  const parts = clipParts(clip)
+  const footage = isMultiSource(parts)
+    ? await footageFiles(db, project.id, parts)
+    : undefined
+  const frame = footage ? FRAMES.horizontal : FRAMES.vertical
+  const layout = footage ? FILL_LAYOUT : renderableLayout(clip.layout)
+  const recording = footage ? undefined : await sourceFile(db, project)
+  const source = recording ?? { ...frame, fps: SEGMENT_FPS }
   if (!source.width || !source.height) {
     throw new AppError("CONFLICT", "The source hasn't been probed")
   }
@@ -111,21 +125,27 @@ export const renderClipStep: JobHandler = async ({
     )
   }
   const storage = getStorage()
+  const inputs = [
+    ...(footage?.values() ?? []),
+    ...(recording ? [recording] : []),
+  ]
+  // Segments sit in scratch next to the final render.
   await assertDiskSpace(
     env.SCRATCH_DIR,
-    estimateRenderBytes(durationMs) +
+    estimateRenderBytes(durationMs, frame) * (footage ? 2 : 1) +
       storage.localCopyCost(
-        source.bytes + [...tracks.values()].reduce((sum, t) => sum + t.bytes, 0)
+        [...inputs, ...tracks.values()].reduce((sum, f) => sum + f.bytes, 0)
       )
   )
 
-  const parts = clipParts(clip)
-  const words = timelineItems(
+  const transcriptWords =
     captions || audioMix?.duck
       ? speakerTranscriptWords(await transcriptRepository(db).get(project.id))
-      : [],
-    parts
-  )
+      : []
+  // A multi-source clip's transcript is already on the clip's own timeline.
+  const words = footage
+    ? transcriptWords
+    : timelineItems(transcriptWords, parts)
   const audio = planAudio(
     audioMix,
     tracks,
@@ -144,10 +164,16 @@ export const renderClipStep: JobHandler = async ({
       workFile("ass"),
       buildAss({
         lanes: captions
-          ? clipCaptionLanes(words, clip, style, captionBaseline(style, layout))
+          ? clipCaptionLanes(
+              words,
+              clip,
+              style,
+              captionBaseline(style, layout, frame)
+            )
           : [],
         style,
         overlays,
+        ...frame,
       })
     )
     subtitles = {
@@ -159,6 +185,7 @@ export const renderClipStep: JobHandler = async ({
   const fps = outputFps(source.fps)
   const events = clip.effects?.events ?? []
   const range = { startMs: clip.startMs, endMs: clip.endMs, fps }
+  const joined = footage ? undefined : parts
   let graph: string
   let commands = ""
   if (events.length > 0) {
@@ -166,6 +193,7 @@ export const renderClipStep: JobHandler = async ({
       layout,
       source: { width: source.width, height: source.height },
       events,
+      frame,
       ...range,
     }
     commands = effectCommands(effects)
@@ -176,15 +204,16 @@ export const renderClipStep: JobHandler = async ({
       commandsFile: commands ? workFile("cmds.txt") : undefined,
       subtitles,
       audio,
-      parts,
+      parts: joined,
     })
   } else {
     graph = verticalGraph({
-      plan: planLayout(layout, source.width, source.height),
+      plan: planLayout(layout, source.width, source.height, frame),
       ...range,
       subtitles,
       audio,
-      parts,
+      parts: joined,
+      frame,
     })
   }
   await writeFile(workFile("graph.txt"), graph)
@@ -196,39 +225,68 @@ export const renderClipStep: JobHandler = async ({
   const outputKey = storageKeys.render(project.id, clip.id, stamp)
   reportProgress(2)
 
-  const input = await storage.localCopy(source.storageKey, scratch, signal)
-  const files = new Map<string, string>()
-  for (const plan of audio?.music ?? []) {
-    if (files.has(plan.trackId)) continue
-    const track = tracks.get(plan.trackId)!
-    files.set(
-      plan.trackId,
-      await storage.localCopy(track.storageKey, scratch, signal)
+  const segments: string[] = []
+  try {
+    const input = recording
+      ? await storage.localCopy(recording.storageKey, scratch, signal)
+      : workFile("list.txt")
+    if (footage) {
+      await renderSegments({
+        parts,
+        footage,
+        encoder,
+        scratch,
+        signal,
+        durationMs,
+        workFile,
+        segments,
+        onProgress: (p) => reportProgress(2 + p * 0.58),
+      })
+      await writeFile(input, concatList(segments))
+    }
+    const files = new Map<string, string>()
+    for (const plan of audio?.music ?? []) {
+      if (files.has(plan.trackId)) continue
+      const track = tracks.get(plan.trackId)!
+      files.set(
+        plan.trackId,
+        await storage.localCopy(track.storageKey, scratch, signal)
+      )
+    }
+    const music = (audio?.music ?? []).map((plan) => ({
+      file: files.get(plan.trackId)!,
+      seekMs: plan.inMs,
+    }))
+    await produceFile(scratch, outputKey, async (output) => {
+      await runFfmpeg(
+        renderArgs({
+          input,
+          inputFormat: footage ? "concat" : undefined,
+          seekMs: footage
+            ? 0
+            : parts.map((part) => seekFor(part.startMs).seekMs),
+          music,
+          graphFile: workFile("graph.txt"),
+          encoder,
+          crf: renderQualityCrf[project.settings.renderQuality],
+          output,
+        }),
+        {
+          signal,
+          expectedDurationMs: durationMs,
+          onProgress: (p) =>
+            reportProgress(footage ? 60 + p * 0.38 : 2 + p * 0.97),
+        }
+      )
+      throwIfAborted(signal)
+    })
+  } finally {
+    await Promise.all(
+      [...segments, workFile("list.txt")].map((file) =>
+        rm(file, { force: true })
+      )
     )
   }
-  const music = (audio?.music ?? []).map((plan) => ({
-    file: files.get(plan.trackId)!,
-    seekMs: plan.inMs,
-  }))
-  await produceFile(scratch, outputKey, async (output) => {
-    await runFfmpeg(
-      renderArgs({
-        input,
-        seekMs: parts.map((part) => seekFor(part.startMs).seekMs),
-        music,
-        graphFile: workFile("graph.txt"),
-        encoder,
-        crf: renderQualityCrf[project.settings.renderQuality],
-        output,
-      }),
-      {
-        signal,
-        expectedDurationMs: durationMs,
-        onProgress: (p) => reportProgress(2 + p * 0.97),
-      }
-    )
-    throwIfAborted(signal)
-  })
 
   const assets = assetRepository(db)
   const asset = await assets.create({
@@ -238,8 +296,8 @@ export const renderClipStep: JobHandler = async ({
     mime: "video/mp4",
     bytes: (await storage.stat(outputKey))?.bytes ?? 0,
     durationMs,
-    width: FRAMES.vertical.width,
-    height: FRAMES.vertical.height,
+    width: frame.width,
+    height: frame.height,
     fps,
     codec: encoder,
   })
@@ -262,6 +320,7 @@ export const renderClipStep: JobHandler = async ({
   logger.info(
     {
       clipId: clip.id,
+      format: clip.format,
       encoder,
       captions,
       music: audio?.music.length ?? 0,
@@ -270,4 +329,94 @@ export const renderClipStep: JobHandler = async ({
     },
     "clip rendered"
   )
+}
+
+type Footage = {
+  storageKey: string
+  bytes: number
+  width: number
+  height: number
+  hasAudio: boolean
+}
+
+async function footageFiles(
+  db: Db,
+  projectId: string,
+  parts: readonly ClipPart[]
+) {
+  const assets = assetRepository(db)
+  const footage = new Map<string, Footage>()
+  for (const id of new Set(parts.map((part) => part.assetId!))) {
+    const asset = await assets.get(id)
+    if (asset?.projectId !== projectId) {
+      throw new AppError(
+        "CONFLICT",
+        "A shot in this clip is missing. Remove or replace it, then render again."
+      )
+    }
+    if (!asset.width || !asset.height) {
+      throw new AppError("CONFLICT", "The source hasn't been probed")
+    }
+    footage.set(id, {
+      storageKey: asset.storageKey,
+      bytes: asset.bytes,
+      width: asset.width,
+      height: asset.height,
+      hasAudio: (asset.audioTracks ?? []).length > 0,
+    })
+  }
+  return footage
+}
+
+async function renderSegments({
+  parts,
+  footage,
+  encoder,
+  scratch,
+  signal,
+  durationMs,
+  workFile,
+  segments,
+  onProgress,
+}: {
+  parts: readonly ClipPart[]
+  footage: ReadonlyMap<string, Footage>
+  encoder: Encoder
+  scratch: string
+  signal: AbortSignal
+  durationMs: number
+  workFile: (name: string) => string
+  segments: string[]
+  onProgress: (percent: number) => void
+}) {
+  const storage = getStorage()
+  const files = new Map<string, string>()
+  for (const [id, file] of footage) {
+    files.set(id, await storage.localCopy(file.storageKey, scratch, signal))
+  }
+  let doneMs = 0
+  for (const [i, part] of parts.entries()) {
+    const file = footage.get(part.assetId!)!
+    const output = workFile(`seg-${i}.mp4`)
+    segments.push(output)
+    const lengthMs = part.endMs - part.startMs
+    await runFfmpeg(
+      segmentArgs({
+        input: files.get(part.assetId!)!,
+        part,
+        source: file,
+        frame: FRAMES.horizontal,
+        encoder,
+        output,
+      }),
+      {
+        signal,
+        expectedDurationMs: lengthMs,
+        onProgress: (p) =>
+          onProgress(((doneMs + (p / 100) * lengthMs) / durationMs) * 100),
+      }
+    )
+    throwIfAborted(signal)
+    doneMs += lengthMs
+  }
 }

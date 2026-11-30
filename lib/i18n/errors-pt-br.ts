@@ -255,6 +255,8 @@ const music: Record<string, string> = {
     "Uma faixa de música deste corte foi excluída. Escolha outra faixa ou remova essa música.",
   "A music track on this clip isn't ready. Pick another track or remove that music.":
     "Uma faixa de música deste corte ainda não está pronta. Escolha outra faixa ou remova essa música.",
+  "A shot in this clip is missing. Remove or replace it, then render again.":
+    "Um trecho deste corte está faltando. Remova ou substitua e renderize de novo.",
 }
 
 const publishing: Record<string, string> = {

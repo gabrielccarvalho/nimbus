@@ -20,6 +20,7 @@ import {
   seekFor,
   verticalGraph,
 } from "./filtergraph"
+import { concatList, segmentArgs } from "./segments"
 
 const subtitles = { file: "/data/work/c1.ass", fontsDir: "/app/assets/fonts" }
 const webcamRect = { x: 0.7833, y: 0.7704, w: 0.2, h: 0.2 }
@@ -808,4 +809,49 @@ describe("a clip joined from parts", () => {
       "-i",
     ])
   })
+})
+
+describe("a horizontal clip's segments", () => {
+  const segment = {
+    input: "/in.mp4",
+    part: { assetId: "a", startMs: 2_000, endMs: 5_000 },
+    source: { width: 1440, height: 1080, hasAudio: true },
+    frame: FRAMES.horizontal,
+    encoder: "libx264" as const,
+    output: "/seg-0.mp4",
+  }
+
+  it("normalises a 4:3 part to a 1080p segment", async () => {
+    const args = segmentArgs(segment)
+    await expect(args.join(" ")).toMatchFileSnapshot("./__golden__/segment.txt")
+    expect(args).toEqual(
+      expect.arrayContaining(["-ss", "2.000", "-t", "3.000"])
+    )
+  })
+
+  it("adds silence for a part without audio", () => {
+    const args = segmentArgs({
+      ...segment,
+      source: { width: 1920, height: 1080, hasAudio: false },
+    })
+    expect(args.join(" ")).toContain("anullsrc=r=48000:cl=stereo")
+    expect(args.join(" ")).toContain("[1:a]atrim=end=3.000[a]")
+  })
+
+  it("lists the segments for the concat demuxer", () =>
+    expect(concatList(["/s/seg-0.mp4", "/s/it's.mp4"])).toBe(
+      "file '/s/seg-0.mp4'\nfile '/s/it'\\''s.mp4'\n"
+    ))
+
+  it("reads the joined segments through the concat demuxer", () =>
+    expect(
+      renderArgs({
+        input: "/s/list.txt",
+        inputFormat: "concat",
+        seekMs: 0,
+        graphFile: "/g.txt",
+        encoder: "libx264",
+        output: "/out.mp4",
+      }).slice(0, 6)
+    ).toEqual(["-f", "concat", "-safe", "0", "-i", "/s/list.txt"]))
 })

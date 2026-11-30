@@ -185,6 +185,29 @@ Input seeking (`-ss` before `-i`) jumps to the nearest keyframe 2 s before the c
 - When a `render_clip` job ends (success, final failure or cancel), `settleRendering()` checks for other queued/running render jobs; when none are left the project moves `rendering → done` if any clip is rendered, otherwise back to `ready_for_review`. The worker's `onSucceeded` hook runs it after the job row is marked complete, so the job being settled isn't counted as active.
 - Re-rendering a clip replaces its render asset and deletes the old file.
 
+### Horizontal clips
+
+A clip whose parts each name a file (`isMultiSource`) renders at 1920×1080 in two passes. First, `segmentArgs` (`features/render/segments.ts`, golden `segment.txt`) turns every part into a segment of the same shape: cover-cropped to 16:9, scaled to 1080p, 30 fps, 48 kHz stereo, with audio padded or trimmed to the part's length and silence from `anullsrc` for a file with no audio:
+
+```sh
+ffmpeg -ss 2.000 -t 3.000 -i <file> -filter_complex \
+  "[0:v]crop=1440:810:0:134,scale=1920:1080,fps=30,setsar=1,format=yuv420p[v];
+   [0:a]aformat=sample_rates=48000:channel_layouts=stereo,apad,atrim=end=3.000[a]" \
+  -map [v] -map [a] <encoder at crf 18> -c:a aac -b:a 192k <seg-0.mp4>
+```
+
+Then `concatList` writes the segments into a concat demuxer file, and the final pass reads it as one input and runs the usual graph with the full-frame fill layout, captions, text and music on top:
+
+```sh
+ffmpeg -f concat -safe 0 -i <list.txt> [-i <music>…] -/filter_complex <graph.txt> \
+  -map [v] -map [a] -c:v <encoder> … <out.mp4>
+```
+
+- Each file is copied locally once, however many parts use it. Segments take 2–60% of the progress, the final pass 60–98%.
+- The free-space check doubles the render estimate for the segments, which are removed when the job ends, whether it succeeded or not.
+- The project's transcript words are already on the clip's timeline, so they go into the captions and the duck envelope without a remap.
+- A part whose file was deleted, or belongs to another project, fails with `CONFLICT` ("A shot in this clip is missing. Remove or replace it, then render again.").
+
 ## 7. render_edit (horizontal silence-cut edit)
 
 Started on demand (`startEditRender`), independent of the project status machine; one at a time per project. Output is an `edit` asset at the source resolution. Captions use the project's caption style scaled to the source height (font × height/1920 × 1.3) with the baseline at 90%.
