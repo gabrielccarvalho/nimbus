@@ -51,13 +51,17 @@ export async function chargeAiVideo(
   scriptId: string
 ) {
   const ai = aiRepository(tx)
-  if (!(await ai.getScript(project.id, scriptId))) {
-    throw new AppError("NOT_FOUND", "Script not found")
-  }
   if (project.workspaceId) {
     await tx.execute(
       sql`select pg_advisory_xact_lock(hashtext(${`ai-video:${project.workspaceId}`}))`
     )
+  }
+  const script = await ai.getScript(project.id, scriptId)
+  if (!script) throw new AppError("NOT_FOUND", "Script not found")
+  if (script.usageEventId) {
+    throw new AppError("CONFLICT", "This script was already counted")
+  }
+  if (project.workspaceId) {
     await assertAiVideoAllowance(tx, project.workspaceId)
   }
   const eventId = await recordUsage(tx, project, "ai_video", 1)

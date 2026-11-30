@@ -146,13 +146,12 @@ export function aiRepository(db: Db) {
         .where(
           and(
             eq(aiScripts.projectId, projectId),
-            isNotNull(aiScripts.approvedAt),
-            isNotNull(aiScripts.usageEventId)
+            isNotNull(aiScripts.approvedAt)
           )
         )
         .orderBy(desc(aiScripts.version))
         .limit(1)
-      return row
+      return row?.usageEventId ? row : undefined
     },
 
     async clearCharge(scriptId: string) {

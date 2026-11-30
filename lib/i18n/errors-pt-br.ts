@@ -76,6 +76,7 @@ const projects: Record<string, string> = {
   "This upload is already complete": "Este envio já foi concluído",
   "Nothing has been rendered yet": "Nada foi renderizado ainda",
   "Script not found": "Roteiro não encontrado",
+  "This script was already counted": "Este roteiro já foi contado",
 }
 
 const downloads: Record<string, string> = {
