@@ -1,3 +1,4 @@
+import type { LANGUAGE_CODES } from "../projects/schema"
 import type { Word } from "../transcription/schema"
 
 export const VOICE_SAMPLE_RATE = 24_000
@@ -50,40 +51,75 @@ export function usableAlignment(
   return alignment
 }
 
+type Language = (typeof LANGUAGE_CODES)[number]
+
+const UNSPACED_LANGUAGES: readonly Language[] = ["ja", "zh"]
+
+function splitRange(
+  characters: string[],
+  from: number,
+  to: number,
+  language: Language
+): Array<[number, number]> {
+  const text = characters.slice(from, to).join("")
+  const owner: number[] = []
+  characters.slice(from, to).forEach((character, offset) => {
+    for (let unit = 0; unit < character.length; unit++)
+      owner.push(from + offset)
+  })
+  const ranges: Array<[number, number]> = []
+  let leading = false
+  for (const part of new Intl.Segmenter(language, {
+    granularity: "word",
+  }).segment(text)) {
+    const first = owner[part.index] ?? from
+    const last = (owner[part.index + part.segment.length - 1] ?? first) + 1
+    const previous = ranges.at(-1)
+    if (previous && (!part.isWordLike || leading)) {
+      previous[1] = last
+      leading = false
+    } else {
+      ranges.push([first, last])
+      leading = !part.isWordLike
+    }
+  }
+  return ranges
+}
+
 export function wordsFromAlignment(
   alignment: CharAlignment,
   offsetMs: number,
-  durationMs: number
+  durationMs: number,
+  language: Language
 ): Word[] {
   const clamp = (ms: number) =>
     Math.round(Math.min(Math.max(ms, 0), durationMs))
-  const words: Word[] = []
-  let text = ""
-  let startMs = 0
-  let endMs = 0
-  const flush = () => {
-    if (!text) return
-    words.push({
-      text,
-      startMs: offsetMs + startMs,
-      endMs: offsetMs + Math.max(endMs, startMs),
-      confidence: 1,
-    })
-    text = ""
-  }
-  alignment.characters.forEach((character, index) => {
-    const start = alignment.startsMs[index] ?? 0
-    const end = alignment.endsMs[index] ?? start
+  const shift = Math.round(offsetMs)
+  const { characters } = alignment
+  const tokens: Array<[number, number]> = []
+  let from = -1
+  characters.forEach((character, index) => {
     if (/^\s*$/.test(character)) {
-      flush()
-      return
-    }
-    if (!text) startMs = clamp(start)
-    text += character
-    endMs = clamp(end)
+      if (from >= 0) tokens.push([from, index])
+      from = -1
+    } else if (from < 0) from = index
   })
-  flush()
-  return words
+  if (from >= 0) tokens.push([from, characters.length])
+
+  const ranges = UNSPACED_LANGUAGES.includes(language)
+    ? tokens.flatMap(([a, z]) => splitRange(characters, a, z, language))
+    : tokens
+
+  return ranges.map(([a, z]) => {
+    const startMs = clamp(alignment.startsMs[a] ?? 0)
+    const lastEnd = alignment.endsMs[z - 1] ?? alignment.startsMs[z - 1] ?? 0
+    return {
+      text: characters.slice(a, z).join(""),
+      startMs: shift + startMs,
+      endMs: shift + Math.max(clamp(lastEnd), startMs),
+      confidence: 1,
+    }
+  })
 }
 
 export function layoutScenes(

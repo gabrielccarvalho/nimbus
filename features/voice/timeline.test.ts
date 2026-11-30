@@ -19,7 +19,7 @@ const hello: CharAlignment = {
 
 describe("wordsFromAlignment", () => {
   it("groups characters into words and shifts them", () => {
-    expect(wordsFromAlignment(hello, 1_000, 400)).toEqual([
+    expect(wordsFromAlignment(hello, 1_000, 400, "pt")).toEqual([
       { text: "Hi", startMs: 1_000, endMs: 1_100, confidence: 1 },
       { text: "there", startMs: 1_150, endMs: 1_400, confidence: 1 },
     ])
@@ -27,29 +27,70 @@ describe("wordsFromAlignment", () => {
 
   it("returns nothing for an empty alignment", () => {
     const empty = { characters: [], startsMs: [], endsMs: [] }
-    expect(wordsFromAlignment(empty, 500, 400)).toEqual([])
-    expect(wordsFromAlignment(evenAlignment("", 400), 0, 400)).toEqual([])
+    expect(wordsFromAlignment(empty, 500, 400, "en")).toEqual([])
+    expect(wordsFromAlignment(evenAlignment("", 400), 0, 400, "en")).toEqual([])
   })
 
   it("keeps a punctuation-only token as its own word", () => {
-    const words = wordsFromAlignment(evenAlignment("go - now", 800), 0, 800)
+    const words = wordsFromAlignment(
+      evenAlignment("go - now", 800),
+      0,
+      800,
+      "en"
+    )
     expect(words.map((w) => w.text)).toEqual(["go", "-", "now"])
   })
 
   it("ignores runs of whitespace", () => {
-    const words = wordsFromAlignment(evenAlignment(" a \n b ", 700), 0, 700)
+    const words = wordsFromAlignment(
+      evenAlignment(" a \n b ", 700),
+      0,
+      700,
+      "en"
+    )
     expect(words.map((w) => w.text)).toEqual(["a", "b"])
   })
 
-  it("treats text without spaces as one word", () => {
+  it.each([
+    ["ja", "こんにちは世界。今日は晴れです"],
+    ["zh", "我喜欢吃苹果，你呢"],
+  ] as const)("splits %s text into several words", (language, text) => {
     const words = wordsFromAlignment(
-      evenAlignment("こんにちは世界", 700),
-      0,
-      700
+      evenAlignment(text, 1_400),
+      100,
+      1_400,
+      language
     )
-    expect(words).toEqual([
-      { text: "こんにちは世界", startMs: 0, endMs: 700, confidence: 1 },
-    ])
+    expect(words.length).toBeGreaterThan(1)
+    expect(words.map((w) => w.text).join("")).toBe(text)
+    words.forEach((word, i) => {
+      expect(word.endMs).toBeGreaterThanOrEqual(word.startMs)
+      if (i > 0)
+        expect(word.startMs).toBeGreaterThanOrEqual(words[i - 1]!.endMs)
+      expect(wordSchema.safeParse(word).success).toBe(true)
+    })
+    expect(words[0]!.startMs).toBe(100)
+    expect(words.at(-1)!.endMs).toBe(1_500)
+  })
+
+  it("keeps punctuation with the neighbouring unspaced word", () => {
+    const words = wordsFromAlignment(
+      evenAlignment("「こんにちは」世界。", 900),
+      0,
+      900,
+      "ja"
+    )
+    expect(words.every((w) => /[\p{L}]/u.test(w.text))).toBe(true)
+  })
+
+  it("rounds a fractional offset", () => {
+    const [word] = wordsFromAlignment(
+      evenAlignment("hi", 100),
+      1_000.6,
+      100,
+      "en"
+    )
+    expect(word).toMatchObject({ startMs: 1_001, endMs: 1_101 })
   })
 
   it("keeps a word whose characters have zero duration", () => {
@@ -58,7 +99,7 @@ describe("wordsFromAlignment", () => {
       startsMs: [0, 100, 100],
       endsMs: [100, 100, 100],
     }
-    expect(wordsFromAlignment(alignment, 0, 100)).toEqual([
+    expect(wordsFromAlignment(alignment, 0, 100, "en")).toEqual([
       { text: "a", startMs: 0, endMs: 100, confidence: 1 },
       { text: "b", startMs: 100, endMs: 100, confidence: 1 },
     ])
@@ -70,20 +111,25 @@ describe("wordsFromAlignment", () => {
       startsMs: [-20.4, 380.6],
       endsMs: [10, 430],
     }
-    const words = wordsFromAlignment(alignment, 100, 400)
+    const words = wordsFromAlignment(alignment, 100, 400, "en")
     expect(words).toEqual([
       { text: "ab", startMs: 100, endMs: 500, confidence: 1 },
     ])
   })
 
   it("produces words the transcript schema accepts", () => {
-    for (const word of wordsFromAlignment(hello, 1_000, 400)) {
+    for (const word of wordsFromAlignment(hello, 1_000, 400, "pt")) {
       expect(wordSchema.safeParse(word).success).toBe(true)
     }
   })
 
   it("spreads words evenly when there is no alignment", () => {
-    const words = wordsFromAlignment(evenAlignment("one two", 700), 0, 700)
+    const words = wordsFromAlignment(
+      evenAlignment("one two", 700),
+      0,
+      700,
+      "en"
+    )
     expect(words.map((w) => w.text)).toEqual(["one", "two"])
     expect(words.at(-1)!.endMs).toBe(700)
   })
