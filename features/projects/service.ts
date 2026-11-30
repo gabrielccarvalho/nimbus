@@ -6,9 +6,13 @@ import { logger } from "@/lib/logger"
 import { storageKeys, type StorageAdapter } from "@/lib/storage"
 
 import { assertRenderAllowance } from "../accounts/usage"
-import { chargeAiVideo } from "../ai/metering"
 import { aiRepository } from "../ai/repository"
-import { aiProjectOrThrow, assertResearchAllowed } from "../ai/service"
+import { AI_DRAFT_STEPS } from "../ai/schema"
+import {
+  aiProjectOrThrow,
+  assertResearchAllowed,
+  chargeRetry,
+} from "../ai/service"
 import { clipRepository } from "../clips/repository"
 import { jobQueue } from "../jobs/queue"
 import { jobTypes } from "../jobs/schema"
@@ -40,10 +44,8 @@ export async function retryProject(db: Db, projectId: string) {
   }
   await withTransaction(db, async (tx) => {
     await projectRepository(tx).resumeFailed(projectId, target)
-    if (target === "voicing") {
-      const script = await aiRepository(tx).latestScript(projectId)
-      if (!script) throw new AppError("NOT_FOUND", "Script not found")
-      await chargeAiVideo(tx, project, script.id)
+    if (AI_DRAFT_STEPS.some((step) => step === target)) {
+      await chargeRetry(tx, project)
     }
     const jobType = jobTypeForStep(target)
     if (jobType) {

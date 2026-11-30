@@ -62,11 +62,12 @@ describe.runIf(reachable)("saving AI scripts on Postgres", () => {
         failedStep: status === "failed" ? "voicing" : null,
       })
       .where(eq(projects.id, project.id))
-    await aiRepository(db).addScript(project.id, {
+    const script = await aiRepository(db).addScript(project.id, {
       angleIndex: 0,
       origin: "claude",
-      scenes: [scene("The trailer broke every record.")],
+      scenes: [scene(Array.from({ length: 160 }, () => "record").join(" "))],
     })
+    if (status === "failed") await aiRepository(db).approve(script.id, null)
     return project
   }
 

@@ -274,11 +274,11 @@ One transaction then upserts the project's `ai_research` row (incrementing `runs
 
 ## 17. voice (`voicing`, AI videos)
 
-Go (`startAiVideo`) enqueues it in the transaction that charges the AI video and moves the project to `voicing`; a retry of a failed `voicing` charges again before it enqueues. Voicing is step 3 of the spec: in step 2 the handler (`features/pipeline/steps/voice.ts`) fails at once, without a retry, with "Voicing isn't built yet. Your script is saved and this AI video wasn't counted." Its final failure (`AI_DRAFT_JOB_TYPES` in `onJobFinalFailure`) refunds the AI video (`refundAiVideo`) and marks the project failed in one transaction. A cancel doesn't refund. Stall timeout 5 min.
+Go (`startAiVideo`) enqueues it in the transaction that charges the AI video and moves the project to `voicing`; a retry of a failed `voicing` checks Go's rules again (`chargeRetry`: approved script, the plan's length cap) and charges again before it enqueues, in the same transaction as the resume. Voicing is step 3 of the spec: in step 2 the handler (`features/pipeline/steps/voice.ts`) fails at once, without a retry, with "Voicing isn't built yet. Your script is saved and this AI video wasn't counted." Its final failure (`AI_DRAFT_JOB_TYPES` in `onJobFinalFailure`) refunds the AI video (`refundAiVideo`) and marks the project failed in one transaction. A cancel doesn't refund. Stall timeout 5 min.
 
 ## 18. source (`sourcing`, AI videos)
 
-Voicing moves the project to `sourcing` and enqueues `source`. Finding footage is step 4 of the spec: until then the handler (`features/pipeline/steps/source.ts`, ADR-0105) fails at once, without a retry, with `SOURCING_STUB_MESSAGE` ("Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted."). `sourcing` is in `AI_DRAFT_STEPS`, so its final failure refunds the AI video in the transaction that marks the project failed, as for `voice`. The voiceover stays on the failed project. Stall timeout 5 min.
+Voicing moves the project to `sourcing` and enqueues `source`. Finding footage is step 4 of the spec: until then the handler (`features/pipeline/steps/source.ts`, ADR-0105) fails at once, without a retry, with `SOURCING_STUB_MESSAGE` ("Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted."). `sourcing` is in `AI_DRAFT_STEPS`, so its final failure refunds the AI video in the transaction that marks the project failed, as for `voice`; a retry of `sourcing` checks and charges again the same way. The voiceover stays on the failed project. Stall timeout 5 min.
 
 ## Progress
 

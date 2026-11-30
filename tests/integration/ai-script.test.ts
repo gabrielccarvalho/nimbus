@@ -27,7 +27,7 @@ import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
 import type { Db } from "@/lib/db"
-import { account, aiScripts, jobs, user } from "@/lib/db/schema"
+import { account, aiScripts, jobs, user, workspaces } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
 
 import { runJobs, testWorker } from "../utils/pipeline"
@@ -367,6 +367,47 @@ describe("AI video script", () => {
     await runJobs(db, ["voice"])
     expect(await status()).toBe("failed")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("re-checks the plan's cap when voicing is retried", async () => {
+    await db
+      .update(workspaces)
+      .set({ plan: "creator" })
+      .where(eq(workspaces.id, workspaceId))
+    const written = await writeScript()
+    const { version } = await saveScript(
+      db,
+      projectId,
+      scenesOf(Array.from({ length: 10 }, () => words(100))),
+      written.version
+    )
+    await startAiVideo(db, projectId, version)
+    await runJobs(db, ["voice"])
+    await db
+      .update(workspaces)
+      .set({ plan: "free" })
+      .where(eq(workspaces.id, workspaceId))
+    await expect(retryProject(db, projectId)).rejects.toMatchObject({
+      code: "VALIDATION",
+      message:
+        "The script runs about 6.7 min. Keep it between 1 and 5.5 minutes.",
+    })
+    expect(await status()).toBe("failed")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("charges again when sourcing is retried", async () => {
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    await db.delete(jobs).where(eq(jobs.projectId, projectId))
+    await projectRepository(db).transition(projectId, "sourcing")
+    await jobQueue(db).enqueue({ type: "source", projectId })
+    await runJobs(db, ["source"])
+    expect(await status()).toBe("failed")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+    await retryProject(db, projectId)
+    expect(await status()).toBe("sourcing")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
   })
 
   it("keeps the AI video when voicing fails after a cancel", async () => {

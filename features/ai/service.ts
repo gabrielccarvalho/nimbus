@@ -24,7 +24,7 @@ import {
   researchBilled,
 } from "./metering"
 import { aiRepository, type AiScript } from "./repository"
-import { aiBriefSchema, scenesSchema, type AiBrief } from "./schema"
+import { aiBriefSchema, scenesSchema, type AiBrief, type Scene } from "./schema"
 import { goMaxMinutes, scriptProblem } from "./script"
 import { aiWriterAvailable } from "./writer"
 
@@ -242,6 +242,34 @@ export async function saveScript(
   return { version: script.version, savedAt: script.updatedAt.toISOString() }
 }
 
+export async function assertGoes(
+  tx: Db,
+  project: Project,
+  brief: AiBrief,
+  scenes: Scene[]
+): Promise<void> {
+  const workspace = project.workspaceId
+    ? await accountRepository(tx).getWorkspace(project.workspaceId)
+    : undefined
+  const problem = scriptProblem(scenes, brief.language, {
+    maxMinutes: goMaxMinutes(
+      workspace ? planFor(workspace.plan).aiVideoMaxMinutes : null
+    ),
+  })
+  if (problem) throw new AppError("VALIDATION", problem)
+}
+
+export async function chargeRetry(tx: Db, project: Project): Promise<void> {
+  const script = await aiRepository(tx).latestScript(project.id)
+  if (!script) throw new AppError("NOT_FOUND", "Script not found")
+  if (!script.approvedAt) {
+    throw new AppError("VALIDATION", "Press Go on the script first")
+  }
+  const { brief } = await aiProjectOrThrow(tx, project.id)
+  await assertGoes(tx, project, brief, script.scenes)
+  await chargeAiVideo(tx, project, script.id)
+}
+
 export async function startAiVideo(
   db: Db,
   projectId: string,
@@ -256,15 +284,7 @@ export async function startAiVideo(
       await aiRepository(tx).latestScript(projectId),
       version
     )
-    const workspace = project.workspaceId
-      ? await accountRepository(tx).getWorkspace(project.workspaceId)
-      : undefined
-    const problem = scriptProblem(latest.scenes, brief.language, {
-      maxMinutes: goMaxMinutes(
-        workspace ? planFor(workspace.plan).aiVideoMaxMinutes : null
-      ),
-    })
-    if (problem) throw new AppError("VALIDATION", problem)
+    await assertGoes(tx, project, brief, latest.scenes)
     await chargeAiVideo(tx, project, latest.id)
     await projects.transition(projectId, "voicing")
     await jobQueue(tx).enqueue({ type: "voice", projectId })

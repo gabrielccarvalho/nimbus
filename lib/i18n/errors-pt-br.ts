@@ -94,6 +94,7 @@ const projects: Record<string, string> = {
     "Este roteiro foi para a narração e não pode mais mudar",
   "This script was voiced and can't change now":
     "Este roteiro já foi narrado e não pode mudar agora",
+  "Press Go on the script first": "Aperte Gerar vídeo no roteiro primeiro",
   "Every scene needs narration": "Toda cena precisa de narração",
   "Invalid script": "Roteiro inválido",
   "Invalid script version": "Versão do roteiro inválida",
