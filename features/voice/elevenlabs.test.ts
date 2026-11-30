@@ -9,10 +9,20 @@ import type { VoiceRequest } from "./synth"
 
 const url = `${ELEVENLABS_URL}/v1/text-to-speech/voice-1/with-timestamps`
 const request: VoiceRequest = { text: "Hi", voiceId: "voice-1", language: "en" }
-const synth = () => new ElevenLabsSynth("key", "eleven_multilingual_v2")
+const waits: number[] = []
+const synth = () =>
+  new ElevenLabsSynth("key", "eleven_multilingual_v2", ELEVENLABS_URL, (ms) => {
+    waits.push(ms)
+    return Promise.resolve()
+  })
+const voiced = () =>
+  HttpResponse.json({ audio_base64: Buffer.alloc(4).toString("base64") })
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  server.resetHandlers()
+  waits.length = 0
+})
 afterAll(() => server.close())
 
 describe("ElevenLabsSynth", () => {
@@ -92,7 +102,13 @@ describe("ElevenLabsSynth", () => {
     [404, {}, "DEPENDENCY_MISSING", false],
     [422, { detail: [] }, "VALIDATION", false],
   ])("maps %i to %s", async (status, body, code, retryable) => {
-    server.use(http.post(url, () => HttpResponse.json(body, { status })))
+    let calls = 0
+    server.use(
+      http.post(url, () => {
+        calls += 1
+        return HttpResponse.json(body, { status })
+      })
+    )
     const error = await synth()
       .synthesize(request)
       .catch((e: unknown) => e)
@@ -101,6 +117,78 @@ describe("ElevenLabsSynth", () => {
       details: { status, synth: "elevenlabs" },
     })
     expect(isRetryable(error as AppError)).toBe(retryable)
+    expect(calls).toBe(status === 429 ? 4 : 1)
+  })
+
+  it("waits out a rate limit before giving up on the scene", async () => {
+    let calls = 0
+    server.use(
+      http.post(url, () =>
+        ++calls < 3 ? HttpResponse.json({}, { status: 429 }) : voiced()
+      )
+    )
+    expect((await synth().synthesize(request)).pcm.length).toBe(4)
+    expect(calls).toBe(3)
+    expect(waits).toEqual([1_000, 2_000])
+  })
+
+  it("honours Retry-After", async () => {
+    let calls = 0
+    server.use(
+      http.post(url, () =>
+        ++calls < 2
+          ? HttpResponse.json(
+              {},
+              { status: 429, headers: { "retry-after": "7" } }
+            )
+          : voiced()
+      )
+    )
+    await synth().synthesize(request)
+    expect(waits).toEqual([7_000])
+  })
+
+  it("stops waiting when the signal aborts", async () => {
+    const controller = new AbortController()
+    server.use(http.post(url, () => HttpResponse.json({}, { status: 429 })))
+    const error = await new ElevenLabsSynth(
+      "key",
+      "eleven_multilingual_v2",
+      ELEVENLABS_URL,
+      () => {
+        controller.abort()
+        return Promise.reject(new Error("aborted"))
+      }
+    )
+      .synthesize({ ...request, signal: controller.signal })
+      .catch((e: unknown) => e)
+    expect(error).toMatchObject({ code: "CANCELLED" })
+  })
+
+  it.each([
+    [
+      "a body that isn't JSON",
+      () => new HttpResponse("<html>", { status: 200 }),
+    ],
+    ["no audio", () => HttpResponse.json({ alignment: null })],
+    [
+      "PCM of odd length",
+      () =>
+        HttpResponse.json({
+          audio_base64: Buffer.alloc(3).toString("base64"),
+        }),
+    ],
+  ])("retries %s", async (_, reply) => {
+    server.use(http.post(url, reply))
+    const error = await synth()
+      .synthesize(request)
+      .catch((e: unknown) => e)
+    expect(error).toMatchObject({
+      code: "EXTERNAL",
+      message: "ElevenLabs didn't answer. Retry in a few minutes.",
+      details: { status: 200, synth: "elevenlabs" },
+    })
+    expect(isRetryable(error as AppError)).toBe(true)
   })
 
   it("retries when ElevenLabs can't be reached", async () => {
