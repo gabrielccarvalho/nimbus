@@ -178,6 +178,9 @@ const pipeline: Record<string, string> = {
 
 const clips: Record<string, string> = {
   "Clip not found": "Corte não encontrado",
+  "A shot in this clip is missing. Remove or replace it, then render again.":
+    "Falta um trecho neste corte. Remova ou substitua e renderize de novo.",
+  "Shot file not found": "Arquivo do trecho não encontrado",
   "Clip was deleted": "O corte foi excluído",
   "Paste the JSON reply": "Cole a resposta em JSON",
   "Invalid clip status": "Status de corte inválido",

@@ -351,9 +351,22 @@ export async function getClipEditor(projectId: string, clipId: string) {
   const render = clip.renderAssetId
     ? assets.find((a) => a.id === clip.renderAssetId)
     : undefined
+  const horizontal = clip.format === "horizontal"
+  const partSources = assets
+    .filter((a) => a.kind === "source" || a.kind === "footage")
+    .map((a) => ({
+      assetId: a.id,
+      url: mediaUrl((a.id === source?.id ? video : a)!.storageKey),
+      width: a.width ?? 0,
+      height: a.height ?? 0,
+      durationMs: a.durationMs ?? 0,
+      name: a.storageKey.split("/").at(-1)!,
+    }))
   return {
     project,
     clip,
+    format: clip.format,
+    partSources,
     source,
     video,
     words: speakerTranscriptWords(transcript),
@@ -378,9 +391,10 @@ export async function getClipEditor(projectId: string, clipId: string) {
       : undefined,
     snapshot: snapshot!,
     musicTracks,
-    loudness: signals
-      ? sourceLoudness(signals.loudness, signals.loudnessIntervalMs, clip)
-      : null,
+    loudness:
+      signals && !horizontal
+        ? sourceLoudness(signals.loudness, signals.loudnessIntervalMs, clip)
+        : null,
   }
 }
 

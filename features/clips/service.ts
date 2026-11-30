@@ -26,6 +26,7 @@ import {
 import { clipRepository } from "./repository"
 import {
   CLIP_MAX_EDIT_MS,
+  CLIP_MAX_EDIT_MS_HORIZONTAL,
   CLIP_MIN_EDIT_MS,
   type ClipEdit,
   type ClipPlan,
@@ -171,22 +172,34 @@ export async function updateClip(
   if (clip.status === "rendering") {
     throw new AppError("CONFLICT", "Wait for this clip to finish rendering")
   }
-  const source = await assetRepository(db).findByKind(projectId, "source")
-  const durationMs = source?.durationMs ?? 0
+  const horizontal = clip.format === "horizontal"
+  const projectAssets = await assetRepository(db).listForProject(projectId)
+  const durations = new Map(
+    projectAssets
+      .filter((a) => a.kind === "footage" || a.kind === "source")
+      .map((a) => [a.id, a.durationMs ?? 0])
+  )
+  const sourceDurationMs =
+    projectAssets.find((a) => a.kind === "source")?.durationMs ?? 0
   const parts = mergeParts(
     edit.parts ?? [{ startMs: edit.startMs, endMs: edit.endMs }]
   )
+  if (horizontal && parts.some((p) => p.assetId && !durations.has(p.assetId))) {
+    throw new AppError("NOT_FOUND", "Shot file not found")
+  }
   const problem = partsProblem(parts, {
-    format: "vertical",
-    durationOf: () => durationMs,
+    format: clip.format,
+    durationOf: (assetId) =>
+      assetId ? durations.get(assetId) : sourceDurationMs,
   })
   if (problem) throw new AppError("VALIDATION", problem)
   const range = partsRange(parts)
   const length = range.endMs - range.startMs
-  if (length < CLIP_MIN_EDIT_MS || length > CLIP_MAX_EDIT_MS) {
+  const maxMs = horizontal ? CLIP_MAX_EDIT_MS_HORIZONTAL : CLIP_MAX_EDIT_MS
+  if (length < CLIP_MIN_EDIT_MS || length > maxMs) {
     throw new AppError(
       "VALIDATION",
-      `Clips must be between ${CLIP_MIN_EDIT_MS / 1000} and ${CLIP_MAX_EDIT_MS / 1000} seconds long`
+      `Clips must be between ${CLIP_MIN_EDIT_MS / 1000} and ${maxMs / 1000} seconds long`
     )
   }
   const trimmed = !isDeepStrictEqual(parts, [...clipParts(clip)])
@@ -198,7 +211,7 @@ export async function updateClip(
       edited: true,
       events: normalizeEffects(stored.events, range),
     }
-  } else if ((trimmed || relaidOut) && stored) {
+  } else if (!horizontal && (trimmed || relaidOut) && stored) {
     effects =
       (
         await autoEffectsFor(db, projectId, [

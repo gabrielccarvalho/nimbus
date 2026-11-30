@@ -331,7 +331,7 @@ export const renderClipStep: JobHandler = async ({
   )
 }
 
-const SHOT_MISSING =
+const SHOT_MISSING_MESSAGE =
   "A shot in this clip is missing. Remove or replace it, then render again."
 
 type Footage = {
@@ -352,7 +352,7 @@ async function footageFiles(
   for (const id of new Set(parts.map((part) => part.assetId!))) {
     const asset = await assets.get(id)
     if (asset?.projectId !== projectId) {
-      throw new AppError("CONFLICT", SHOT_MISSING)
+      throw new AppError("CONFLICT", SHOT_MISSING_MESSAGE)
     }
     if (!asset.width || !asset.height) {
       throw new AppError("CONFLICT", "The source hasn't been probed")
@@ -396,7 +396,7 @@ async function renderSegments({
       .localCopy(file.storageKey, scratch, signal)
       .catch((error: unknown) => {
         if (error instanceof AppError && error.code === "NOT_FOUND") {
-          throw new AppError("CONFLICT", SHOT_MISSING, { cause: error })
+          throw new AppError("CONFLICT", SHOT_MISSING_MESSAGE, { cause: error })
         }
         throw error
       })
