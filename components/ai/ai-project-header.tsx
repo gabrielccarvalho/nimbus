@@ -1,7 +1,6 @@
 "use client"
 
 import { TrashIcon } from "@phosphor-icons/react"
-import type { Route } from "next"
 import Link from "next/link"
 
 import {
@@ -71,7 +70,7 @@ export function AiProjectHeader({
         {hasScript ? (
           <SegmentedLink
             current={tab === "script"}
-            render={<Link href={`/ai/${project.id}/script` as Route} />}
+            render={<Link href={`/ai/${project.id}/script`} />}
           >
             {t.script}
           </SegmentedLink>

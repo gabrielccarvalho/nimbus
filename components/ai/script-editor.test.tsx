@@ -1,0 +1,361 @@
+import { act, render, screen, within } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import {
+  backToAnglesAction,
+  saveScriptAction,
+  startAiVideoAction,
+} from "@/features/ai/actions"
+import type { AiProjectPage } from "@/features/ai/queries"
+import type { Scene } from "@/features/ai/schema"
+import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
+
+import { ScriptEditor } from "./script-editor"
+
+const push = vi.fn()
+const refresh = vi.fn()
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push, refresh }),
+  usePathname: () => "/ai/p1/script",
+}))
+vi.mock("@/components/projects/use-project-events", () => ({
+  useProjectEvents: (snapshot: ProjectSnapshot) => snapshot,
+}))
+vi.mock("@/features/ai/actions", () => ({
+  backToAnglesAction: vi.fn(),
+  saveScriptAction: vi.fn(),
+  startAiVideoAction: vi.fn(),
+}))
+vi.mock("@/features/projects/actions", () => ({
+  cancelProjectAction: vi.fn(),
+  deleteProjectAction: vi.fn(),
+  retryProjectAction: vi.fn(),
+}))
+
+const save = vi.mocked(saveScriptAction)
+const start = vi.mocked(startAiVideoAction)
+const back = vi.mocked(backToAnglesAction)
+
+const words = (n: number, word: string) => Array(n).fill(word).join(" ")
+
+const scenes: Scene[] = Array.from({ length: 25 }, (_, i) => ({
+  id: `s${i + 1}`,
+  narration: words(30, `w${i + 1}`),
+  visual: `Visual ${i + 1}`,
+  searchTerms: ["gta 6", "trailer"],
+}))
+
+function page(
+  status: ProjectSnapshot["status"],
+  overrides: {
+    scenes?: Scene[]
+    failedStep?: ProjectSnapshot["failedStep"]
+    error?: string | null
+    aiVideosLeft?: number | null
+    goMaxMinutes?: number
+  } = {}
+): AiProjectPage {
+  const snapshot: ProjectSnapshot = {
+    id: "p1",
+    status,
+    failedStep: overrides.failedStep ?? null,
+    error: overrides.error ?? null,
+    awaitingManualSelection: false,
+    revision: "1",
+    jobs: [],
+    clips: [],
+  }
+  return {
+    project: {
+      id: "p1",
+      name: "GTA 6 ending",
+      kind: "ai",
+      brief: { topic: "GTA 6", lengthMinutes: 5, language: "en" },
+      status,
+      failedStep: snapshot.failedStep,
+      error: snapshot.error,
+      createdAt: new Date("2026-11-30T00:00:00Z"),
+    },
+    research: null,
+    script: {
+      id: "sc1",
+      projectId: "p1",
+      version: 3,
+      angleIndex: 0,
+      origin: "claude",
+      scenes: overrides.scenes ?? scenes,
+      chargeEventId: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    },
+    snapshot,
+    aiVideosLeft:
+      overrides.aiVideosLeft === undefined ? 4 : overrides.aiVideosLeft,
+    goMaxMinutes: overrides.goMaxMinutes ?? 20,
+    freeRerunsLeft: 2,
+  } as unknown as AiProjectPage
+}
+
+const awaitingScript = page("awaiting_script")
+
+function setViewport(wide: boolean) {
+  window.matchMedia = vi.fn().mockReturnValue({
+    matches: wide,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })
+}
+
+describe("ScriptEditor", () => {
+  const user = userEvent.setup()
+
+  beforeEach(() => {
+    setViewport(true)
+    save.mockReset()
+    save.mockResolvedValue({
+      ok: true,
+      value: { version: 4, savedAt: "2026-11-30T00:00:00.000Z" },
+    })
+    start.mockReset()
+    start.mockResolvedValue({ ok: true, value: undefined })
+    back.mockReset()
+    back.mockResolvedValue({ ok: true, value: undefined })
+    push.mockReset()
+    refresh.mockReset()
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it("lists every scene with its fields and estimate", () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    const list = screen.getByRole("list", { name: "Scenes" })
+    expect(within(list).getAllByRole("listitem")).toHaveLength(25)
+    const first = within(list).getAllByRole("listitem")[0]!
+    expect(first).toHaveTextContent("Scene 1")
+    expect(first).toHaveTextContent("0:12")
+    expect(within(first).getByLabelText("Visual")).toHaveValue("Visual 1")
+    expect(within(first).getByLabelText("Search terms")).toHaveValue(
+      "gta 6, trailer"
+    )
+    expect(
+      within(first).getByLabelText("On-screen text (optional)")
+    ).toHaveValue("")
+  })
+
+  it("splits a scene at the cursor with ⌥S", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    const field = screen.getAllByLabelText("Narration")[0]!
+    await user.click(field)
+    ;(field as HTMLTextAreaElement).setSelectionRange(8, 8)
+    await user.keyboard("{Alt>}s{/Alt}")
+    expect(screen.getAllByLabelText("Narration")).toHaveLength(
+      awaitingScript.script!.scenes.length + 1
+    )
+  })
+
+  it("merges, moves and deletes the selected scene from the keyboard", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.click(screen.getAllByLabelText("Visual")[1]!)
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}")
+    expect(screen.getAllByLabelText("Visual")[0]).toHaveValue("Visual 2")
+    await user.keyboard("{Alt>}m{/Alt}")
+    expect(screen.getAllByLabelText("Visual")[0]).toHaveValue(
+      "Visual 2 Visual 1"
+    )
+    await user.keyboard("{Alt>}{Backspace}{/Alt}")
+    expect(screen.getAllByLabelText("Narration")).toHaveLength(23)
+    await user.keyboard("{Meta>}z{/Meta}")
+    expect(screen.getAllByLabelText("Narration")).toHaveLength(24)
+  })
+
+  it("shows the length against the target", () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    expect(screen.getByRole("region", { name: "Length" })).toHaveTextContent(
+      "5:00 of 5:00"
+    )
+    expect(screen.getByText("On target")).toBeInTheDocument()
+    expect(screen.getByText("25 scenes")).toBeInTheDocument()
+  })
+
+  it("says how far over the target a script runs", () => {
+    render(
+      <ScriptEditor
+        data={page("awaiting_script", {
+          scenes: [
+            ...scenes,
+            { ...scenes[0]!, id: "x", narration: words(150, "x") },
+          ],
+        })}
+      />
+    )
+    expect(screen.getByRole("region", { name: "Length" })).toHaveTextContent(
+      "6:00 of 5:00"
+    )
+    expect(screen.getByText("1:00 over")).toBeInTheDocument()
+  })
+
+  it("blocks Go while a scene has no narration", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    const go = screen.getByRole("button", { name: /Go/ })
+    expect(go).toBeEnabled()
+    await user.clear(screen.getAllByLabelText("Narration")[0]!)
+    expect(go).toBeDisabled()
+    expect(screen.getByText("Every scene needs narration")).toBeInTheDocument()
+  })
+
+  it("shows the plan's limit before Go", () => {
+    render(
+      <ScriptEditor
+        data={page("awaiting_script", {
+          goMaxMinutes: 5.5,
+          scenes: [
+            ...scenes,
+            { ...scenes[0]!, id: "x", narration: words(150, "x") },
+          ],
+        })}
+      />
+    )
+    expect(screen.getByRole("button", { name: /Go/ })).toBeDisabled()
+    expect(
+      screen.getByText(
+        "The script runs about 6 min. Keep it between 1 and 5.5 minutes."
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("says what Go costs", () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    expect(
+      screen.getByText(
+        "Go uses one of your 4 AI videos left this month. Voice, footage and the edit then run on their own."
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("saves the pending edit, then goes with the version it returned", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.type(screen.getAllByLabelText("Visual")[0]!, "!")
+    expect(screen.getByTestId("save-state")).toHaveTextContent("Saving…")
+    await user.click(screen.getByRole("button", { name: /Go/ }))
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0]![2]).toBe(3)
+    expect(start).toHaveBeenCalledWith("p1", 4)
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it("goes with ⌘↵", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.click(screen.getAllByLabelText("Narration")[0]!)
+    await user.keyboard("{Meta>}{Enter}{/Meta}")
+    expect(start).toHaveBeenCalledWith("p1", 3)
+  })
+
+  it("offers a reload once another tab changed the script", async () => {
+    save.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "CONFLICT",
+        message:
+          "This script changed in another tab. Reload to see the latest.",
+      },
+    })
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.type(screen.getAllByLabelText("Visual")[0]!, "!")
+    await user.click(screen.getByRole("button", { name: /Go/ }))
+    expect(start).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Reload" })).toBeInTheDocument()
+    expect(screen.getAllByLabelText("Narration")[0]).toHaveAttribute("readonly")
+  })
+
+  it("disables merge when the result would be too long", async () => {
+    const long = words(150, "abc")
+    render(
+      <ScriptEditor
+        data={page("awaiting_script", {
+          scenes: [
+            { ...scenes[0]!, narration: long },
+            { ...scenes[1]!, narration: long },
+            ...scenes.slice(2),
+          ],
+        })}
+      />
+    )
+    await user.click(screen.getAllByLabelText("Narration")[0]!)
+    expect(
+      screen.getByRole("button", { name: /Merge with next/ })
+    ).toBeDisabled()
+    expect(
+      screen.getByText(
+        "Too long to merge: the narration would pass 600 characters"
+      )
+    ).toBeInTheDocument()
+  })
+
+  it("goes back to the angles", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.click(screen.getByRole("button", { name: "Change angle" }))
+    expect(back).toHaveBeenCalledWith("p1")
+    expect(push).toHaveBeenCalledWith("/ai/p1/research")
+  })
+
+  it("locks the fields after Go", () => {
+    render(<ScriptEditor data={page("voicing")} />)
+    for (const field of screen.getAllByLabelText("Narration")) {
+      expect(field).toHaveAttribute("readonly")
+    }
+    expect(screen.getByRole("button", { name: /Go/ })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Change angle" })).toBeDisabled()
+  })
+
+  it("shows why voicing failed, with Retry, above the scenes", () => {
+    render(
+      <ScriptEditor
+        data={page("failed", {
+          failedStep: "voicing",
+          error:
+            "Voicing isn't built yet. Your script is saved and this AI video wasn't counted.",
+        })}
+      />
+    )
+    expect(
+      screen.getByText(
+        "Voicing isn't built yet. Your script is saved and this AI video wasn't counted."
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
+    expect(screen.getAllByLabelText("Narration")[0]).toHaveAttribute("readonly")
+  })
+
+  it("shows the progress while Claude writes", () => {
+    render(<ScriptEditor data={page("scripting")} />)
+    expect(screen.queryByRole("list", { name: "Scenes" })).toBeNull()
+    expect(screen.getByText("Write the script")).toBeInTheDocument()
+  })
+
+  it("puts the inspector in a sheet on narrow screens", async () => {
+    setViewport(false)
+    render(<ScriptEditor data={awaitingScript} />)
+    expect(screen.queryByRole("region", { name: "Length" })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Script details" }))
+    expect(
+      await screen.findByRole("region", { name: "Length" })
+    ).toBeInTheDocument()
+  })
+
+  it("autosaves after a pause", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const typing = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+    render(<ScriptEditor data={awaitingScript} />)
+    await typing.type(screen.getAllByLabelText("Visual")[0]!, "!")
+    await act(() => vi.advanceTimersByTimeAsync(800))
+    expect(save).toHaveBeenCalledWith(
+      "p1",
+      expect.arrayContaining([
+        expect.objectContaining({ visual: "Visual 1!" }),
+      ]),
+      3
+    )
+    expect(screen.getByTestId("save-state")).toHaveTextContent("Saved")
+  })
+})

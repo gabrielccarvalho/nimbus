@@ -15,6 +15,7 @@ import { getAppSettings } from "../settings/service"
 import { aiVideosLeft, FREE_RESEARCH_RERUNS } from "./metering"
 import { aiRepository } from "./repository"
 import { briefLanguage } from "./schema"
+import { goMaxMinutes } from "./script"
 import type { AiProject } from "./service"
 import { aiWriterAvailable } from "./writer"
 
@@ -72,6 +73,9 @@ export const getAiProject = cache(async (id: string) => {
     script: script ?? null,
     snapshot,
     aiVideosLeft: left,
+    goMaxMinutes: goMaxMinutes(
+      planFor(viewer.workspace.plan).aiVideoMaxMinutes
+    ),
     freeRerunsLeft: Math.max(
       0,
       1 + FREE_RESEARCH_RERUNS - (research?.runs ?? 0)

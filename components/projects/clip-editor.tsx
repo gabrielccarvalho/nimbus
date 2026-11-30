@@ -24,6 +24,7 @@ import {
   PageHeaderTitleLine,
 } from "@/components/app-shell/page-header"
 import { useSetPageShortcuts } from "@/components/app-shell/page-shortcuts"
+import { useWide } from "@/components/app-shell/use-wide"
 import { Button, buttonVariants } from "@/components/ui/button"
 import {
   CropRegion,
@@ -136,7 +137,6 @@ import { useProjectEvents } from "./use-project-events"
 const AUTOSAVE_MS = 600
 const MUSIC_POLL_MS = 3000
 const DEFAULT_FPS = 30
-const WIDE_QUERY = "(min-width: 1180px)"
 const PANE_HEIGHT = "min(100cqh - 32px, 452px)"
 const HEADER_PX = 60
 const STAGE_MAX_PX = 568
@@ -177,20 +177,6 @@ type ClipEditorProps = {
   musicTracks: MusicTrackSummary[]
   trendingMusic: Promise<TrendingMusic>
   loudness: SourceLoudness | null
-}
-
-function subscribeWide(notify: () => void) {
-  const query = window.matchMedia(WIDE_QUERY)
-  query.addEventListener("change", notify)
-  return () => query.removeEventListener("change", notify)
-}
-
-function useWide() {
-  return React.useSyncExternalStore(
-    subscribeWide,
-    () => window.matchMedia(WIDE_QUERY).matches,
-    () => true
-  )
 }
 
 export function ClipEditor(props: ClipEditorProps) {

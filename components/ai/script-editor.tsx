@@ -1,0 +1,646 @@
+"use client"
+
+import {
+  ArrowArcLeftIcon,
+  ArrowClockwiseIcon,
+  SidebarSimpleIcon,
+} from "@phosphor-icons/react"
+import { useRouter } from "next/navigation"
+import * as React from "react"
+import { toast } from "sonner"
+
+import { useSetPageShortcuts } from "@/components/app-shell/page-shortcuts"
+import { useWide } from "@/components/app-shell/use-wide"
+import { IconAction } from "@/components/projects/icon-action"
+import { useProjectEvents } from "@/components/projects/use-project-events"
+import { Alert, AlertAction, AlertDescription } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
+import { Field, FieldLabel } from "@/components/ui/field"
+import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { Spinner } from "@/components/ui/spinner"
+import { StatusPill } from "@/components/ui/status-pill"
+import { Textarea } from "@/components/ui/textarea"
+import { backToAnglesAction, startAiVideoAction } from "@/features/ai/actions"
+import type { AiProjectPage } from "@/features/ai/queries"
+import {
+  AI_MAX_SEARCH_TERMS,
+  AI_NARRATION_MAX,
+  AI_ON_SCREEN_TEXT_MAX,
+  AI_VISUAL_MAX,
+  type Scene,
+} from "@/features/ai/schema"
+import {
+  lengthVerdict,
+  mergeTooLong,
+  narrationMs,
+  scriptProblem,
+  splitScene,
+} from "@/features/ai/script"
+import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
+import { useLocale, useMessages } from "@/lib/i18n/client"
+import { common } from "@/lib/i18n/common"
+import { translateError } from "@/lib/i18n/errors"
+import { formatDuration } from "@/lib/format"
+
+import { AiProgress } from "./ai-progress"
+import { AiProjectHeader } from "./ai-project-header"
+import { aiVideo } from "./messages"
+import { useScriptEdit, type ScenePatch } from "./use-script-edit"
+
+const parseTerms = (text: string) =>
+  text
+    .split(",")
+    .map((term) => term.trim())
+    .filter(Boolean)
+
+const primaryKbd = "bg-black/8 text-primary-foreground/70 inset-ring-black/10"
+
+export function ScriptEditor({ data }: { data: AiProjectPage }) {
+  const snapshot = useProjectEvents(data.snapshot)
+  const project = {
+    ...data.project,
+    status: snapshot.status,
+    failedStep: snapshot.failedStep,
+  }
+  const t = useMessages(aiVideo).script
+
+  if (snapshot.status === "scripting" || !data.script) {
+    return (
+      <>
+        <AiProjectHeader
+          project={project}
+          tab="script"
+          hasScript={data.script !== null}
+          actions={
+            <Button variant="ghost" disabled>
+              <ArrowArcLeftIcon data-icon="inline-start" aria-hidden />
+              {t.changeAngle}
+            </Button>
+          }
+          primary={
+            <Button variant="primary" disabled>
+              {t.go}
+              <Kbd aria-hidden className={primaryKbd}>
+                ⌘↵
+              </Kbd>
+            </Button>
+          }
+        />
+        <div className="flex flex-1 flex-col px-[max(20px,2.5vw)] pt-8 pb-18 max-md:pt-6">
+          <AiProgress snapshot={snapshot} />
+        </div>
+      </>
+    )
+  }
+
+  return (
+    <ScriptWorkspace
+      key={data.script.id}
+      data={data}
+      script={data.script}
+      project={project}
+      snapshot={snapshot}
+    />
+  )
+}
+
+function ScriptWorkspace({
+  data,
+  script,
+  project,
+  snapshot,
+}: {
+  data: AiProjectPage
+  script: NonNullable<AiProjectPage["script"]>
+  project: AiProjectPage["project"]
+  snapshot: ProjectSnapshot
+}) {
+  const router = useRouter()
+  const locale = useLocale()
+  const t = useMessages(aiVideo).script
+  const shared = common[locale]
+  const wide = useWide()
+  const [drawer, setDrawer] = React.useState(false)
+  const [pending, startTransition] = React.useTransition()
+  const { status } = snapshot
+  const { language, lengthMinutes } = project.brief
+  const edit = useScriptEdit({
+    projectId: project.id,
+    initial: script.scenes,
+    version: script.version,
+    language,
+    editable: status === "awaiting_script",
+  })
+  const { scenes, selected, saveState, stale } = edit
+  const editable = status === "awaiting_script" && !stale
+  const list = React.useRef<HTMLOListElement>(null)
+  const narrations = React.useRef(new Map<string, HTMLTextAreaElement>())
+  const refocus = React.useRef<string | null>(null)
+  const [caret, setCaret] = React.useState<{ id: string; at: number } | null>(
+    null
+  )
+
+  React.useEffect(() => {
+    const id = refocus.current
+    if (!id) return
+    refocus.current = null
+    narrations.current.get(id)?.focus()
+  }, [scenes])
+
+  const problem = scriptProblem(scenes, language, {
+    maxMinutes: data.goMaxMinutes,
+  })
+  const error = typeof saveState === "object" ? saveState.error : null
+  const canGo =
+    status === "awaiting_script" &&
+    !stale &&
+    error === null &&
+    problem === null &&
+    data.aiVideosLeft !== 0 &&
+    !pending
+
+  const current = scenes[selected]
+  const caretAt = current && caret?.id === current.id ? caret.at : null
+  const canSplit =
+    editable &&
+    current !== undefined &&
+    caretAt !== null &&
+    splitScene(scenes, selected, caretAt).length > scenes.length
+  const tooLong = mergeTooLong(scenes, selected)
+  const canMerge = editable && selected < scenes.length - 1 && !tooLong
+
+  const splitAtCaret = () => {
+    if (!current) return
+    const field = narrations.current.get(current.id)
+    edit.split(selected, field?.selectionStart ?? caretAt ?? 0)
+  }
+  const merge = () => {
+    if (canMerge) edit.merge(selected)
+  }
+  const move = (to: number) => {
+    if (!current || to < 0 || to >= scenes.length) return
+    if (list.current?.contains(document.activeElement)) {
+      refocus.current = current.id
+    }
+    edit.move(selected, to)
+  }
+  const remove = () => {
+    const next = scenes[selected + 1] ?? scenes[selected - 1]
+    if (!next) return
+    if (list.current?.contains(document.activeElement)) {
+      refocus.current = next.id
+    }
+    edit.remove(selected)
+  }
+
+  const go = () => {
+    if (!canGo) return
+    startTransition(async () => {
+      const version = await edit.flush()
+      if (version === null) return
+      const result = await startAiVideoAction(project.id, version)
+      if (!result.ok) {
+        toast.error(result.error.message)
+        return
+      }
+      router.refresh()
+    })
+  }
+
+  const changeAngle = () =>
+    startTransition(async () => {
+      await edit.flush()
+      const result = await backToAnglesAction(project.id)
+      if (!result.ok) {
+        toast.error(result.error.message)
+        return
+      }
+      router.push(`/ai/${project.id}/research`)
+    })
+
+  useSetPageShortcuts(
+    React.useMemo(
+      () => [
+        { keys: ["⌥", "S"], label: t.split },
+        { keys: ["⌥", "M"], label: t.merge },
+        { keys: ["⌥", "↑"], label: t.moveUp },
+        { keys: ["⌥", "↓"], label: t.moveDown },
+        { keys: ["⌥", "⌫"], label: t.remove },
+        { keys: ["⌘", "Z"], label: t.undo },
+        { keys: ["⇧", "⌘", "Z"], label: t.redo },
+        { keys: ["⌘", "↵"], label: t.go },
+      ],
+      [t]
+    )
+  )
+
+  const onKey = React.useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented) return
+    if (document.querySelector("[role=dialog], [role=alertdialog]")) return
+    const mod = event.metaKey || event.ctrlKey
+    if (mod && !event.altKey && event.key === "Enter") {
+      event.preventDefault()
+      go()
+      return
+    }
+    if (!editable) return
+    if (mod && !event.altKey && event.code === "KeyZ") {
+      event.preventDefault()
+      if (event.shiftKey) edit.redo()
+      else edit.undo()
+      return
+    }
+    if (!event.altKey || mod || event.shiftKey) return
+    // Matched on code: Option on macOS turns the key into another character.
+    const action = {
+      KeyS: splitAtCaret,
+      KeyM: merge,
+      ArrowUp: () => move(selected - 1),
+      ArrowDown: () => move(selected + 1),
+      Backspace: remove,
+    }[event.code]
+    if (!action) return
+    event.preventDefault()
+    action()
+  })
+
+  React.useEffect(() => {
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [])
+
+  const targetMs = lengthMinutes * 60_000
+  const verdict = lengthVerdict(edit.estimateMs, targetMs)
+  const gap = formatDuration(Math.abs(edit.estimateMs - targetMs))
+  const showProgress = status !== "awaiting_script"
+  const mergeReason =
+    tooLong === "narration"
+      ? t.mergeNarration
+      : tooLong === "visual"
+        ? t.mergeVisual
+        : null
+
+  const inspector = (
+    <>
+      <div className="grid gap-6 p-[22px]">
+        <section aria-labelledby="script-length" className="grid gap-2">
+          <h2 id="script-length" className="mono-label">
+            {t.length}
+          </h2>
+          <p className="font-mono text-[15px] tabular-nums">
+            {t.ofTarget(
+              formatDuration(edit.estimateMs),
+              formatDuration(targetMs)
+            )}
+          </p>
+          <div className="flex items-center gap-2">
+            {verdict === "on_target" ? (
+              <StatusPill tone="mint">{t.onTarget}</StatusPill>
+            ) : (
+              <StatusPill tone="amber">
+                {verdict === "over" ? t.over(gap) : t.under(gap)}
+              </StatusPill>
+            )}
+            <span className="text-[13px] text-muted-foreground">
+              {t.sceneCount(scenes.length)}
+            </span>
+          </div>
+        </section>
+        {editable && current && (
+          <section aria-labelledby="script-selected" className="grid gap-2">
+            <h2 id="script-selected" className="mono-label">
+              {t.selected(selected + 1)}
+            </h2>
+            <div className="grid gap-1">
+              <SceneAction
+                label={t.split}
+                keys="⌥S"
+                shortcut="Alt+S"
+                disabled={!canSplit}
+                onClick={splitAtCaret}
+                reason={editable && !canSplit ? t.splitHint : null}
+              />
+              <SceneAction
+                label={t.merge}
+                keys="⌥M"
+                shortcut="Alt+M"
+                disabled={!canMerge}
+                onClick={merge}
+                reason={mergeReason}
+              />
+              <SceneAction
+                label={t.moveUp}
+                keys="⌥↑"
+                shortcut="Alt+ArrowUp"
+                disabled={selected === 0}
+                onClick={() => move(selected - 1)}
+              />
+              <SceneAction
+                label={t.moveDown}
+                keys="⌥↓"
+                shortcut="Alt+ArrowDown"
+                disabled={selected >= scenes.length - 1}
+                onClick={() => move(selected + 1)}
+              />
+              <SceneAction
+                label={t.remove}
+                keys="⌥⌫"
+                shortcut="Alt+Backspace"
+                disabled={scenes.length <= 1}
+                onClick={remove}
+              />
+            </div>
+          </section>
+        )}
+      </div>
+      {status === "awaiting_script" && (
+        <p
+          className={
+            problem
+              ? "mt-auto px-[22px] py-3.5 text-[13px] text-pink shadow-[inset_0_1px_0_var(--hair)]"
+              : "mt-auto px-[22px] py-3.5 text-[13px] text-tertiary shadow-[inset_0_1px_0_var(--hair)]"
+          }
+        >
+          {problem
+            ? translateError(problem, locale)
+            : data.aiVideosLeft === null
+              ? t.footerNoLimit
+              : data.aiVideosLeft === 0
+                ? t.noneLeft
+                : t.footer(data.aiVideosLeft)}
+        </p>
+      )}
+    </>
+  )
+
+  return (
+    <>
+      <AiProjectHeader
+        project={project}
+        tab="script"
+        hasScript
+        state={
+          (status === "awaiting_script" || error) && (
+            <>
+              <span aria-hidden>·</span>
+              <span
+                data-testid="save-state"
+                role="status"
+                title={error ?? undefined}
+                className={error ? "truncate text-pink" : undefined}
+              >
+                {error ??
+                  (saveState === "saved" ? shared.saved : shared.saving)}
+              </span>
+            </>
+          )
+        }
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              disabled={status !== "awaiting_script" || pending}
+              onClick={changeAngle}
+            >
+              <ArrowArcLeftIcon data-icon="inline-start" aria-hidden />
+              {t.changeAngle}
+            </Button>
+            {!wide && (
+              <IconAction
+                label={t.details}
+                side="bottom"
+                aria-expanded={drawer}
+                onClick={() => setDrawer(true)}
+              >
+                <SidebarSimpleIcon mirrored aria-hidden />
+              </IconAction>
+            )}
+          </>
+        }
+        primary={
+          <Button
+            variant="primary"
+            disabled={!canGo}
+            onClick={go}
+            aria-keyshortcuts="Meta+Enter"
+          >
+            {pending && <Spinner data-icon="inline-start" />}
+            {t.go}
+            <Kbd aria-hidden className={primaryKbd}>
+              ⌘↵
+            </Kbd>
+          </Button>
+        }
+      />
+
+      <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-[max(20px,2.5vw)] pt-8 pb-18 max-md:pt-6">
+          {showProgress && <AiProgress snapshot={snapshot} />}
+          {stale && error && (
+            <Alert>
+              <AlertDescription className="pe-24">{error}</AlertDescription>
+              <AlertAction>
+                <Button size="sm" onClick={() => window.location.reload()}>
+                  <ArrowClockwiseIcon data-icon="inline-start" aria-hidden />
+                  {t.reload}
+                </Button>
+              </AlertAction>
+            </Alert>
+          )}
+          <ol ref={list} aria-label={t.scenes} className="grid max-w-[760px]">
+            {scenes.map((scene, index) => (
+              <SceneRow
+                key={scene.id}
+                scene={scene}
+                index={index}
+                language={language}
+                selected={index === selected}
+                editable={editable}
+                onSelect={() => edit.select(index)}
+                onChange={(patch) => edit.update(index, patch)}
+                onCaret={(at) => setCaret({ id: scene.id, at })}
+                narrationRef={(node) => {
+                  if (node) narrations.current.set(scene.id, node)
+                  else narrations.current.delete(scene.id)
+                }}
+              />
+            ))}
+          </ol>
+        </div>
+
+        {wide ? (
+          <aside
+            aria-label={t.details}
+            className="flex w-[340px] shrink-0 flex-col overflow-y-auto shadow-[inset_1px_0_0_var(--hair)]"
+          >
+            {inspector}
+          </aside>
+        ) : (
+          <Sheet open={drawer} onOpenChange={setDrawer}>
+            <SheetContent
+              side="right"
+              className="w-[340px] max-w-full gap-0 bg-night pt-10 data-[side=right]:sm:max-w-[340px]"
+            >
+              <SheetTitle className="sr-only">{t.details}</SheetTitle>
+              {inspector}
+            </SheetContent>
+          </Sheet>
+        )}
+      </div>
+    </>
+  )
+}
+
+function SceneAction({
+  label,
+  keys,
+  shortcut,
+  reason,
+  ...props
+}: React.ComponentProps<typeof Button> & {
+  label: string
+  keys: string
+  shortcut: string
+  reason?: string | null
+}) {
+  return (
+    <>
+      <Button
+        variant="ghost"
+        className="justify-between"
+        aria-keyshortcuts={shortcut}
+        {...props}
+      >
+        {label}
+        <Kbd aria-hidden>{keys}</Kbd>
+      </Button>
+      {reason && (
+        <p className="px-3 pb-1 text-[13px] text-tertiary">{reason}</p>
+      )}
+    </>
+  )
+}
+
+function SceneRow({
+  scene,
+  index,
+  language,
+  selected,
+  editable,
+  onSelect,
+  onChange,
+  onCaret,
+  narrationRef,
+}: {
+  scene: Scene
+  index: number
+  language: AiProjectPage["project"]["brief"]["language"]
+  selected: boolean
+  editable: boolean
+  onSelect: () => void
+  onChange: (patch: ScenePatch) => void
+  onCaret: (at: number) => void
+  narrationRef: (node: HTMLTextAreaElement | null) => void
+}) {
+  const t = useMessages(aiVideo).script
+  const id = `scene-${scene.id}`
+  const trackCaret = (event: React.SyntheticEvent<HTMLTextAreaElement>) =>
+    onCaret(event.currentTarget.selectionStart)
+
+  return (
+    <li
+      data-selected={selected || undefined}
+      onFocus={onSelect}
+      onClick={onSelect}
+      className="grid gap-4 rounded-[14px] px-4 py-5 shadow-[inset_0_-1px_0_var(--hair)] data-selected:shadow-none data-selected:inset-ring-2 data-selected:inset-ring-foreground"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="mono-label">{t.scene(index + 1)}</span>
+        <span className="font-mono text-[13px] text-muted-foreground tabular-nums">
+          {formatDuration(narrationMs(scene.narration, language))}
+        </span>
+      </div>
+      <Field>
+        <FieldLabel htmlFor={`${id}-narration`}>{t.narration}</FieldLabel>
+        <Textarea
+          ref={narrationRef}
+          id={`${id}-narration`}
+          value={scene.narration}
+          readOnly={!editable}
+          maxLength={AI_NARRATION_MAX}
+          rows={3}
+          onChange={(event) => {
+            onChange({ narration: event.target.value })
+            onCaret(event.target.selectionStart)
+          }}
+          onSelect={trackCaret}
+          onFocus={trackCaret}
+        />
+      </Field>
+      <div className="grid gap-4 md:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor={`${id}-visual`}>{t.visual}</FieldLabel>
+          <Input
+            id={`${id}-visual`}
+            value={scene.visual}
+            readOnly={!editable}
+            maxLength={AI_VISUAL_MAX}
+            onChange={(event) => onChange({ visual: event.target.value })}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor={`${id}-terms`}>{t.searchTerms}</FieldLabel>
+          <SearchTermsInput
+            id={`${id}-terms`}
+            terms={scene.searchTerms}
+            readOnly={!editable}
+            onTermsChange={(searchTerms) => onChange({ searchTerms })}
+          />
+        </Field>
+      </div>
+      <Field>
+        <FieldLabel htmlFor={`${id}-text`}>{t.onScreenText}</FieldLabel>
+        <Input
+          id={`${id}-text`}
+          value={scene.onScreenText ?? ""}
+          readOnly={!editable}
+          maxLength={AI_ON_SCREEN_TEXT_MAX}
+          onChange={(event) =>
+            onChange({ onScreenText: event.target.value || undefined })
+          }
+        />
+      </Field>
+    </li>
+  )
+}
+
+function SearchTermsInput({
+  terms,
+  onTermsChange,
+  ...props
+}: Omit<React.ComponentProps<typeof Input>, "value" | "onChange"> & {
+  terms: string[]
+  onTermsChange: (terms: string[]) => void
+}) {
+  const [draft, setDraft] = React.useState(terms.join(", "))
+  const [shown, setShown] = React.useState(terms)
+  if (shown !== terms) {
+    setShown(terms)
+    if (JSON.stringify(parseTerms(draft)) !== JSON.stringify(terms)) {
+      setDraft(terms.join(", "))
+    }
+  }
+  return (
+    <Input
+      {...props}
+      value={draft}
+      aria-invalid={terms.length > AI_MAX_SEARCH_TERMS || undefined}
+      onChange={(event) => {
+        setDraft(event.target.value)
+        onTermsChange(parseTerms(event.target.value))
+      }}
+    />
+  )
+}

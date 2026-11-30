@@ -74,6 +74,7 @@ describe("getAiProject", () => {
       script: null,
       snapshot: { id: project.id },
       aiVideosLeft: 1,
+      goMaxMinutes: 5.5,
       freeRerunsLeft: 3,
     })
 

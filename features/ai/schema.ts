@@ -8,6 +8,9 @@ import { LANGUAGE_CODES, type ProjectStatus } from "../projects/schema"
 export const AI_LENGTHS = [5, 10, 15] as const
 export const AI_MAX_SCENES = CLIP_MAX_PARTS_HORIZONTAL
 export const AI_MAX_SEARCH_TERMS = 5
+export const AI_NARRATION_MAX = 600
+export const AI_VISUAL_MAX = 300
+export const AI_ON_SCREEN_TEXT_MAX = 80
 
 export const aiBriefSchema = z.object({
   topic: z.string().trim().min(2).max(120),
@@ -59,13 +62,13 @@ export type Outlier = z.infer<typeof outlierSchema>
 
 export const sceneSchema = z.object({
   id: z.string().min(1).max(64),
-  narration: z.string().trim().max(600),
-  visual: z.string().trim().min(1).max(300),
+  narration: z.string().trim().max(AI_NARRATION_MAX),
+  visual: z.string().trim().min(1).max(AI_VISUAL_MAX),
   searchTerms: z
     .array(z.string().trim().min(1).max(60))
     .min(1)
     .max(AI_MAX_SEARCH_TERMS),
-  onScreenText: z.string().trim().max(80).optional(),
+  onScreenText: z.string().trim().max(AI_ON_SCREEN_TEXT_MAX).optional(),
 })
 export type Scene = z.infer<typeof sceneSchema>
 

@@ -21,15 +21,12 @@ import {
 } from "./metering"
 import { aiRepository, type AiScript } from "./repository"
 import { aiBriefSchema, scenesSchema, type AiBrief } from "./schema"
-import { scriptProblem } from "./script"
+import { goMaxMinutes, scriptProblem } from "./script"
 import { aiWriterAvailable } from "./writer"
 
 export type AiProject = Project & { kind: "ai"; brief: AiBrief }
 
 export const SCRIPT_WRITES_PER_VIDEO = 5
-const GO_MAX_MINUTES = 20
-const GO_PLAN_SLACK = 1.1
-
 export const RESEARCH_CHANNEL_MESSAGE =
   "Connect a YouTube channel in Settings › Connected channels to research a topic"
 
@@ -253,13 +250,9 @@ export async function startAiVideo(
     const workspace = project.workspaceId
       ? await accountRepository(tx).getWorkspace(project.workspaceId)
       : undefined
-    const planMinutes = workspace
-      ? planFor(workspace.plan).aiVideoMaxMinutes
-      : null
     const problem = scriptProblem(latest.scenes, brief.language, {
-      maxMinutes: Math.min(
-        GO_MAX_MINUTES,
-        planMinutes ? planMinutes * GO_PLAN_SLACK : GO_MAX_MINUTES
+      maxMinutes: goMaxMinutes(
+        workspace ? planFor(workspace.plan).aiVideoMaxMinutes : null
       ),
     })
     if (problem) throw new AppError("VALIDATION", problem)

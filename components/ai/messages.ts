@@ -77,6 +77,46 @@ export const aiVideo = defineMessages({
       paidRerun: "Research again uses one Claude pick",
       selectAngle: "Select an angle",
     },
+    script: {
+      changeAngle: "Change angle",
+      go: "Go",
+      scenes: "Scenes",
+      scene: (n: number) => `Scene ${n}`,
+      narration: "Narration",
+      visual: "Visual",
+      searchTerms: "Search terms",
+      onScreenText: "On-screen text (optional)",
+      length: "Length",
+      ofTarget: (estimate: string, target: string) =>
+        `${estimate} of ${target}`,
+      onTarget: "On target",
+      over: (d: string) => `${d} over`,
+      under: (d: string) => `${d} under`,
+      sceneCount: (n: number) => `${n} ${n === 1 ? "scene" : "scenes"}`,
+      selected: (n: number) => `Selected · Scene ${n}`,
+      split: "Split at the cursor",
+      merge: "Merge with next",
+      moveUp: "Move up",
+      moveDown: "Move down",
+      remove: "Delete scene",
+      undo: "Undo",
+      redo: "Redo",
+      splitHint: "Put the cursor in the narration where the new scene starts",
+      mergeLast: "The last scene has nothing after it to merge with",
+      mergeNarration:
+        "Too long to merge: the narration would pass 600 characters",
+      mergeVisual: "Too long to merge: the visual would pass 300 characters",
+      removeLast: "A script needs at least one scene",
+      footer: (left: number) =>
+        left === 1
+          ? "Go uses your last AI video this month. Voice, footage and the edit then run on their own."
+          : `Go uses one of your ${left} AI videos left this month. Voice, footage and the edit then run on their own.`,
+      footerNoLimit:
+        "Go starts the voice, the footage and the edit, which then run on their own.",
+      noneLeft: "You've used this month's AI videos.",
+      details: "Script details",
+      reload: "Reload",
+    },
     notFound: {
       title: "AI video not found",
       description: "This AI video doesn't exist or isn't in this workspace.",
@@ -157,6 +197,47 @@ export const aiVideo = defineMessages({
         `${n} ${n === 1 ? "repetição grátis restante" : "repetições grátis restantes"}`,
       paidRerun: "Pesquisar de novo usa uma escolha do Claude",
       selectAngle: "Selecionar um ângulo",
+    },
+    script: {
+      changeAngle: "Trocar ângulo",
+      go: "Gerar vídeo",
+      scenes: "Cenas",
+      scene: (n: number) => `Cena ${n}`,
+      narration: "Narração",
+      visual: "Visual",
+      searchTerms: "Termos de busca",
+      onScreenText: "Texto na tela (opcional)",
+      length: "Duração",
+      ofTarget: (estimate: string, target: string) =>
+        `${estimate} de ${target}`,
+      onTarget: "Na meta",
+      over: (d: string) => `${d} acima`,
+      under: (d: string) => `${d} abaixo`,
+      sceneCount: (n: number) => `${n} ${n === 1 ? "cena" : "cenas"}`,
+      selected: (n: number) => `Selecionada · Cena ${n}`,
+      split: "Dividir no cursor",
+      merge: "Juntar com a próxima",
+      moveUp: "Subir",
+      moveDown: "Descer",
+      remove: "Excluir cena",
+      undo: "Desfazer",
+      redo: "Refazer",
+      splitHint: "Coloque o cursor na narração onde a nova cena começa",
+      mergeLast: "A última cena não tem uma próxima para juntar",
+      mergeNarration:
+        "Longa demais para juntar: a narração passaria de 600 caracteres",
+      mergeVisual:
+        "Longa demais para juntar: o visual passaria de 300 caracteres",
+      removeLast: "Um roteiro precisa de pelo menos uma cena",
+      footer: (left: number) =>
+        left === 1
+          ? "Gerar vídeo usa seu último vídeo com IA deste mês. Narração, imagens e edição rodam sozinhas depois."
+          : `Gerar vídeo usa um dos seus ${left} vídeos com IA restantes neste mês. Narração, imagens e edição rodam sozinhas depois.`,
+      footerNoLimit:
+        "Gerar vídeo inicia a narração, as imagens e a edição, que rodam sozinhas depois.",
+      noneLeft: "Você usou os vídeos com IA deste mês.",
+      details: "Detalhes do roteiro",
+      reload: "Recarregar",
     },
     notFound: {
       title: "Vídeo com IA não encontrado",

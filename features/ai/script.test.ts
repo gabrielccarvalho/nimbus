@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import {
+  goMaxMinutes,
   lengthVerdict,
   mergeScenes,
+  mergeTooLong,
   moveScene,
   narrationMs,
   removeScene,
@@ -67,6 +69,13 @@ describe("scene edits", () => {
     expect(splitScene([s("one two")], 0, 7)).toHaveLength(1)
   })
 
+  it("never splits inside a surrogate pair or outside the text", () => {
+    const next = splitScene([s("go 🎮 now")], 0, 4, () => "new")
+    expect(next.map((x) => x.narration)).toEqual(["go", "🎮 now"])
+    expect(splitScene([s("one two")], 0, -3)).toHaveLength(1)
+    expect(splitScene([s("one two")], 0, 99)).toHaveLength(1)
+  })
+
   it("merges with the next scene", () => {
     const merged = mergeScenes(
       [
@@ -100,6 +109,22 @@ describe("scene edits", () => {
     expect(mergeScenes([s("a")], 0)).toHaveLength(1)
   })
 
+  it("says when a merge would be too long", () => {
+    const long = "w ".repeat(150).trim()
+    expect(mergeTooLong([s(long), s(long)], 0)).toBeNull()
+    expect(mergeTooLong([s(long), s(`${long} ${long}`)], 0)).toBe("narration")
+    expect(
+      mergeTooLong(
+        [
+          s("a", { visual: "v".repeat(200) }),
+          s("b", { visual: "v".repeat(100) }),
+        ],
+        0
+      )
+    ).toBe("visual")
+    expect(mergeTooLong([s("a")], 0)).toBeNull()
+  })
+
   it("moves a scene", () => {
     expect(
       moveScene([s("a"), s("b"), s("c")], 0, 2).map((x) => x.narration)
@@ -122,6 +147,12 @@ describe("scriptProblem", () => {
         maxMinutes: 20,
       })
     ).toBe("The script runs about 22 min. Keep it between 1 and 20 minutes.")
+  })
+
+  it("caps Go at the plan's minutes with some slack, up to 20", () => {
+    expect(goMaxMinutes(5)).toBe(5.5)
+    expect(goMaxMinutes(null)).toBe(20)
+    expect(goMaxMinutes(30)).toBe(20)
   })
 
   it("accepts a script in range", () => {

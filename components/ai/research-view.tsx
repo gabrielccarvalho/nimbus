@@ -3,7 +3,6 @@
 import { Radio } from "@base-ui/react/radio"
 import { RadioGroup } from "@base-ui/react/radio-group"
 import { ArrowClockwiseIcon } from "@phosphor-icons/react"
-import type { Route } from "next"
 import { useRouter } from "next/navigation"
 import * as React from "react"
 import { toast } from "sonner"
@@ -127,7 +126,7 @@ export function ResearchView({ data }: { data: AiProjectPage }) {
         toast.error(result.error.message)
         return
       }
-      router.push(`/ai/${project.id}/script` as Route)
+      router.push(`/ai/${project.id}/script`)
     })
   }
   useHotkey("enter", write, { meta: true })

@@ -1,4 +1,3 @@
-import type { Route } from "next"
 import { notFound, redirect, RedirectType } from "next/navigation"
 
 import { getAiProject } from "@/features/ai/queries"
@@ -9,8 +8,5 @@ export default async function AiProjectPage({ params }: PageProps<"/ai/[id]">) {
   const data = await getAiProject(id)
   if (!data) notFound()
   const { status, failedStep } = data.project
-  redirect(
-    `/ai/${id}/${aiPageFor(status, failedStep)}` as Route,
-    RedirectType.replace
-  )
+  redirect(`/ai/${id}/${aiPageFor(status, failedStep)}`, RedirectType.replace)
 }
