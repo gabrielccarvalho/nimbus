@@ -277,6 +277,10 @@ export function projectRepository(db: Db) {
       return row
     },
 
+    async updateBrief(id: string, brief: AiBrief): Promise<void> {
+      await db.update(projects).set({ brief }).where(eq(projects.id, id))
+    },
+
     transition(id: string, to: ProjectStatus): Promise<Project> {
       return withTransaction(db, async (tx) => {
         const [current] = await tx

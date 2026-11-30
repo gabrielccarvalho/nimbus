@@ -13,6 +13,7 @@ import {
   createAiProject,
   researchAgain,
   saveScript,
+  setVoice,
   startAiVideo,
 } from "./service"
 
@@ -91,6 +92,15 @@ export async function startAiVideoAction(projectId: unknown, version: unknown) {
   return run(
     "startAiVideo",
     forProject(id, () => startAiVideo(getDb(), id, parseVersion(version))),
+    [`/ai/${id}`]
+  )
+}
+
+export async function setVoiceAction(projectId: unknown, voice: unknown) {
+  const id = parseId(projectId)
+  return run(
+    "setVoice",
+    forProject(id, () => setVoice(getDb(), id, voice)),
     [`/ai/${id}`]
   )
 }

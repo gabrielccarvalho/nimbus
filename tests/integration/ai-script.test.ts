@@ -7,6 +7,7 @@ import {
   backToAnglesAction,
   chooseAngleAction,
   saveScriptAction,
+  setVoiceAction,
   startAiVideoAction,
 } from "@/features/ai/actions"
 import { FakeWriter } from "@/features/ai/fake-writer"
@@ -18,6 +19,7 @@ import {
   chooseAngle,
   createAiProject,
   saveScript,
+  setVoice,
   startAiVideo,
 } from "@/features/ai/service"
 import { jobQueue } from "@/features/jobs/queue"
@@ -29,6 +31,7 @@ import { publishingRepository } from "@/features/publishing/repository"
 import type { Db } from "@/lib/db"
 import { account, aiScripts, jobs, user, workspaces } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
+import { resetEnvCache } from "@/lib/env"
 
 import { runJobs, testWorker } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
@@ -587,6 +590,50 @@ describe("AI video script", () => {
       expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } })
     }
     expect(await status()).toBe("awaiting_script")
+  })
+
+  it("saves the voice before Go and refuses one off the list", async () => {
+    await writeScript()
+    await setVoice(db, projectId, "elara")
+    expect(
+      (await projectRepository(db).getOrThrow(projectId)).brief?.voice
+    ).toBe("elara")
+    await expect(setVoice(db, projectId, "rachel")).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "Pick one of the listed voices",
+    })
+  })
+
+  it("keeps the voice after Go, and lets it change after voicing fails", async () => {
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    await expect(setVoice(db, projectId, "elara")).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "The voice can only change before Go or after voicing fails",
+    })
+    await runJobs(db, ["voice"])
+    await setVoice(db, projectId, "elara")
+  })
+
+  it("refuses Go without voicing on the server, and charges nothing", async () => {
+    process.env.VOICE_SYNTH = "elevenlabs"
+    delete process.env.ELEVENLABS_API_KEY
+    resetEnvCache()
+    const { version } = await writeScript()
+    await expect(startAiVideo(db, projectId, version)).rejects.toMatchObject({
+      code: "DEPENDENCY_MISSING",
+      message: "Voicing isn't available on this server yet",
+    })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("answers NOT_FOUND when another workspace sets the voice", async () => {
+    await writeScript()
+    testViewer.workspaceId = crypto.randomUUID()
+    expect(await setVoiceAction(projectId, "elara")).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    })
   })
 
   it("answers NOT_FOUND for a recording's project", async () => {

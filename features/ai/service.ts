@@ -23,6 +23,8 @@ import {
   chargeAiVideo,
   researchBilled,
 } from "./metering"
+import { VOICE_MISSING_MESSAGE, voiceSynthAvailable } from "../voice/synth"
+import { voiceKeySchema, voicesFor } from "../voice/voices"
 import { aiRepository, type AiScript } from "./repository"
 import { aiBriefSchema, scenesSchema, type AiBrief, type Scene } from "./schema"
 import { goMaxMinutes, scriptProblem } from "./script"
@@ -242,12 +244,43 @@ export async function saveScript(
   return { version: script.version, savedAt: script.updatedAt.toISOString() }
 }
 
+export async function setVoice(
+  db: Db,
+  projectId: string,
+  voice: unknown
+): Promise<void> {
+  const { brief } = await aiProjectOrThrow(db, projectId)
+  const parsed = voiceKeySchema.safeParse(voice)
+  if (!parsed.success || !voicesFor(brief.language).includes(parsed.data)) {
+    throw new AppError("VALIDATION", "Pick one of the listed voices")
+  }
+  await withTransaction(db, async (tx) => {
+    const project = await projectRepository(tx).lock(projectId)
+    const open =
+      project.status === "awaiting_script" ||
+      (project.status === "failed" && project.failedStep === "voicing")
+    if (!open) {
+      throw new AppError(
+        "CONFLICT",
+        "The voice can only change before Go or after voicing fails"
+      )
+    }
+    await projectRepository(tx).updateBrief(projectId, {
+      ...brief,
+      voice: parsed.data,
+    })
+  })
+}
+
 export async function assertGoes(
   tx: Db,
   project: Project,
   brief: AiBrief,
   scenes: Scene[]
 ): Promise<void> {
+  if (!voiceSynthAvailable()) {
+    throw new AppError("DEPENDENCY_MISSING", VOICE_MISSING_MESSAGE)
+  }
   const workspace = project.workspaceId
     ? await accountRepository(tx).getWorkspace(project.workspaceId)
     : undefined

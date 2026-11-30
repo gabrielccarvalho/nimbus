@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { aiBriefSchema, aiPageFor, briefLanguage } from "./schema"
+import { aiBriefSchema, aiPageFor, briefLanguage, briefVoice } from "./schema"
 
 describe("aiPageFor", () => {
   it("opens the page a status belongs to", () => {
@@ -60,5 +60,21 @@ describe("briefLanguage", () => {
     expect(briefLanguage("es", "pt-BR")).toBe("es")
     expect(briefLanguage("auto", "en-US")).toBe("en")
     expect(briefLanguage("auto", "pt-BR")).toBe("pt")
+  })
+})
+
+describe("briefVoice", () => {
+  const brief = { topic: "GTA 6", lengthMinutes: 5, language: "en" } as const
+
+  it("falls back to the language's default for a brief saved without one", () => {
+    expect(aiBriefSchema.parse(brief).voice).toBeUndefined()
+    expect(briefVoice(brief)).toBe("darian")
+  })
+
+  it("keeps the picked voice and refuses an unknown one", () => {
+    expect(briefVoice({ ...brief, voice: "elara" })).toBe("elara")
+    expect(aiBriefSchema.safeParse({ ...brief, voice: "rachel" }).success).toBe(
+      false
+    )
   })
 })

@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm"
-import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 
 import { aiRepository } from "@/features/ai/repository"
 import { aiVideosLeft } from "@/features/ai/metering"
@@ -12,6 +12,7 @@ import {
 import { retryProject } from "@/features/projects/service"
 import { withTransaction, type Db } from "@/lib/db"
 import { projects, workspaces } from "@/lib/db/schema"
+import { resetEnvCache } from "@/lib/env"
 
 import {
   connect,
@@ -36,10 +37,14 @@ describe.runIf(reachable)("saving AI scripts on Postgres", () => {
   let url: string
 
   beforeAll(async () => {
+    vi.stubEnv("VOICE_SYNTH", "fake")
+    resetEnvCache()
     url = await recreateDatabase(NAME)
   }, 30_000)
 
   afterAll(async () => {
+    vi.unstubAllEnvs()
+    resetEnvCache()
     await dropDatabase(NAME)
   })
 

@@ -218,6 +218,9 @@ const pipeline: Record<string, string> = {
     "Esta voz não está mais disponível. Escolha outra e tente de novo.",
   "ElevenLabs couldn't voice this text":
     "O ElevenLabs não conseguiu narrar este texto",
+  "Pick one of the listed voices": "Escolha uma das vozes da lista",
+  "The voice can only change before Go or after voicing fails":
+    "A voz só pode mudar antes de gerar o vídeo ou depois de uma falha na narração",
   "Voicing isn't available on this server yet":
     "A narração ainda não está disponível neste servidor",
   'Paste the JSON object that starts with {"clips":':
