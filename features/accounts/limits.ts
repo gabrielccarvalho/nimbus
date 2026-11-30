@@ -56,3 +56,23 @@ export function claudeRunsError(
     `You've used your plan's ${plan.claudeRuns} Claude picks for this month`
   )
 }
+
+export function aiVideosError(plan: Pick<Plan, "aiVideos">, used: number) {
+  if (plan.aiVideos === null || used < plan.aiVideos) return null
+  return new AppError(
+    "CONFLICT",
+    `You've used your plan's ${plan.aiVideos} AI videos for this month`
+  )
+}
+
+export function assertAiLength(
+  plan: Pick<Plan, "aiVideoMaxMinutes">,
+  minutes: number
+) {
+  if (plan.aiVideoMaxMinutes === null || minutes <= plan.aiVideoMaxMinutes)
+    return
+  throw new AppError(
+    "CONFLICT",
+    `Your plan's AI videos are up to ${plan.aiVideoMaxMinutes} minutes`
+  )
+}

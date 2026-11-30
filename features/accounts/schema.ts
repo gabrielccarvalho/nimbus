@@ -9,6 +9,8 @@ export type Plan = {
   renderMinutes: number | null
   storageBytes: number | null
   claudeRuns: number | null
+  aiVideos: number | null
+  aiVideoMaxMinutes: number | null
   publishesPerDay: number | null
 }
 
@@ -21,6 +23,8 @@ export const PLANS: Record<PlanId, Plan> = {
     renderMinutes: 60,
     storageBytes: 25 * GB,
     claudeRuns: 10,
+    aiVideos: 1,
+    aiVideoMaxMinutes: 5,
     publishesPerDay: 2,
   },
   creator: {
@@ -29,6 +33,8 @@ export const PLANS: Record<PlanId, Plan> = {
     renderMinutes: 300,
     storageBytes: 100 * GB,
     claudeRuns: 40,
+    aiVideos: 4,
+    aiVideoMaxMinutes: null,
     publishesPerDay: 5,
   },
   studio: {
@@ -37,6 +43,8 @@ export const PLANS: Record<PlanId, Plan> = {
     renderMinutes: 1200,
     storageBytes: 500 * GB,
     claudeRuns: 200,
+    aiVideos: 15,
+    aiVideoMaxMinutes: null,
     publishesPerDay: 15,
   },
   admin: {
@@ -45,6 +53,8 @@ export const PLANS: Record<PlanId, Plan> = {
     renderMinutes: null,
     storageBytes: null,
     claudeRuns: null,
+    aiVideos: null,
+    aiVideoMaxMinutes: null,
     publishesPerDay: null,
   },
 }
@@ -59,7 +69,7 @@ export function planForEmail(email: string): PlanId {
   return email.trim().toLowerCase() === ADMIN_EMAIL ? "admin" : "free"
 }
 
-export const usageKinds = ["render_seconds", "claude_run"] as const
+export const usageKinds = ["render_seconds", "claude_run", "ai_video"] as const
 export type UsageKind = (typeof usageKinds)[number]
 
 export function usagePeriod(now = new Date()) {

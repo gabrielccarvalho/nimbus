@@ -142,6 +142,15 @@ const patternsPtBR: [RegExp, Build][] = [
       `Você já usou as ${runs} seleções com o Claude do seu plano neste mês`,
   ],
   [
+    /^You've used your plan's (\d+) AI videos for this month$/,
+    (videos) =>
+      `Você já usou os ${videos} vídeos com IA do seu plano neste mês`,
+  ],
+  [
+    /^Your plan's AI videos are up to (\d+) minutes$/,
+    (minutes) => `Os vídeos com IA do seu plano têm até ${minutes} minutos`,
+  ],
+  [
     /^Can't move a project from (\w+) to (\w+)$/,
     (from, to) =>
       `Não dá para mover um projeto de ${projectStatuses[from] ?? from} para ${projectStatuses[to] ?? to}`,

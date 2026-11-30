@@ -113,6 +113,19 @@ export default async function PlanPage({
                 : t.publishes(usage.publishesToday, usage.plan.publishesPerDay)}
             </span>
           </div>
+          <div className="grid gap-2.5 rounded-[14px] bg-graphite-2 p-4">
+            <span className="text-[13px] text-muted-foreground">
+              {t.aiVideos}
+            </span>
+            <span className="font-mono text-2xl font-semibold tracking-[-0.03em] tabular-nums">
+              {usage.plan.aiVideos === null
+                ? t.noLimit
+                : t.aiVideosLeft(
+                    Math.max(0, usage.plan.aiVideos - usage.aiVideos),
+                    usage.plan.aiVideos
+                  )}
+            </span>
+          </div>
         </div>
       </SettingsSection>
       <PlanBilling billing={billing} pending={checkout === "done"} />

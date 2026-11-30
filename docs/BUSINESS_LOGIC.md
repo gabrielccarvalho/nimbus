@@ -339,11 +339,13 @@ Tracks belong to the workspace's music library: MP3, M4A/AAC, WAV, OGG or FLAC u
 ### Accounts, workspaces and plans
 
 - Signing up creates a personal workspace with the user as `owner`. Everything a person makes belongs to the workspace, not the user.
-- Plans: Free (60 render minutes, 25 GB, 10 Claude runs a month, 2 publishes a day), Creator (300, 100 GB, 40, 5), Studio (1200, 500 GB, 200, 15), Admin (no limits; given to `gabe@nimbus.dev` at sign-up and to no other address).
-- Usage (`render_seconds`, `claude_run`) is recorded per workspace and summed per calendar month in UTC. Every limit is enforced where the work is asked for, in `features/accounts/usage.ts` (ADR-0089):
+- Plans: Free (60 render minutes, 25 GB, 10 Claude runs a month, 2 publishes a day, 1 AI video a month of up to 5 minutes), Creator (300, 100 GB, 40, 5, 4 AI videos), Studio (1200, 500 GB, 200, 15, 15 AI videos), Admin (no limits; given to `gabe@nimbus.dev` at sign-up and to no other address).
+- Usage (`render_seconds`, `claude_run`, `ai_video`) is recorded per workspace and summed per calendar month in UTC. Every limit is enforced where the work is asked for, in `features/accounts/usage.ts` (ADR-0089):
   - Render minutes: starting clip renders, the horizontal edit or a retry is refused when this month's minutes, plus the clips already rendering, plus the clips asked for, go past the plan. The edit is checked against what's already used.
   - Storage: an upload is refused when it doesn't fit in what's left (source media, renders and music all count); a link import is refused when storage is full, and its download fails when the size estimate doesn't fit.
   - Claude runs: "Find more", re-running selection with Claude and Find patterns are refused once the month's runs are used. A pipeline that reaches selection over the limit uses the built-in selector and says why in each clip's reason.
+  - AI videos (ADR-0101): Go counts one `ai_video` for the month and covers every later model call, so writing the script counts nothing. A run that fails before the draft gives it back by deleting that event; a cancel after Go doesn't. Free videos are capped at 5 minutes. Creating one checks the allowance and charges nothing.
+  - Research: the first run counts one Claude run, the next two re-runs of a project are free, and every re-run after that counts again.
   - Publishes per day are counted in Pacific time (below).
 - Creator is bought in Settings › Plan & usage as an AbacatePay card subscription at R$ 67,69 a month (ADR-0090). Only a Free workspace is offered it; Studio and Admin are set by hand and no payment event changes them.
   - The plan changes only on AbacatePay's webhook, never on the return from the payment page: `subscription.completed` and `subscription.renewed` set Creator and pay it through a month after the payment plus 4 days (AbacatePay retries a failed renewal for 3); each event is applied once, keyed by its id.

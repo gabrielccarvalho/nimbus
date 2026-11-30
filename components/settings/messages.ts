@@ -149,7 +149,7 @@ export const settings = defineMessages({
       adminSummary: (date: string) =>
         `Admin plan · resets ${date}. No limits; usage is still tracked.`,
       summary: (plan: string, date: string) =>
-        `${plan} plan · resets ${date}. A render, upload or Claude pick that would go past a limit is refused until then.`,
+        `${plan} plan · resets ${date}. A render, upload, Claude pick or AI video that would go past a limit is refused until then.`,
       renderMinutes: "Render minutes",
       storage: "Storage",
       claudeRuns: "Highlight runs with Claude",
@@ -157,6 +157,9 @@ export const settings = defineMessages({
       publishesToday: "Publishes today",
       publishes: (used: number, limit: number) => `${used} of ${limit}`,
       noLimit: "No limit",
+      aiVideos: "AI videos",
+      aiVideosLeft: (left: number, limit: number) =>
+        `${left} of ${limit} left this month`,
       billing: {
         title: "Billing",
         creator: (price: string) => `Creator · ${price} a month`,
@@ -464,7 +467,7 @@ export const settings = defineMessages({
       adminSummary: (date: string) =>
         `Plano Admin · reinicia em ${date} · sem limites; o uso continua sendo registrado.`,
       summary: (plan: string, date: string) =>
-        `Plano ${plan} · reinicia em ${date}. Até lá, uma renderização, um envio ou uma seleção com o Claude que passe de um limite é recusada.`,
+        `Plano ${plan} · reinicia em ${date}. Até lá, uma renderização, um envio, uma seleção com o Claude ou um vídeo com IA que passe de um limite é recusado.`,
       renderMinutes: "Minutos de renderização",
       storage: "Armazenamento",
       claudeRuns: "Buscas de destaques com o Claude",
@@ -472,6 +475,9 @@ export const settings = defineMessages({
       publishesToday: "Publicações hoje",
       publishes: (used: number, limit: number) => `${used} de ${limit}`,
       noLimit: "Sem limite",
+      aiVideos: "Vídeos com IA",
+      aiVideosLeft: (left: number, limit: number) =>
+        `${left} de ${limit} restantes neste mês`,
       billing: {
         title: "Cobrança",
         creator: (price: string) => `Creator · ${price} por mês`,

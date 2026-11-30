@@ -17,9 +17,9 @@ export async function recordUsage(
   project: { id: string | null; workspaceId: string | null },
   kind: UsageKind,
   amount: number
-) {
+): Promise<string | undefined> {
   if (!project.workspaceId || amount <= 0) return
-  await accountRepository(db).recordUsage({
+  return accountRepository(db).recordUsage({
     workspaceId: project.workspaceId,
     projectId: project.id,
     kind,
@@ -134,6 +134,7 @@ export async function usageSummary(
     resetsAt: end,
     renderMinutes: Math.round(totals.renderSeconds / 60),
     claudeRuns: totals.claudeRuns,
+    aiVideos: totals.aiVideos,
     storageBytes,
     publishesToday,
   }

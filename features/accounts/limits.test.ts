@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { assertRenderFits, assertStorageFits, claudeRunsError } from "./limits"
+import {
+  aiVideosError,
+  assertAiLength,
+  assertRenderFits,
+  assertStorageFits,
+  claudeRunsError,
+} from "./limits"
 import { PLANS } from "./schema"
 
 const GB = 1024 ** 3
@@ -60,5 +66,22 @@ describe("Claude picks", () => {
       "You've used your plan's 10 Claude picks for this month"
     )
     expect(claudeRunsError(PLANS.admin, 1e6)).toBeNull()
+  })
+})
+
+describe("AI videos", () => {
+  it("refuses an AI video past the plan", () => {
+    expect(aiVideosError({ aiVideos: 4 }, 3)).toBeNull()
+    expect(aiVideosError({ aiVideos: 4 }, 4)?.message).toBe(
+      "You've used your plan's 4 AI videos for this month"
+    )
+    expect(aiVideosError({ aiVideos: null }, 99)).toBeNull()
+  })
+
+  it("caps Free at 5-minute videos", () => {
+    expect(() => assertAiLength({ aiVideoMaxMinutes: 5 }, 10)).toThrow(
+      "Your plan's AI videos are up to 5 minutes"
+    )
+    expect(() => assertAiLength({ aiVideoMaxMinutes: null }, 15)).not.toThrow()
   })
 })

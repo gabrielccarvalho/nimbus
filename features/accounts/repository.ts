@@ -150,13 +150,19 @@ export function accountRepository(db: Db) {
       kind: UsageKind
       amount: number
     }) {
+      const id = newId()
       await db.insert(usageEvents).values({
-        id: newId(),
+        id,
         workspaceId: input.workspaceId,
         projectId: input.projectId ?? null,
         kind: input.kind,
         amount: input.amount,
       })
+      return id
+    },
+
+    async deleteUsage(id: string) {
+      await db.delete(usageEvents).where(eq(usageEvents.id, id))
     },
 
     async usageTotals(workspaceId: string, from: Date, to: Date) {
@@ -179,6 +185,7 @@ export function accountRepository(db: Db) {
       return {
         renderSeconds: total("render_seconds"),
         claudeRuns: total("claude_run"),
+        aiVideos: total("ai_video"),
       }
     },
 
