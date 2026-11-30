@@ -74,6 +74,12 @@ export function ResearchView({ data }: { data: AiProjectPage }) {
   const t = useMessages(aiVideo).research
   const [picked, setPicked] = React.useState<number | null>(null)
   const [pending, startTransition] = React.useTransition()
+  const run = research ? `${research.id}:${research.runs}` : null
+  const [pickedRun, setPickedRun] = React.useState(run)
+  if (pickedRun !== run) {
+    setPickedRun(run)
+    setPicked(null)
+  }
 
   const { status, failedStep } = snapshot
   const angles = research?.angles ?? []

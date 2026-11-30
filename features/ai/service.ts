@@ -98,12 +98,14 @@ export async function createAiProject(
 
 export async function researchAgain(db: Db, projectId: string) {
   const project = await aiProjectOrThrow(db, projectId)
-  if (isRunning(project.status)) {
-    throw new AppError("CONFLICT", "Wait for the current step to finish")
-  }
-  await assertResearchAllowed(db, project)
   await withTransaction(db, async (tx) => {
-    await projectRepository(tx).transition(projectId, "researching")
+    const projects = projectRepository(tx)
+    const { status } = await projects.lock(projectId)
+    if (isRunning(status)) {
+      throw new AppError("CONFLICT", "Wait for the current step to finish")
+    }
+    await assertResearchAllowed(tx, project)
+    await projects.transition(projectId, "researching")
     await jobQueue(tx).enqueue({ type: "research", projectId })
   })
 }

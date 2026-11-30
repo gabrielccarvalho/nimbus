@@ -16,8 +16,14 @@ async function assertProjectAccess(projectId: string) {
   return project
 }
 
+async function getSession() {
+  const id = testViewer.workspaceId
+  return id ? { workspace: { id } } : null
+}
+
 export const sessionMock = {
   workspaceId,
+  getSession,
   assertProjectAccess,
   forProject:
     <T>(projectId: string, fn: () => T | Promise<T>) =>

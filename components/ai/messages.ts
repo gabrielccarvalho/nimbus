@@ -1,3 +1,4 @@
+import type { AiPipelineStep } from "@/features/pipeline/state-machine"
 import { defineMessages } from "@/lib/i18n/messages"
 
 export const aiVideo = defineMessages({
@@ -43,7 +44,7 @@ export const aiVideo = defineMessages({
         script: "Write the script",
         review: "Review the script",
         voice: "Voice",
-      } as Record<string, string>,
+      } satisfies Record<AiPipelineStep["id"], string>,
       searching: (done: number, total: number) =>
         `Searching YouTube · ${done} of ${total}`,
       stats: "Reading stats",

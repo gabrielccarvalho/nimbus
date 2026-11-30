@@ -204,13 +204,15 @@ export const PIPELINE_STEPS: readonly PipelineStep[] = [
   { id: "render", label: "Render", statuses: ["rendering", "done"] },
 ]
 
-export const AI_PIPELINE_STEPS: readonly PipelineStep[] = [
+export const AI_PIPELINE_STEPS = [
   { id: "research", label: "Research", statuses: ["researching"] },
   { id: "angle", label: "Pick an angle", statuses: ["awaiting_angle"] },
   { id: "script", label: "Write the script", statuses: ["scripting"] },
   { id: "review", label: "Review the script", statuses: ["awaiting_script"] },
   { id: "voice", label: "Voice", statuses: ["voicing"] },
-]
+] as const satisfies readonly PipelineStep[]
+
+export type AiPipelineStep = (typeof AI_PIPELINE_STEPS)[number]
 
 export type StepState = "complete" | "current" | "upcoming" | "failed"
 

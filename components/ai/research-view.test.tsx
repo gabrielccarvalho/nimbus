@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react"
+import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
@@ -245,5 +245,30 @@ describe("ResearchView", () => {
     expect(
       screen.getByRole("button", { name: /Write the script/ })
     ).toBeDisabled()
+  })
+
+  it("starts from the first angle again after a new research run", async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(<ResearchView data={awaitingAngle} />)
+    await user.keyboard("3")
+    expect(screen.getByRole("radio", { name: /Angle 3/ })).toBeChecked()
+    const next = page("awaiting_angle")
+    next.research.runs = 2
+    rerender(<ResearchView data={next} />)
+    expect(screen.getByRole("radio", { name: /Angle 1/ })).toBeChecked()
+  })
+
+  it("says the research was cancelled", () => {
+    render(
+      <ResearchView
+        data={page("cancelled", { failedStep: "researching" }, false)}
+      />
+    )
+    expect(
+      within(screen.getByRole("list", { name: "Research progress" })).getByText(
+        "Cancelled"
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull()
   })
 })

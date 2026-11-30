@@ -1,6 +1,7 @@
 import "server-only"
 
 import { connection } from "next/server"
+import { cache } from "react"
 
 import { getDb } from "@/lib/db"
 import { getLocale } from "@/lib/i18n/server"
@@ -41,7 +42,7 @@ export async function getNewAiVideoPage() {
   }
 }
 
-export async function getAiProject(id: string) {
+export const getAiProject = cache(async (id: string) => {
   await connection()
   const db = getDb()
   const [viewer, project] = await Promise.all([
@@ -63,19 +64,20 @@ export async function getAiProject(id: string) {
     getProjectSnapshot(db, id),
     aiVideosLeft(db, viewer.workspace.id),
   ])
+  if (!snapshot) return undefined
   const aiProject: AiProject = { ...project, kind: "ai", brief: project.brief }
   return {
     project: aiProject,
     research: research ?? null,
     script: script ?? null,
-    snapshot: snapshot!,
+    snapshot,
     aiVideosLeft: left,
     freeRerunsLeft: Math.max(
       0,
       1 + FREE_RESEARCH_RERUNS - (research?.runs ?? 0)
     ),
   }
-}
+})
 
 export type AiProjectPage = NonNullable<
   Awaited<ReturnType<typeof getAiProject>>

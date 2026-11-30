@@ -18,7 +18,7 @@ import {
   AI_PIPELINE_STEPS,
   isRunning,
   stepStates,
-  type PipelineStep as Step,
+  type AiPipelineStep,
 } from "@/features/pipeline/state-machine"
 import {
   cancelProjectAction,
@@ -43,7 +43,7 @@ export function AiProgress({
   steps = AI_PIPELINE_STEPS,
 }: {
   snapshot: ProjectSnapshot
-  steps?: readonly Step[]
+  steps?: readonly AiPipelineStep[]
 }) {
   const locale = useLocale()
   const t = aiVideo[locale].progress
@@ -74,13 +74,14 @@ export function AiProgress({
         return (
           <PipelineStep key={step.id} state={state}>
             <PipelineStepContent>
-              <PipelineStepLabel>
-                {t.steps[step.id] ?? step.label}
-              </PipelineStepLabel>
+              <PipelineStepLabel>{t.steps[step.id]}</PipelineStepLabel>
               {state === "current" && detail?.kind === "research" && (
                 <PipelineStepDescription>
                   {phaseText(detail, t)}
                 </PipelineStepDescription>
+              )}
+              {state === "current" && snapshot.status === "cancelled" && (
+                <PipelineStepDescription>{t.cancelled}</PipelineStepDescription>
               )}
               {state === "failed" && (
                 <PipelineStepDescription className="break-words text-pink">

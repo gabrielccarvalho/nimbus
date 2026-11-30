@@ -94,7 +94,8 @@ test("unknown projects show not found", async ({ page }) => {
 })
 
 test("unknown AI videos show not found", async ({ page }) => {
-  await page.goto("/ai/does-not-exist/research")
+  const response = await page.goto("/ai/does-not-exist/research")
+  expect(response?.status()).toBe(404)
   await expect(page.getByText("AI video not found")).toBeVisible()
 })
 
