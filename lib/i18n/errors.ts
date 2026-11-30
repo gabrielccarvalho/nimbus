@@ -20,6 +20,9 @@ const projectStatuses: Record<string, string> = {
 const pickSubjects: Record<string, string> = {
   highlight: "destaques",
   insight: "insights",
+  query: "buscas",
+  angle: "ângulos",
+  script: "roteiros",
 }
 
 const diskActions: Record<string, string> = {

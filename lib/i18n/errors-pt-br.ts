@@ -38,6 +38,7 @@ const accounts: Record<string, string> = {
     "Isso não parece uma chave de API do Groq",
   "Claude isn't set up on this server.":
     "O Claude não está configurado neste servidor.",
+  "No videos to draw angles from": "Nenhum vídeo de onde tirar os ângulos",
 }
 
 const projects: Record<string, string> = {

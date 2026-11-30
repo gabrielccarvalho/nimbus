@@ -59,6 +59,7 @@ const envFields = z.object({
   ANTHROPIC_MODEL: z.string().min(1).default("claude-opus-5-5"),
   ANTHROPIC_REVIEW_MODEL: z.string().min(1).optional(),
   ANTHROPIC_BASE_URL: z.url().optional(),
+  AI_WRITER: z.enum(["anthropic", "fake"]).default("anthropic"),
   MAX_UPLOAD_BYTES: z.coerce
     .number()
     .int()

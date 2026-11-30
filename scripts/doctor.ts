@@ -109,6 +109,17 @@ async function main() {
       : "GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET unset: clips cannot be published to YouTube"
   )
 
+  const aiVideoReady =
+    (env.AI_WRITER === "fake" || Boolean(env.ANTHROPIC_API_KEY)) &&
+    googleConfigured
+  add(
+    "ai video",
+    aiVideoReady ? "ok" : "warn",
+    aiVideoReady
+      ? `writer ${env.AI_WRITER}, Google OAuth client configured`
+      : "AI video research needs ANTHROPIC_API_KEY and a Google OAuth client (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET)"
+  )
+
   const client = new Client({
     connectionString: env.DATABASE_URL,
     connectionTimeoutMillis: 3_000,

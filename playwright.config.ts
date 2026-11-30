@@ -25,6 +25,7 @@ const testEnv = {
     "tests/fixtures/.generated/gameplay-16x9.mp4"
   ),
   HIGHLIGHT_SELECTOR: "heuristic",
+  AI_WRITER: "fake",
   E2E: "1",
   WORKER_POLL_MS: "250",
   WORKER_HEALTH_PORT: "0",
