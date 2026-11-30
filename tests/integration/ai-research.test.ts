@@ -7,7 +7,11 @@ import { recordUsage } from "@/features/accounts/usage"
 import { researchAgainAction } from "@/features/ai/actions"
 import { FakeWriter } from "@/features/ai/fake-writer"
 import { aiRepository } from "@/features/ai/repository"
-import { createAiProject, researchAgain } from "@/features/ai/service"
+import {
+  backToAngles,
+  createAiProject,
+  researchAgain,
+} from "@/features/ai/service"
 import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
@@ -175,6 +179,9 @@ describe("AI video research", () => {
         "YouTube has no long videos on this topic yet. Try a broader topic.",
     })
     expect(await claudeRunsThisMonth(db, ctx.workspaceId)).toBe(0)
+    await expect(backToAngles(db, projectId)).rejects.toMatchObject({
+      code: "INVALID_TRANSITION",
+    })
   })
 
   it("drops angles whose evidence wasn't found", async () => {

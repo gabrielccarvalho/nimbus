@@ -384,6 +384,26 @@ describe("ScriptEditor", () => {
     expect(screen.getAllByLabelText("Narration")[0]).toHaveAttribute("readonly")
   })
 
+  it("goes back to the angles after the script fails", async () => {
+    render(
+      <ScriptEditor
+        data={
+          {
+            ...page("failed", {
+              failedStep: "scripting",
+              error: "Claude is overloaded",
+            }),
+            script: null,
+            research: { angles: [{ title: "Angle 1" }] },
+          } as unknown as AiProjectPage
+        }
+      />
+    )
+    await user.click(screen.getByRole("button", { name: "Back to the angles" }))
+    expect(back).toHaveBeenCalledWith("p1")
+    expect(push).toHaveBeenCalledWith("/ai/p1/research")
+  })
+
   it("shows the progress while Claude writes", () => {
     render(<ScriptEditor data={page("scripting")} />)
     expect(screen.queryByRole("list", { name: "Scenes" })).toBeNull()

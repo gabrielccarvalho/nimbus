@@ -1,6 +1,11 @@
 "use client"
 
-import { ArrowClockwiseIcon, XIcon } from "@phosphor-icons/react"
+import {
+  ArrowArcLeftIcon,
+  ArrowClockwiseIcon,
+  XIcon,
+} from "@phosphor-icons/react"
+import { useRouter } from "next/navigation"
 import * as React from "react"
 import { toast } from "sonner"
 
@@ -12,6 +17,7 @@ import {
   PipelineStepper,
 } from "@/components/projects/pipeline-stepper"
 import { Button } from "@/components/ui/button"
+import { backToAnglesAction } from "@/features/ai/actions"
 import type { ResearchDetail } from "@/features/pipeline/detail"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import {
@@ -41,10 +47,13 @@ function phaseText(detail: ResearchDetail, t: Messages) {
 export function AiProgress({
   snapshot,
   steps = AI_PIPELINE_STEPS,
+  hasAngles = false,
 }: {
   snapshot: ProjectSnapshot
   steps?: readonly AiPipelineStep[]
+  hasAngles?: boolean
 }) {
+  const router = useRouter()
   const locale = useLocale()
   const t = aiVideo[locale].progress
   const shared = common[locale]
@@ -65,6 +74,15 @@ export function AiProgress({
       const result = await retryProjectAction(snapshot.id)
       if (result.ok) toast.success(t.retrying)
       else toast.error(result.error.message)
+    })
+  const backToAngles = () =>
+    startTransition(async () => {
+      const result = await backToAnglesAction(snapshot.id)
+      if (!result.ok) {
+        toast.error(result.error.message)
+        return
+      }
+      router.push(`/ai/${snapshot.id}/research`)
     })
 
   return (
@@ -100,6 +118,17 @@ export function AiProgress({
               >
                 <XIcon data-icon="inline-start" aria-hidden />
                 {shared.cancel}
+              </Button>
+            )}
+            {state === "failed" && hasAngles && (
+              <Button
+                size="sm"
+                variant="ghost"
+                disabled={pending}
+                onClick={backToAngles}
+              >
+                <ArrowArcLeftIcon data-icon="inline-start" aria-hidden />
+                {t.backToAngles}
               </Button>
             )}
             {state === "failed" && (

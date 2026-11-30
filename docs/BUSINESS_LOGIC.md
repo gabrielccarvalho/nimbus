@@ -104,6 +104,7 @@ stateDiagram-v2
   scripting --> cancelled
   voicing --> cancelled
   failed --> researching: re-run
+  failed --> awaiting_angle: back to the angles
   cancelled --> researching: re-run
 ```
 
@@ -115,6 +116,7 @@ The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING
 - On failure the project stores `failedStep`. Retry is legal only from `failed` and returns to `failedStep`.
 - Re-run: from `ready_for_review`, `done`, `failed` or `cancelled` a recording can go back to `transcribing` or `selecting`, which is how a settings change ("Transcribe again?", "Find highlights again?") takes effect. An AI video re-runs only from `failed` or `cancelled`, and only into `researching`.
 - Cancel (`cancelTarget`): a recording's `rendering` returns to `ready_for_review`, any other step goes to `cancelled`. An AI video's `scripting` returns to `awaiting_angle`, `researching` does too when it already has angles, and otherwise (and from `voicing`) it goes to `cancelled`.
+- Back to the angles (`backToAnglesAllowed`): an AI video returns to `awaiting_angle` from `awaiting_script`, or from `failed` when its research has angles (a failed script, a failed voicing, or a failed research re-run that kept the last angles). It is free; `scripting → awaiting_angle` is the cancel's move.
 - `done → rendering` covers re-rendering an edited clip. `done → ready_for_review` covers approving more clips.
 - A manual selection pauses in `selecting` with `awaitingManualSelection` set; the UI shows it as "Needs you".
 

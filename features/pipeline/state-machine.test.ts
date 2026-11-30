@@ -14,6 +14,7 @@ import {
   allowedTransitions,
   RERUN_FROM,
   assertTransition,
+  backToAnglesAllowed,
   cancelTarget,
   canTransition,
   isRunning,
@@ -58,6 +59,7 @@ const aiForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["scripting", "awaiting_angle"],
   ["awaiting_script", "voicing"],
   ["awaiting_script", "awaiting_angle"],
+  ["failed", "awaiting_angle"],
 ]
 
 const legal: Record<ProjectKind, Array<[ProjectStatus, ProjectStatus]>> = {
@@ -153,7 +155,10 @@ describe("pipeline state machine", () => {
   it("never re-runs an AI project into the stream steps", () => {
     expect(canTransition("failed", "transcribing", "ai")).toBe(false)
     expect(canTransition("failed", "researching", "stream")).toBe(false)
-    expect(allowedTransitions("failed", "ai")).toEqual(["researching"])
+    expect(allowedTransitions("failed", "ai")).toEqual([
+      "awaiting_angle",
+      "researching",
+    ])
     expect(allowedTransitions("cancelled", "ai")).toEqual(["researching"])
   })
 
@@ -173,6 +178,19 @@ describe("pipeline state machine", () => {
     )
     expect(cancelTarget("stream", "selecting", { hasAngles: false })).toBe(
       "cancelled"
+    )
+  })
+
+  it("goes back to the angles from the script, or from a failure when there are angles", () => {
+    expect(backToAnglesAllowed("awaiting_script", { hasAngles: true })).toBe(
+      true
+    )
+    expect(backToAnglesAllowed("failed", { hasAngles: true })).toBe(true)
+    expect(backToAnglesAllowed("failed", { hasAngles: false })).toBe(false)
+    expect(backToAnglesAllowed("scripting", { hasAngles: true })).toBe(false)
+    expect(backToAnglesAllowed("cancelled", { hasAngles: true })).toBe(false)
+    expect(backToAnglesAllowed("awaiting_angle", { hasAngles: true })).toBe(
+      false
     )
   })
 

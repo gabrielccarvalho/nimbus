@@ -10,7 +10,11 @@ import { accountRepository } from "../accounts/repository"
 import { CLAUDE_KEY_MISSING_MESSAGE, planFor } from "../accounts/schema"
 import { assertClaudeRun } from "../accounts/usage"
 import { jobQueue } from "../jobs/queue"
-import { assertTransition, isRunning } from "../pipeline/state-machine"
+import {
+  assertTransition,
+  backToAnglesAllowed,
+  isRunning,
+} from "../pipeline/state-machine"
 import { projectRepository, type Project } from "../projects/repository"
 import { projectSettingsFromApp } from "../projects/upload"
 import { publishingRepository } from "../publishing/repository"
@@ -137,8 +141,10 @@ export async function backToAngles(db: Db, projectId: string) {
   await withTransaction(db, async (tx) => {
     const projects = projectRepository(tx)
     const { status } = await projects.lock(projectId)
+    const research = await aiRepository(tx).getResearch(projectId)
+    const hasAngles = (research?.angles.length ?? 0) > 0
     // scripting → awaiting_angle is the cancel's move, which also stops the job.
-    if (status !== "awaiting_script") {
+    if (!backToAnglesAllowed(status, { hasAngles })) {
       throw new AppError(
         "INVALID_TRANSITION",
         `Can't move a project from ${status} to awaiting_angle`,

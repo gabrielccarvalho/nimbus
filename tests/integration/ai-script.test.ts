@@ -449,6 +449,28 @@ describe("AI video script", () => {
     expect(await status()).toBe("scripting")
   })
 
+  it("goes back to the angles for free after the script fails", async () => {
+    vi.spyOn(FakeWriter.prototype, "script").mockRejectedValue(
+      new AppError("EXTERNAL", "Claude is down", { retryable: false })
+    )
+    await chooseAngle(db, projectId, 0)
+    await runJobs(db, ["write_script"])
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "scripting",
+    })
+    testViewer.workspaceId = workspaceId
+    expect(await backToAnglesAction(projectId)).toMatchObject({ ok: true })
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "awaiting_angle",
+      failedStep: null,
+      error: null,
+    })
+    vi.restoreAllMocks()
+    await writeScript(1)
+    expect(await status()).toBe("awaiting_script")
+  })
+
   it("cancelling the script returns to the angles", async () => {
     await chooseAngle(db, projectId, 0)
     await cancelProject(db, projectId)

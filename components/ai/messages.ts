@@ -53,6 +53,7 @@ export const aiVideo = defineMessages({
       unknownError: "Unknown error",
       retrying: "Retrying",
       cancelled: "Cancelled",
+      backToAngles: "Back to the angles",
     },
     research: {
       again: "Research again",
@@ -175,6 +176,7 @@ export const aiVideo = defineMessages({
       unknownError: "Erro desconhecido",
       retrying: "Tentando de novo",
       cancelled: "Cancelado",
+      backToAngles: "Voltar aos ângulos",
     },
     research: {
       again: "Pesquisar de novo",

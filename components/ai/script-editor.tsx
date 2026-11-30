@@ -95,7 +95,10 @@ export function ScriptEditor({ data }: { data: AiProjectPage }) {
           }
         />
         <div className="flex flex-1 flex-col px-[max(20px,2.5vw)] pt-8 pb-18 max-md:pt-6">
-          <AiProgress snapshot={snapshot} />
+          <AiProgress
+            snapshot={snapshot}
+            hasAngles={(data.research?.angles.length ?? 0) > 0}
+          />
         </div>
       </>
     )
@@ -438,7 +441,12 @@ function ScriptWorkspace({
 
       <div className="flex min-h-0 flex-1">
         <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-y-auto px-[max(20px,2.5vw)] pt-8 pb-18 max-md:pt-6">
-          {showProgress && <AiProgress snapshot={snapshot} />}
+          {showProgress && (
+            <AiProgress
+              snapshot={snapshot}
+              hasAngles={(data.research?.angles.length ?? 0) > 0}
+            />
+          )}
           {stale && error && (
             <Alert>
               <AlertDescription className="pe-24">{error}</AlertDescription>

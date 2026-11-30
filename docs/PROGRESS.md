@@ -582,7 +582,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Shot thumbnails with `#t=` on real footage
 - [ ] The brief music pause after a swap is acceptable
 
-### Phase 55: AI video research and script (ADR-0099 to ADR-0102)
+### Phase 55: AI video research and script (ADR-0099 to ADR-0103)
 
 - [x] Horizontal clips kept out of the recording-only consumers: selection, the review list, insights and `publications.clipParts`
 - [x] Shot thumbnails mount only in view; a horizontal clip's card shows its first shot

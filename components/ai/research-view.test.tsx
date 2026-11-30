@@ -2,7 +2,11 @@ import { render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { chooseAngleAction, researchAgainAction } from "@/features/ai/actions"
+import {
+  backToAnglesAction,
+  chooseAngleAction,
+  researchAgainAction,
+} from "@/features/ai/actions"
 import type { AiProjectPage } from "@/features/ai/queries"
 import type { Angle, Outlier } from "@/features/ai/schema"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
@@ -20,6 +24,7 @@ vi.mock("@/components/projects/use-project-events", () => ({
   useProjectEvents: (snapshot: ProjectSnapshot) => snapshot,
 }))
 vi.mock("@/features/ai/actions", () => ({
+  backToAnglesAction: vi.fn(),
   chooseAngleAction: vi.fn(),
   researchAgainAction: vi.fn(),
 }))
@@ -31,6 +36,7 @@ vi.mock("@/features/projects/actions", () => ({
 
 const choose = vi.mocked(chooseAngleAction)
 const again = vi.mocked(researchAgainAction)
+const back = vi.mocked(backToAnglesAction)
 const retry = vi.mocked(retryProjectAction)
 
 function outlier(videoId: string, overrides: Partial<Outlier> = {}): Outlier {
@@ -154,6 +160,7 @@ describe("ResearchView", () => {
     push.mockReset()
     choose.mockReset()
     again.mockReset()
+    back.mockReset()
     retry.mockReset()
   })
 
@@ -209,8 +216,27 @@ describe("ResearchView", () => {
     )
     expect(screen.getByText("yt-dlp exited with code 1")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /Research again/ })).toBeEnabled()
+    expect(
+      screen.queryByRole("button", { name: /Back to the angles/ })
+    ).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: /Retry/ }))
     expect(retry).toHaveBeenCalledWith("p1")
+  })
+
+  it("goes back to the last angles after a failed re-run", async () => {
+    const user = userEvent.setup()
+    back.mockResolvedValue({ ok: true, value: undefined })
+    render(
+      <ResearchView
+        data={page("failed", {
+          failedStep: "researching",
+          error: "yt-dlp exited with code 1",
+        })}
+      />
+    )
+    await user.click(screen.getByRole("button", { name: /Back to the angles/ }))
+    expect(back).toHaveBeenCalledWith("p1")
+    expect(push).toHaveBeenCalledWith("/ai/p1/research")
   })
 
   it("researches again", async () => {
