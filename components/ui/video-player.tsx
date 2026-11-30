@@ -210,8 +210,8 @@ function VideoPlayerProvider({
       const part = shots[index]!
       const last = index === shots.length - 1
       if (
-        !video.paused &&
-        mediaMs >= part.endMs - (last ? 0 : PART_END_LEAD_MS)
+        video.ended ||
+        (!video.paused && mediaMs >= part.endMs - (last ? 0 : PART_END_LEAD_MS))
       ) {
         if (!last) return cut(index + 1)
         video.pause()

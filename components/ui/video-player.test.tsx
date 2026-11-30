@@ -326,6 +326,23 @@ describe("playing parts from many files", () => {
     expect(first.currentTime).toBe(6)
   })
 
+  it("cuts when a part's file ends before a tick lands near the cut", () => {
+    renderPlayer({ parts: shots, sources })
+    const first = activeVideo()
+    act(() => player.play())
+    first.currentTime = 8
+    state(first).paused = true
+    Object.defineProperty(first, "ended", { configurable: true, value: true })
+    act(() => {
+      fireEvent(first, new Event("ended"))
+    })
+    expect(activeVideo()).not.toBe(first)
+    expect(activeVideo().src).toMatch(/\/b\.mp4$/)
+    expect(activeVideo().paused).toBe(false)
+    expect(player.activePart()).toBe(1)
+    expect(player.paused).toBe(false)
+  })
+
   it("stops at the end of the last part and plays again from the start", () => {
     renderPlayer({ parts: shots, sources })
     act(() => player.seek(9_000))
