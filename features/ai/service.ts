@@ -19,7 +19,7 @@ import {
   chargeAiVideo,
   researchBilled,
 } from "./metering"
-import { aiRepository } from "./repository"
+import { aiRepository, type AiScript } from "./repository"
 import { aiBriefSchema, scenesSchema, type AiBrief } from "./schema"
 import { scriptProblem } from "./script"
 import { aiWriterAvailable } from "./writer"
@@ -150,28 +150,72 @@ export async function backToAngles(db: Db, projectId: string) {
   })
 }
 
-function scenesProblem(error: z.ZodError): string {
-  const issue = error.issues[0]
-  const [index, field] = issue?.path ?? []
-  if (issue?.code === "too_big") {
-    const scene = typeof index === "number" ? index + 1 : null
-    if (scene && field === "narration") {
+function sceneProblem(scene: number, issue: z.ZodError["issues"][number]) {
+  const [, field, term] = issue.path
+  if (issue.code === "too_big") {
+    if (field === "narration") {
       return `Scene ${scene}'s narration is over ${issue.maximum} characters. Split the scene.`
     }
-    if (scene && field === "visual") {
+    if (field === "visual") {
       return `Scene ${scene}'s visual is over ${issue.maximum} characters. Shorten it.`
     }
-    if (issue.path.length === 0) {
-      return `A script can have at most ${issue.maximum} scenes`
+    if (field === "onScreenText") {
+      return `Scene ${scene}'s on-screen text is over ${issue.maximum} characters. Shorten it.`
+    }
+    if (field === "searchTerms" && term === undefined) {
+      return `Scene ${scene} has more than ${issue.maximum} search terms`
+    }
+    if (field === "searchTerms") {
+      return `Scene ${scene} has a search term over ${issue.maximum} characters`
     }
   }
+  if (issue.code === "too_small") {
+    if (field === "visual") return `Scene ${scene} needs a visual`
+    if (field === "searchTerms") return `Scene ${scene} needs a search term`
+  }
+  return `Scene ${scene} isn't valid`
+}
+
+function scenesProblem(error: z.ZodError): string {
+  const issue = error.issues[0]
+  if (!issue) return "Invalid script"
+  const [index] = issue.path
+  if (typeof index === "number") return sceneProblem(index + 1, issue)
+  if (issue.code === "too_big" && issue.path.length === 0) {
+    return `A script can have at most ${issue.maximum} scenes`
+  }
   return "Invalid script"
+}
+
+const STALE_SCRIPT_MESSAGE =
+  "This script changed in another tab. Reload to see the latest."
+
+function assertLatest(latest: AiScript | undefined, version: number) {
+  if (!latest) throw new AppError("NOT_FOUND", "Script not found")
+  if (latest.version !== version) {
+    throw new AppError("CONFLICT", STALE_SCRIPT_MESSAGE)
+  }
+  return latest
+}
+
+function lockedScriptMessage({ status, failedStep }: Project) {
+  if (status === "voicing" || failedStep === "voicing") {
+    return "This script was sent to voicing and can't change now"
+  }
+  if (status === "scripting") {
+    return "Claude is writing a new script. Wait for it to finish."
+  }
+  if (status === "awaiting_angle" || status === "researching") {
+    return "This video is back at the angles. Pick one to write a script."
+  }
+  return "This script can't change now"
 }
 
 export async function saveScript(
   db: Db,
   projectId: string,
-  scenes: unknown
+  scenes: unknown,
+  baseVersion: number
 ): Promise<{ version: number; savedAt: string }> {
   await aiProjectOrThrow(db, projectId)
   const parsed = scenesSchema.safeParse(scenes)
@@ -181,24 +225,29 @@ export async function saveScript(
   const script = await withTransaction(db, async (tx) => {
     const project = await projectRepository(tx).lock(projectId)
     if (project.status !== "awaiting_script") {
-      throw new AppError(
-        "CONFLICT",
-        "This script was sent to voicing and can't change now"
-      )
+      throw new AppError("CONFLICT", lockedScriptMessage(project))
     }
-    return aiRepository(tx).saveEdit(projectId, parsed.data)
+    const ai = aiRepository(tx)
+    assertLatest(await ai.latestScript(projectId), baseVersion)
+    return ai.saveEdit(projectId, parsed.data)
   })
   return { version: script.version, savedAt: script.updatedAt.toISOString() }
 }
 
-export async function startAiVideo(db: Db, projectId: string): Promise<void> {
+export async function startAiVideo(
+  db: Db,
+  projectId: string,
+  version: number
+): Promise<void> {
   const { brief } = await aiProjectOrThrow(db, projectId)
   await withTransaction(db, async (tx) => {
     const projects = projectRepository(tx)
     const project = await projects.lock(projectId)
     assertTransition(project.status, "voicing", "ai")
-    const latest = await aiRepository(tx).latestScript(projectId)
-    if (!latest) throw new AppError("NOT_FOUND", "Script not found")
+    const latest = assertLatest(
+      await aiRepository(tx).latestScript(projectId),
+      version
+    )
     const workspace = project.workspaceId
       ? await accountRepository(tx).getWorkspace(project.workspaceId)
       : undefined

@@ -94,6 +94,14 @@ const projects: Record<string, string> = {
     "Este roteiro foi para a narração e não pode mais mudar",
   "Every scene needs narration": "Toda cena precisa de narração",
   "Invalid script": "Roteiro inválido",
+  "Invalid script version": "Versão do roteiro inválida",
+  "This script changed in another tab. Reload to see the latest.":
+    "Este roteiro mudou em outra aba. Recarregue para ver a versão mais recente.",
+  "Claude is writing a new script. Wait for it to finish.":
+    "O Claude está escrevendo um novo roteiro. Espere terminar.",
+  "This video is back at the angles. Pick one to write a script.":
+    "Este vídeo voltou para os ângulos. Escolha um para escrever um roteiro.",
+  "This script can't change now": "Este roteiro não pode mudar agora",
   "Voicing isn't built yet. Your script is saved and this AI video wasn't counted.":
     "A narração ainda não está pronta. Seu roteiro está salvo e este vídeo com IA não foi contado.",
 }

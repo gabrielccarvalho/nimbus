@@ -54,6 +54,9 @@ describe("translateError", () => {
       )
     ).toBe("A narração da cena 3 passa de 600 caracteres. Divida a cena.")
     expect(
+      translateError("Scene 2 has more than 5 search terms", "pt-BR")
+    ).toBe("A cena 2 tem mais de 5 termos de busca")
+    expect(
       translateError("Can't move a project from voicing to voicing", "pt-BR")
     ).toBe("Não dá para mover um projeto de narrando para narrando")
   })
@@ -210,6 +213,8 @@ const indirect: Record<string, string> = {
   "features/ai/service.ts scenesProblem(parsed.error)":
     "scenesProblem, in builders",
   "features/ai/service.ts problem": "scriptProblem, in builders",
+  "features/ai/service.ts lockedScriptMessage(project)":
+    "lockedScriptMessage, in builders",
 }
 
 const builders: { file: string; from: string; to: string; before: RegExp }[] = [
@@ -222,6 +227,18 @@ const builders: { file: string; from: string; to: string; before: RegExp }[] = [
   {
     file: "features/ai/service.ts",
     from: "function scenesProblem",
+    to: "\n}\n",
+    before: /return\s+$/,
+  },
+  {
+    file: "features/ai/service.ts",
+    from: "function sceneProblem",
+    to: "\n}\n",
+    before: /return\s+$/,
+  },
+  {
+    file: "features/ai/service.ts",
+    from: "function lockedScriptMessage",
     to: "\n}\n",
     before: /return\s+$/,
   },

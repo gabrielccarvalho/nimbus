@@ -128,10 +128,11 @@ export async function onJobFinalFailure(db: Db, job: Job, error: AppError) {
     return
   }
   if (job.type === "render_edit" || job.type === "sweep") return
-  if (AI_DRAFT_JOB_TYPES.has(job.type)) {
-    await refundAiVideo(db, job.projectId)
-  }
-  await projectRepository(db).markFailed(job.projectId, error.message)
+  const projectId = job.projectId
+  await withTransaction(db, async (tx) => {
+    if (AI_DRAFT_JOB_TYPES.has(job.type)) await refundAiVideo(tx, projectId)
+    await projectRepository(tx).markFailed(projectId, error.message)
+  })
 }
 
 // Publish jobs are only cancelled by a worker shutdown or a deleted project,

@@ -179,6 +179,29 @@ const patternsPtBR: [RegExp, Build][] = [
       `O visual da cena ${scene} passa de ${max} caracteres. Encurte o visual.`,
   ],
   [
+    /^Scene (\d+)'s on-screen text is over (\d+) characters\. Shorten it\.$/,
+    (scene, max) =>
+      `O texto na tela da cena ${scene} passa de ${max} caracteres. Encurte o texto.`,
+  ],
+  [
+    /^Scene (\d+) has more than (\d+) search terms$/,
+    (scene, max) => `A cena ${scene} tem mais de ${max} termos de busca`,
+  ],
+  [
+    /^Scene (\d+) has a search term over (\d+) characters$/,
+    (scene, max) =>
+      `A cena ${scene} tem um termo de busca com mais de ${max} caracteres`,
+  ],
+  [
+    /^Scene (\d+) needs a visual$/,
+    (scene) => `A cena ${scene} precisa de um visual`,
+  ],
+  [
+    /^Scene (\d+) needs a search term$/,
+    (scene) => `A cena ${scene} precisa de um termo de busca`,
+  ],
+  [/^Scene (\d+) isn't valid$/, (scene) => `A cena ${scene} não é válida`],
+  [
     /^A script can have at most (\d+) scenes$/,
     (max) => `Um roteiro pode ter no máximo ${max} cenas`,
   ],

@@ -321,7 +321,12 @@ export function projectRepository(db: Db) {
         .set({ status: to, error: null, failedStep: null, updatedAt: now() })
         .where(and(eq(projects.id, id), eq(projects.status, "failed")))
         .returning()
-      return row!
+      if (row) return row
+      const current = await getOrThrow(id)
+      throw new AppError(
+        "INVALID_TRANSITION",
+        `Only failed projects can be retried (status is ${current.status})`
+      )
     },
 
     async delete(id: string) {

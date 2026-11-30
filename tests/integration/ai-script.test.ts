@@ -165,8 +165,13 @@ describe("AI video script", () => {
       { ...written.scenes[0]!, narration: "A new opening line" },
       ...written.scenes.slice(1),
     ]
-    const first = await saveScript(db, projectId, edited)
-    const second = await saveScript(db, projectId, edited.slice(1))
+    const first = await saveScript(db, projectId, edited, written.version)
+    const second = await saveScript(
+      db,
+      projectId,
+      edited.slice(1),
+      first.version
+    )
     expect(first.version).toBe(2)
     expect(second.version).toBe(2)
     expect(Number.isNaN(Date.parse(second.savedAt))).toBe(false)
@@ -178,9 +183,9 @@ describe("AI video script", () => {
   it("says which scene a merge made too long", async () => {
     const written = await writeScript()
     const long = scenesOf([words(70), words(70)])
-    await saveScript(db, projectId, long)
+    const { version } = await saveScript(db, projectId, long, written.version)
     await expect(
-      saveScript(db, projectId, mergeScenes(long, 0))
+      saveScript(db, projectId, mergeScenes(long, 0), version)
     ).rejects.toMatchObject({
       code: "VALIDATION",
       message: "Scene 1's narration is over 600 characters. Split the scene.",
@@ -190,7 +195,7 @@ describe("AI video script", () => {
       ...scene,
       visual: "v".repeat(301),
     }))
-    expect(await saveScriptAction(projectId, visual)).toMatchObject({
+    expect(await saveScriptAction(projectId, visual, version)).toMatchObject({
       ok: false,
       error: {
         code: "VALIDATION",
@@ -199,20 +204,112 @@ describe("AI video script", () => {
     })
   })
 
+  it("refuses a save from a tab that missed a newer version", async () => {
+    const first = await writeScript()
+    await backToAngles(db, projectId)
+    const second = await writeScript(1)
+    await expect(
+      saveScript(db, projectId, first.scenes, first.version)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This script changed in another tab. Reload to see the latest.",
+    })
+    expect(await aiRepository(db).latestScript(projectId)).toMatchObject({
+      id: second.id,
+      origin: "claude",
+    })
+  })
+
+  it("refuses Go on a version the viewer didn't see", async () => {
+    const written = await writeScript()
+    await saveScript(db, projectId, written.scenes.slice(1), written.version)
+    await expect(
+      startAiVideo(db, projectId, written.version)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This script changed in another tab. Reload to see the latest.",
+    })
+    expect(await status()).toBe("awaiting_script")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("goes after a burst of edits on the version it saved", async () => {
+    const written = await writeScript()
+    let version = written.version
+    for (const count of [3, 2, 1]) {
+      ;({ version } = await saveScript(
+        db,
+        projectId,
+        written.scenes.slice(count),
+        version
+      ))
+    }
+    await startAiVideo(db, projectId, version)
+    expect(await status()).toBe("voicing")
+    expect(await aiRepository(db).chargedScript(projectId)).toMatchObject({
+      version: 2,
+      origin: "edit",
+    })
+  })
+
+  it("says why the script can't change in each state", async () => {
+    const { scenes, version } = await writeScript()
+    await backToAngles(db, projectId)
+    await expect(
+      saveScript(db, projectId, scenes, version)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "This video is back at the angles. Pick one to write a script.",
+    })
+    await chooseAngle(db, projectId, 0)
+    await expect(
+      saveScript(db, projectId, scenes, version)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Claude is writing a new script. Wait for it to finish.",
+    })
+  })
+
+  it("names the scene for every field over its limit", async () => {
+    const { version } = await writeScript()
+    const [scene] = scenesOf(["One line"])
+    const cases: [Partial<Scene>, string][] = [
+      [
+        { onScreenText: "t".repeat(81) },
+        "Scene 2's on-screen text is over 80 characters. Shorten it.",
+      ],
+      [
+        { searchTerms: ["a", "b", "c", "d", "e", "f"] },
+        "Scene 2 has more than 5 search terms",
+      ],
+      [
+        { searchTerms: ["t".repeat(61)] },
+        "Scene 2 has a search term over 60 characters",
+      ],
+      [{ visual: "" }, "Scene 2 needs a visual"],
+      [{ searchTerms: [] }, "Scene 2 needs a search term"],
+    ]
+    for (const [change, message] of cases) {
+      await expect(
+        saveScript(db, projectId, [scene, { ...scene!, ...change }], version)
+      ).rejects.toMatchObject({ code: "VALIDATION", message })
+    }
+  })
+
   it("charges one AI video on Go and enqueues voicing", async () => {
-    await writeScript()
-    await startAiVideo(db, projectId)
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
     expect(await status()).toBe("voicing")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
-    await expect(startAiVideo(db, projectId)).rejects.toMatchObject({
+    await expect(startAiVideo(db, projectId, version)).rejects.toMatchObject({
       code: "INVALID_TRANSITION",
     })
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
   })
 
   it("gives the AI video back when voicing fails, and charges again on retry", async () => {
-    await writeScript()
-    await startAiVideo(db, projectId)
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
     await runJobs(db, ["voice"])
     const failed = await projectRepository(db).getOrThrow(projectId)
     expect(failed).toMatchObject({ status: "failed", failedStep: "voicing" })
@@ -229,22 +326,25 @@ describe("AI video script", () => {
   })
 
   it("keeps the approved script after Go", async () => {
-    const { scenes } = await writeScript()
-    await startAiVideo(db, projectId)
-    await expect(saveScript(db, projectId, scenes)).rejects.toMatchObject({
+    const { scenes, version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    await expect(
+      saveScript(db, projectId, scenes, version)
+    ).rejects.toMatchObject({
       code: "CONFLICT",
       message: "This script was sent to voicing and can't change now",
     })
   })
 
   it("refuses a script past Free's 5-minute cap", async () => {
-    await writeScript()
-    await saveScript(
+    const written = await writeScript()
+    const { version } = await saveScript(
       db,
       projectId,
-      scenesOf(Array.from({ length: 10 }, () => words(100)))
+      scenesOf(Array.from({ length: 10 }, () => words(100))),
+      written.version
     )
-    await expect(startAiVideo(db, projectId)).rejects.toMatchObject({
+    await expect(startAiVideo(db, projectId, version)).rejects.toMatchObject({
       code: "VALIDATION",
       message:
         "The script runs about 6.7 min. Keep it between 1 and 5.5 minutes.",
@@ -255,11 +355,16 @@ describe("AI video script", () => {
 
   it("refuses a scene without narration on Go", async () => {
     const written = await writeScript()
-    await saveScript(db, projectId, [
-      ...written.scenes,
-      { ...written.scenes[0]!, id: "empty", narration: "" },
-    ])
-    await expect(startAiVideo(db, projectId)).rejects.toMatchObject({
+    const { version } = await saveScript(
+      db,
+      projectId,
+      [
+        ...written.scenes,
+        { ...written.scenes[0]!, id: "empty", narration: "" },
+      ],
+      written.version
+    )
+    await expect(startAiVideo(db, projectId, version)).rejects.toMatchObject({
       code: "VALIDATION",
       message: "Every scene needs narration",
     })
@@ -302,8 +407,8 @@ describe("AI video script", () => {
     for (const result of [
       await chooseAngleAction(projectId, 0),
       await backToAnglesAction(projectId),
-      await saveScriptAction(projectId, []),
-      await startAiVideoAction(projectId),
+      await saveScriptAction(projectId, [], 1),
+      await startAiVideoAction(projectId, 1),
     ]) {
       expect(result).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } })
     }
@@ -320,8 +425,8 @@ describe("AI video script", () => {
     for (const result of [
       await chooseAngleAction(stream.id, 0),
       await backToAnglesAction(stream.id),
-      await saveScriptAction(stream.id, scenesOf(["One line"])),
-      await startAiVideoAction(stream.id),
+      await saveScriptAction(stream.id, scenesOf(["One line"]), 1),
+      await startAiVideoAction(stream.id, 1),
     ]) {
       expect(result).toMatchObject({
         ok: false,
@@ -336,10 +441,15 @@ describe("AI video script", () => {
     await runJobs(db, ["write_script"])
     const saved = await saveScriptAction(
       projectId,
-      scenesOf([words(100), words(100)])
+      scenesOf([words(100), words(100)]),
+      1
     )
     expect(saved).toMatchObject({ ok: true, value: { version: 2 } })
-    expect(await startAiVideoAction(projectId)).toMatchObject({ ok: true })
+    expect(await saveScriptAction(projectId, [], "2")).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION", message: "Invalid script version" },
+    })
+    expect(await startAiVideoAction(projectId, 2)).toMatchObject({ ok: true })
     expect(await status()).toBe("voicing")
     expect(
       (await aiRepository(db).latestScript(projectId))!.usageEventId

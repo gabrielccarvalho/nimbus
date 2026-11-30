@@ -1,6 +1,9 @@
 "use server"
 
+import { z } from "zod"
+
 import { getDb } from "@/lib/db"
+import { AppError } from "@/lib/errors"
 import { parseId as parseAnyId, runAction as run } from "@/lib/server-action"
 
 import { forProject, requireActor } from "../accounts/session"
@@ -14,6 +17,16 @@ import {
 } from "./service"
 
 const parseId = (input: unknown) => parseAnyId(input, "project id")
+
+const versionSchema = z.number().int().positive()
+
+function parseVersion(input: unknown) {
+  const parsed = versionSchema.safeParse(input)
+  if (!parsed.success) {
+    throw new AppError("VALIDATION", "Invalid script version")
+  }
+  return parsed.data
+}
 
 export async function createAiProjectAction(input: unknown) {
   return run(
@@ -58,20 +71,26 @@ export async function backToAnglesAction(projectId: unknown) {
   )
 }
 
-export async function saveScriptAction(projectId: unknown, scenes: unknown) {
+export async function saveScriptAction(
+  projectId: unknown,
+  scenes: unknown,
+  baseVersion: unknown
+) {
   const id = parseId(projectId)
   return run(
     "saveScript",
-    forProject(id, () => saveScript(getDb(), id, scenes)),
+    forProject(id, () =>
+      saveScript(getDb(), id, scenes, parseVersion(baseVersion))
+    ),
     []
   )
 }
 
-export async function startAiVideoAction(projectId: unknown) {
+export async function startAiVideoAction(projectId: unknown, version: unknown) {
   const id = parseId(projectId)
   return run(
     "startAiVideo",
-    forProject(id, () => startAiVideo(getDb(), id)),
+    forProject(id, () => startAiVideo(getDb(), id, parseVersion(version))),
     [`/ai/${id}`]
   )
 }
