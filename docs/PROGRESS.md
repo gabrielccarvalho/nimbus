@@ -564,6 +564,21 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Production end to end on https://heycamps.dev with the unpacked extension, `YOUTUBE_VIA_EXTENSION=always` and the worker scaled up
 - [ ] Extension reviewed and published on the Chrome Web Store and Firefox Add-ons (needs the owner's developer accounts; Chrome may reject it, see ADR-0096)
 
+### Phase 54: Horizontal clips from many files (ADR-0098)
+
+- [x] Parts carry an `assetId`, `clips.format`, asset kind `footage`, horizontal limits (300 parts, 20 min)
+- [x] The output frame is a parameter (`FRAMES`) for captions, effects, layout and render
+- [x] Render: one segment per part, concat with a `duration` line per part, then the clip graph
+- [x] Save and load horizontal clips with workspace-scoped file checks
+- [x] Player with two video elements and music routed to the active part
+- [x] Editor: 16:9 stage, Shots lane, Shot inspector, `{` and `}`; layout, focus and Auto effects hidden
+- [x] End to end: trim, approve and render a three-file clip, ADR and docs
+- [ ] Safari: seeking before metadata loads on the second element
+- [ ] The hidden idle element doesn't flash at a cut
+- [ ] iOS: `play()` on the second element after a cut
+- [ ] Shot thumbnails with `#t=` on real footage
+- [ ] The brief music pause after a swap is acceptable
+
 ### Phase 50: Link previews (ADR-0091)
 
 - [x] One 1200×630 preview image from `next/og`, Open Graph and Twitter tags in the request's language, crawlers let through the proxy
