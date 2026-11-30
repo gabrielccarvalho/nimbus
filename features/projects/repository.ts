@@ -301,7 +301,7 @@ export function projectRepository(db: Db) {
       message: string
     ): Promise<Project | undefined> {
       const current = await get(id)
-      if (!current || !isRunning(current.status)) return current
+      if (!current || !isRunning(current.status)) return undefined
       const [row] = await db
         .update(projects)
         .set({
@@ -310,7 +310,7 @@ export function projectRepository(db: Db) {
           error: message,
           updatedAt: now(),
         })
-        .where(eq(projects.id, id))
+        .where(and(eq(projects.id, id), eq(projects.status, current.status)))
         .returning()
       return row
     },

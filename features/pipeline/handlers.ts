@@ -130,8 +130,13 @@ export async function onJobFinalFailure(db: Db, job: Job, error: AppError) {
   if (job.type === "render_edit" || job.type === "sweep") return
   const projectId = job.projectId
   await withTransaction(db, async (tx) => {
-    if (AI_DRAFT_JOB_TYPES.has(job.type)) await refundAiVideo(tx, projectId)
-    await projectRepository(tx).markFailed(projectId, error.message)
+    const failed = await projectRepository(tx).markFailed(
+      projectId,
+      error.message
+    )
+    if (failed && AI_DRAFT_JOB_TYPES.has(job.type)) {
+      await refundAiVideo(tx, projectId)
+    }
   })
 }
 

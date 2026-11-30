@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { accountRepository } from "@/features/accounts/repository"
@@ -20,12 +20,14 @@ import {
   saveScript,
   startAiVideo,
 } from "@/features/ai/service"
+import { onJobFinalFailure } from "@/features/pipeline/handlers"
 import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
 import type { Db } from "@/lib/db"
-import { account, aiScripts, user } from "@/lib/db/schema"
+import { account, aiScripts, jobs, user } from "@/lib/db/schema"
+import { AppError } from "@/lib/errors"
 
 import { runJobs } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
@@ -362,6 +364,19 @@ describe("AI video script", () => {
     await runJobs(db, ["voice"])
     expect(await status()).toBe("failed")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("keeps the AI video when voicing fails after a cancel", async () => {
+    const { version } = await writeScript()
+    await startAiVideo(db, projectId, version)
+    const [voice] = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "voice")))
+    await cancelProject(db, projectId)
+    await onJobFinalFailure(db, voice!, new AppError("EXTERNAL", "boom"))
+    expect(await status()).toBe("cancelled")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
   })
 
   it("keeps the approved script after Go", async () => {
