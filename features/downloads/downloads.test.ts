@@ -295,6 +295,19 @@ describe("describeYtDlpError", () => {
     ).toBe("YouTube search failed: something broke")
   })
 
+  it.each([
+    [
+      "ERROR: HTTP Error 429: Too Many Requests",
+      "YouTube is limiting searches right now. Research again in a few minutes.",
+    ],
+    [
+      "ERROR: Unable to download webpage: timed out",
+      "Couldn't reach YouTube. Check your connection and research again.",
+    ],
+  ])("words known search failures for research: %s", (stderr, message) => {
+    expect(describeYtDlpError(stderr, { research: true }).message).toBe(message)
+  })
+
   it("marks the bot check so it can be retried through the browser", () => {
     expect(
       describeYtDlpError(

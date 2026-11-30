@@ -12,9 +12,11 @@ import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
+import { YouTubeFake } from "@/features/publishing/youtube-fake"
 import type { Db } from "@/lib/db"
 import { account, jobs, projects, user, workspaces } from "@/lib/db/schema"
 import { resetEnvCache } from "@/lib/env"
+import { AppError } from "@/lib/errors"
 
 import { runJobs } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
@@ -147,6 +149,16 @@ describe("AI video research", () => {
     ).rejects.toThrow("Your plan's AI videos are up to 5 minutes")
   })
 
+  it("refuses a workspace that doesn't exist", async () => {
+    const ctx = await seed()
+    await expect(
+      createAiProject(db, brief, { ...ctx, workspaceId: crypto.randomUUID() })
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      message: "Workspace not found",
+    })
+  })
+
   it("fails with a clear message when there are no long videos", async () => {
     const ctx = await seed()
     const { projectId } = await createAiProject(
@@ -209,20 +221,40 @@ describe("AI video research", () => {
     })
   })
 
-  it("stops when today's YouTube quota runs out mid-research", async () => {
+  async function expectQuotaFailure(projectId: string) {
+    const [job] = await db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.projectId, projectId))
+    expect(job).toMatchObject({ status: "failed", attempts: 1 })
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "researching",
+      error:
+        "Today's YouTube quota is used up. Research again after the reset.",
+    })
+    expect(await aiRepository(db).getResearch(projectId)).toBeUndefined()
+  }
+
+  it("fails at once when today's YouTube quota runs out mid-research", async () => {
     vi.stubEnv("YOUTUBE_DAILY_QUOTA", "1")
     resetEnvCache()
     const ctx = await seed()
     const { projectId } = await createAiProject(db, brief, ctx)
     await runJobs(db, ["research"])
-    const [job] = await db
-      .select()
-      .from(jobs)
-      .where(eq(jobs.projectId, projectId))
-    expect(job!.error).toBe(
-      "Today's YouTube quota is used up. Research again after the reset."
+    await expectQuotaFailure(projectId)
+  })
+
+  it("fails at once when YouTube reports its quota exceeded", async () => {
+    vi.spyOn(YouTubeFake.prototype, "channelsById").mockRejectedValue(
+      new AppError("EXTERNAL", "YouTube API quota exceeded", {
+        cause: "quota",
+      })
     )
-    expect(await aiRepository(db).getResearch(projectId)).toBeUndefined()
+    const ctx = await seed()
+    const { projectId } = await createAiProject(db, brief, ctx)
+    await runJobs(db, ["research"])
+    await expectQuotaFailure(projectId)
   })
 
   it("checks the Claude allowance before retrying a billed research", async () => {

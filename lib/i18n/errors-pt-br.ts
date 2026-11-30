@@ -79,6 +79,7 @@ const projects: Record<string, string> = {
   "Script not found": "Roteiro não encontrado",
   "This script was already counted": "Este roteiro já foi contado",
   "AI video not found": "Vídeo com IA não encontrado",
+  "Workspace not found": "Workspace não encontrado",
   "Invalid brief": "Pauta inválida",
   "Connect a YouTube channel in Settings › Connected channels to research a topic":
     "Conecte um canal do YouTube em Configurações › Canais conectados para pesquisar um tema",
@@ -117,6 +118,12 @@ const downloads: Record<string, string> = {
   "YouTube is asking your browser to confirm this isn't a bot. Open YouTube in this browser, then research again.":
     "O YouTube está pedindo ao seu navegador para confirmar que não é um robô. Abra o YouTube neste navegador e pesquise de novo.",
   "YouTube search failed": "A busca no YouTube falhou",
+  "YouTube is limiting searches right now. Research again in a few minutes.":
+    "O YouTube está limitando as buscas agora. Pesquise de novo em alguns minutos.",
+  "Couldn't reach YouTube. Check your connection and research again.":
+    "Não foi possível acessar o YouTube. Verifique sua conexão e pesquise de novo.",
+  "yt-dlp couldn't search YouTube, which usually means it's out of date. Update it (brew upgrade yt-dlp) and research again.":
+    "O yt-dlp não conseguiu buscar no YouTube, o que normalmente quer dizer que ele está desatualizado. Atualize (brew upgrade yt-dlp) e pesquise de novo.",
   "This video is private": "Este vídeo é privado",
   "This video is for channel members only":
     "Este vídeo é só para membros do canal",

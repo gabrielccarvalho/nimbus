@@ -28,6 +28,9 @@ describe("errors", () => {
   it("classifies retryable codes", () => {
     expect(isRetryable(new AppError("EXTERNAL", "x"))).toBe(true)
     expect(isRetryable(new AppError("DEPENDENCY_MISSING", "x"))).toBe(false)
+    expect(
+      isRetryable(new AppError("CONFLICT", "x", { retryable: false }))
+    ).toBe(false)
     expect(isUserError(new AppError("VALIDATION", "x"))).toBe(true)
     expect(isUserError(new AppError("STORAGE", "x"))).toBe(false)
   })

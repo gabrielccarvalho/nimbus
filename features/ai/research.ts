@@ -30,6 +30,14 @@ export const RESEARCH = {
 
 const IDS_PER_CALL = 50
 
+// Retrying before the reset would only spend Claude and yt-dlp calls again.
+const quotaSpent = () =>
+  new AppError(
+    "CONFLICT",
+    "Today's YouTube quota is used up. Research again after the reset.",
+    { retryable: false }
+  )
+
 export type ResearchContext = {
   db: Db
   project: AiProject
@@ -87,13 +95,15 @@ export async function runResearch({
       units: LIST_UNITS,
       budget: getEnv().YOUTUBE_DAILY_QUOTA,
     })
-    if (!booked) {
-      throw new AppError(
-        "CONFLICT",
-        "Today's YouTube quota is used up. Research again after the reset."
-      )
+    if (!booked) throw quotaSpent()
+    try {
+      return await withGoogleToken(db, channel, call)
+    } catch (error) {
+      if (error instanceof AppError && error.cause === "quota") {
+        throw quotaSpent()
+      }
+      throw error
     }
-    return withGoogleToken(db, channel, call)
   }
 
   const videoStats = async (ids: readonly string[]) => {

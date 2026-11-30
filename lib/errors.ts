@@ -19,11 +19,13 @@ export type AppErrorCode = (typeof appErrorCodes)[number]
 export type AppErrorOptions = {
   cause?: unknown
   details?: Record<string, unknown>
+  retryable?: boolean
 }
 
 export class AppError extends Error {
   readonly code: AppErrorCode
   readonly details: Record<string, unknown> | undefined
+  readonly retryable: boolean | undefined
 
   constructor(
     code: AppErrorCode,
@@ -34,6 +36,7 @@ export class AppError extends Error {
     this.name = "AppError"
     this.code = code
     this.details = options.details
+    this.retryable = options.retryable
   }
 }
 
@@ -76,7 +79,7 @@ export function isUserError(error: AppError): boolean {
 }
 
 export function isRetryable(error: AppError): boolean {
-  return !nonRetryable.has(error.code)
+  return error.retryable ?? !nonRetryable.has(error.code)
 }
 
 export function toUserMessage(error: unknown): string {

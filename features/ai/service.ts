@@ -59,9 +59,10 @@ export async function createAiProject(
   const parsed = aiBriefSchema.safeParse(input)
   if (!parsed.success) throw new AppError("VALIDATION", "Invalid brief")
   const brief = parsed.data
-  await assertCanResearch(db, ctx.workspaceId)
   const workspace = await accountRepository(db).getWorkspace(ctx.workspaceId)
-  if (workspace) assertAiLength(planFor(workspace.plan), brief.lengthMinutes)
+  if (!workspace) throw new AppError("NOT_FOUND", "Workspace not found")
+  await assertCanResearch(db, ctx.workspaceId)
+  assertAiLength(planFor(workspace.plan), brief.lengthMinutes)
   await assertAiVideoAllowance(db, ctx.workspaceId)
   await assertClaudeRun(db, ctx.workspaceId)
   const projectId = newId()

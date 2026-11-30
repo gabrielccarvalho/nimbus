@@ -203,6 +203,12 @@ const builders: { file: string; from: string; to: string; before: RegExp }[] = [
     before: /,\s*$/,
   },
   {
+    file: "features/downloads/yt-dlp-parse.ts",
+    from: "const RESEARCH_ERRORS",
+    to: "\n]\n",
+    before: /,\s*$/,
+  },
+  {
     file: "features/jobs/queue.ts",
     from: "async recoverExpired",
     to: "\n    },\n",

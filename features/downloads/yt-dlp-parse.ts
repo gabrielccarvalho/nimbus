@@ -294,6 +294,24 @@ const KNOWN_ERRORS: [RegExp, AppError["code"], string][] = [
   ],
 ]
 
+const RESEARCH_ERRORS: [RegExp, AppError["code"], string][] = [
+  [
+    /HTTP Error 429|too many requests/i,
+    "EXTERNAL",
+    "YouTube is limiting searches right now. Research again in a few minutes.",
+  ],
+  [
+    /unable to download webpage|getaddrinfo|timed out|connection (reset|refused)/i,
+    "EXTERNAL",
+    "Couldn't reach YouTube. Check your connection and research again.",
+  ],
+  [
+    /Requested format is not available|No video formats found|unsupported url/i,
+    "DEPENDENCY_MISSING",
+    "yt-dlp couldn't search YouTube, which usually means it's out of date. Update it (brew upgrade yt-dlp) and research again.",
+  ],
+]
+
 export const YTDLP_STALE_DAYS = 21
 
 export function ytDlpAgeDays(version: string, now = new Date()): number | null {
@@ -334,7 +352,9 @@ export function describeYtDlpError(
       { details: { botCheck: true } }
     )
   }
-  for (const [pattern, code, message] of KNOWN_ERRORS) {
+  for (const [pattern, code, message] of research
+    ? RESEARCH_ERRORS
+    : KNOWN_ERRORS) {
     if (pattern.test(stderr)) return new AppError(code, message)
   }
   const lastError = stderr
