@@ -296,7 +296,10 @@ export function jobQueue(db: Db) {
             )
           )
           .returning({ id: jobs.id })
-        if (updated.length && job.type === "download") {
+        if (
+          updated.length &&
+          (job.type === "download" || job.type === "research")
+        ) {
           await relayRepository(db).deleteForJob(job.id)
         }
         recovered += updated.length

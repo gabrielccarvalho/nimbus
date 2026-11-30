@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { jobQueue } from "@/features/jobs/queue"
 import { relayRepository } from "@/features/relay/repository"
 import type { RelayRequest } from "@/features/relay/schema"
-import { relayTasks, user } from "@/lib/db/schema"
+import { jobs, relayTasks, user } from "@/lib/db/schema"
 
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 
@@ -159,6 +159,27 @@ describe("relayRepository", () => {
     const { repo, owner, job, add } = await setup()
     const task = await add(owner.id)
     await repo.deleteForJob(job.id)
+    expect(await repo.get(task.id)).toBeNull()
+  })
+
+  it("drops a research job's tasks when its expired lease is recovered", async () => {
+    const repo = relayRepository(env.db)
+    const owner = await person()
+    const job = await jobQueue(env.db).enqueue({
+      type: "research",
+      projectId: null,
+    })
+    const task = await repo.create({
+      jobId: job.id,
+      userId: owner.id,
+      kind: "fetch",
+      request,
+    })
+    await env.db
+      .update(jobs)
+      .set({ status: "running", leasedUntil: new Date(0) })
+      .where(eq(jobs.id, job.id))
+    expect(await jobQueue(env.db).recoverExpired()).toBe(1)
     expect(await repo.get(task.id)).toBeNull()
   })
 
