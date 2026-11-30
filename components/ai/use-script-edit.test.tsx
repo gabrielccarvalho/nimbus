@@ -130,6 +130,7 @@ describe("useScriptEdit", () => {
     await act(() => vi.advanceTimersByTimeAsync(800))
     expect(result.current.saveState).toEqual({
       error: "This script changed in another tab. Reload to see the latest.",
+      retryable: false,
     })
     expect(result.current.stale).toBe(true)
     act(() => result.current.update(0, { narration: "mine again" }))
@@ -148,12 +149,62 @@ describe("useScriptEdit", () => {
     await act(() => vi.advanceTimersByTimeAsync(800))
     expect(result.current.saveState).toEqual({
       error: "Scene 1 needs a visual",
+      retryable: false,
     })
     act(() => result.current.update(0, { visual: "Back" }))
     await act(() => vi.advanceTimersByTimeAsync(800))
     expect(save).toHaveBeenCalledTimes(2)
     expect(save.mock.calls[1]![2]).toBe(1)
     expect(result.current.saveState).toBe("saved")
+  })
+
+  it("retries a save that failed for another reason, three times", async () => {
+    save.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    save.mockResolvedValueOnce({
+      ok: false,
+      error: { code: "INTERNAL", message: "Something went wrong" },
+    })
+    const { result } = renderHook(() => useScriptEdit(args))
+    act(() => result.current.update(0, { narration: "offline" }))
+    await act(() => vi.advanceTimersByTimeAsync(800))
+    expect(result.current.saveState).toEqual({
+      error: "Couldn't reach Nimbus. Check your connection and try again.",
+      retryable: true,
+    })
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(save).toHaveBeenCalledTimes(2)
+    await act(() => vi.advanceTimersByTimeAsync(3000))
+    expect(save).toHaveBeenCalledTimes(3)
+    expect(result.current.saveState).toBe("saved")
+  })
+
+  it("stops retrying after three tries until the next change", async () => {
+    save.mockRejectedValue(new TypeError("Failed to fetch"))
+    const { result } = renderHook(() => useScriptEdit(args))
+    act(() => result.current.update(0, { narration: "offline" }))
+    await act(() => vi.advanceTimersByTimeAsync(800))
+    for (let i = 0; i < 5; i++) {
+      await act(() => vi.advanceTimersByTimeAsync(3000))
+    }
+    expect(save).toHaveBeenCalledTimes(4)
+    save.mockResolvedValue(saved(2))
+    act(() => result.current.update(0, { narration: "online" }))
+    await act(() => vi.advanceTimersByTimeAsync(800))
+    expect(save).toHaveBeenCalledTimes(5)
+    expect(result.current.saveState).toBe("saved")
+  })
+
+  it("records nothing for an edit that changes nothing", () => {
+    const { result } = renderHook(() => useScriptEdit(args))
+    act(() =>
+      result.current.update(0, {
+        searchTerms: [...args.initial[0]!.searchTerms],
+      })
+    )
+    expect(result.current.saveState).toBe("saved")
+    act(() => result.current.update(1, { narration: "changed" }))
+    act(() => result.current.undo())
+    expect(result.current.scenes).toEqual(args.initial)
   })
 
   it("splits, merges, moves and removes scenes and follows the selection", () => {

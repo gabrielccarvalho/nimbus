@@ -156,7 +156,7 @@ describe("ScriptEditor", () => {
 
   it("merges, moves and deletes the selected scene from the keyboard", async () => {
     render(<ScriptEditor data={awaitingScript} />)
-    await user.click(screen.getAllByLabelText("Visual")[1]!)
+    await user.click(screen.getByText("Scene 2"))
     await user.keyboard("{Alt>}{ArrowUp}{/Alt}")
     expect(screen.getAllByLabelText("Visual")[0]).toHaveValue("Visual 2")
     await user.keyboard("{Alt>}m{/Alt}")
@@ -167,6 +167,63 @@ describe("ScriptEditor", () => {
     expect(screen.getAllByLabelText("Narration")).toHaveLength(23)
     await user.keyboard("{Meta>}z{/Meta}")
     expect(screen.getAllByLabelText("Narration")).toHaveLength(24)
+  })
+
+  it("leaves ⌥⌫, ⌥↑ and ⌘Z to the field being typed in", async () => {
+    render(<ScriptEditor data={awaitingScript} />)
+    const field = screen.getAllByLabelText("Narration")[1]!
+    await user.click(field)
+    await user.keyboard("{Alt>}{Backspace}{/Alt}")
+    await user.keyboard("{Alt>}{ArrowUp}{/Alt}")
+    await user.keyboard("{Meta>}z{/Meta}")
+    expect(screen.getAllByLabelText("Narration")).toHaveLength(25)
+    expect(screen.getAllByLabelText("Visual")[1]).toHaveValue("Visual 2")
+  })
+
+  it("keeps the edits and their history when a save brings a new script row", async () => {
+    const { rerender } = render(<ScriptEditor data={awaitingScript} />)
+    await user.type(screen.getAllByLabelText("Visual")[0]!, "!")
+    const saved = page("awaiting_script")
+    saved.script = {
+      ...saved.script!,
+      id: "sc2",
+      origin: "edit",
+      version: 4,
+      scenes: [{ ...scenes[0]!, visual: "Visual 1!" }, ...scenes.slice(1)],
+    }
+    rerender(<ScriptEditor data={saved} />)
+    expect(screen.getAllByLabelText("Visual")[0]).toHaveValue("Visual 1!")
+    await user.click(screen.getByText("Scene 3"))
+    await user.keyboard("{Meta>}z{/Meta}")
+    expect(screen.getAllByLabelText("Visual")[0]).toHaveValue("Visual 1")
+  })
+
+  it("starts over when Claude writes a new script", () => {
+    const { rerender } = render(<ScriptEditor data={awaitingScript} />)
+    const rewritten = page("awaiting_script", {
+      scenes: [{ ...scenes[0]!, id: "n1", visual: "New visual" }],
+    })
+    rewritten.script = { ...rewritten.script!, id: "sc9", version: 5 }
+    rerender(<ScriptEditor data={rewritten} />)
+    expect(screen.getAllByLabelText("Visual")).toHaveLength(1)
+    expect(screen.getByLabelText("Visual")).toHaveValue("New visual")
+  })
+
+  it("locks the fields while Go runs", async () => {
+    let finish!: (value: { ok: true; value: undefined }) => void
+    start.mockReturnValue(new Promise((done) => (finish = done)))
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.click(screen.getByRole("button", { name: /Go/ }))
+    expect(screen.getAllByLabelText("Narration")[0]).toHaveAttribute("readonly")
+    await act(async () => finish({ ok: true, value: undefined }))
+  })
+
+  it("says so when Go can't reach the server", async () => {
+    start.mockRejectedValue(new TypeError("Failed to fetch"))
+    render(<ScriptEditor data={awaitingScript} />)
+    await user.click(screen.getByRole("button", { name: /Go/ }))
+    expect(refresh).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: /Go/ })).toBeEnabled()
   })
 
   it("shows the length against the target", () => {

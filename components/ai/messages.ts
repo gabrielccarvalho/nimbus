@@ -116,6 +116,7 @@ export const aiVideo = defineMessages({
       noneLeft: "You've used this month's AI videos.",
       details: "Script details",
       reload: "Reload",
+      offline: "Couldn't reach Nimbus. Check your connection and try again.",
     },
     notFound: {
       title: "AI video not found",
@@ -238,6 +239,8 @@ export const aiVideo = defineMessages({
       noneLeft: "Você usou os vídeos com IA deste mês.",
       details: "Detalhes do roteiro",
       reload: "Recarregar",
+      offline:
+        "Não foi possível falar com o Nimbus. Verifique sua conexão e tente de novo.",
     },
     notFound: {
       title: "Vídeo com IA não encontrado",

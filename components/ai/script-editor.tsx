@@ -10,6 +10,7 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import { useSetPageShortcuts } from "@/components/app-shell/page-shortcuts"
+import { isEditableTarget } from "@/components/app-shell/use-hotkey"
 import { useWide } from "@/components/app-shell/use-wide"
 import { IconAction } from "@/components/projects/icon-action"
 import { useProjectEvents } from "@/components/projects/use-project-events"
@@ -65,6 +66,11 @@ export function ScriptEditor({ data }: { data: AiProjectPage }) {
     failedStep: snapshot.failedStep,
   }
   const t = useMessages(aiVideo).script
+  // Saving an edit writes a new script row, so only a new Claude script starts the editor over.
+  const [draftOf, setDraftOf] = React.useState(data.script?.id)
+  if (data.script?.origin === "claude" && data.script.id !== draftOf) {
+    setDraftOf(data.script.id)
+  }
 
   if (snapshot.status === "scripting" || !data.script) {
     return (
@@ -97,7 +103,7 @@ export function ScriptEditor({ data }: { data: AiProjectPage }) {
 
   return (
     <ScriptWorkspace
-      key={data.script.id}
+      key={draftOf}
       data={data}
       script={data.script}
       project={project}
@@ -131,23 +137,14 @@ function ScriptWorkspace({
     initial: script.scenes,
     version: script.version,
     language,
-    editable: status === "awaiting_script",
+    editable: status === "awaiting_script" && !pending,
   })
   const { scenes, selected, saveState, stale } = edit
-  const editable = status === "awaiting_script" && !stale
-  const list = React.useRef<HTMLOListElement>(null)
+  const editable = status === "awaiting_script" && !stale && !pending
   const narrations = React.useRef(new Map<string, HTMLTextAreaElement>())
-  const refocus = React.useRef<string | null>(null)
   const [caret, setCaret] = React.useState<{ id: string; at: number } | null>(
     null
   )
-
-  React.useEffect(() => {
-    const id = refocus.current
-    if (!id) return
-    refocus.current = null
-    narrations.current.get(id)?.focus()
-  }, [scenes])
 
   const problem = scriptProblem(scenes, language, {
     maxMinutes: data.goMaxMinutes,
@@ -156,7 +153,7 @@ function ScriptWorkspace({
   const canGo =
     status === "awaiting_script" &&
     !stale &&
-    error === null &&
+    (typeof saveState === "string" || saveState.retryable) &&
     problem === null &&
     data.aiVideosLeft !== 0 &&
     !pending
@@ -172,27 +169,21 @@ function ScriptWorkspace({
   const canMerge = editable && selected < scenes.length - 1 && !tooLong
 
   const splitAtCaret = () => {
-    if (!current) return
-    const field = narrations.current.get(current.id)
-    edit.split(selected, field?.selectionStart ?? caretAt ?? 0)
+    if (!editable || !current) return
+    const at = narrations.current.get(current.id)?.selectionStart ?? caretAt
+    if (at === null) return
+    if (splitScene(scenes, selected, at).length > scenes.length) {
+      edit.split(selected, at)
+    }
   }
   const merge = () => {
     if (canMerge) edit.merge(selected)
   }
   const move = (to: number) => {
-    if (!current || to < 0 || to >= scenes.length) return
-    if (list.current?.contains(document.activeElement)) {
-      refocus.current = current.id
-    }
-    edit.move(selected, to)
+    if (editable && to >= 0 && to < scenes.length) edit.move(selected, to)
   }
   const remove = () => {
-    const next = scenes[selected + 1] ?? scenes[selected - 1]
-    if (!next) return
-    if (list.current?.contains(document.activeElement)) {
-      refocus.current = next.id
-    }
-    edit.remove(selected)
+    if (editable && scenes.length > 1) edit.remove(selected)
   }
 
   const go = () => {
@@ -200,9 +191,11 @@ function ScriptWorkspace({
     startTransition(async () => {
       const version = await edit.flush()
       if (version === null) return
-      const result = await startAiVideoAction(project.id, version)
-      if (!result.ok) {
-        toast.error(result.error.message)
+      const result = await startAiVideoAction(project.id, version).catch(
+        () => null
+      )
+      if (!result?.ok) {
+        toast.error(result?.error.message ?? t.offline)
         return
       }
       router.refresh()
@@ -212,9 +205,9 @@ function ScriptWorkspace({
   const changeAngle = () =>
     startTransition(async () => {
       await edit.flush()
-      const result = await backToAnglesAction(project.id)
-      if (!result.ok) {
-        toast.error(result.error.message)
+      const result = await backToAnglesAction(project.id).catch(() => null)
+      if (!result?.ok) {
+        toast.error(result?.error.message ?? t.offline)
         return
       }
       router.push(`/ai/${project.id}/research`)
@@ -246,7 +239,10 @@ function ScriptWorkspace({
       return
     }
     if (!editable) return
+    // These keys also edit text natively, so inside a field they stay the field's.
+    const typing = isEditableTarget(event.target)
     if (mod && !event.altKey && event.code === "KeyZ") {
+      if (typing) return
       event.preventDefault()
       if (event.shiftKey) edit.redo()
       else edit.undo()
@@ -257,9 +253,11 @@ function ScriptWorkspace({
     const action = {
       KeyS: splitAtCaret,
       KeyM: merge,
-      ArrowUp: () => move(selected - 1),
-      ArrowDown: () => move(selected + 1),
-      Backspace: remove,
+      ...(!typing && {
+        ArrowUp: () => move(selected - 1),
+        ArrowDown: () => move(selected + 1),
+        Backspace: remove,
+      }),
     }[event.code]
     if (!action) return
     event.preventDefault()
@@ -276,11 +274,13 @@ function ScriptWorkspace({
   const gap = formatDuration(Math.abs(edit.estimateMs - targetMs))
   const showProgress = status !== "awaiting_script"
   const mergeReason =
-    tooLong === "narration"
-      ? t.mergeNarration
-      : tooLong === "visual"
-        ? t.mergeVisual
-        : null
+    selected >= scenes.length - 1
+      ? t.mergeLast
+      : tooLong === "narration"
+        ? t.mergeNarration
+        : tooLong === "visual"
+          ? t.mergeVisual
+          : null
 
   const inspector = (
     <>
@@ -308,7 +308,7 @@ function ScriptWorkspace({
             </span>
           </div>
         </section>
-        {editable && current && (
+        {status === "awaiting_script" && !stale && current && (
           <section aria-labelledby="script-selected" className="grid gap-2">
             <h2 id="script-selected" className="mono-label">
               {t.selected(selected + 1)}
@@ -320,7 +320,7 @@ function ScriptWorkspace({
                 shortcut="Alt+S"
                 disabled={!canSplit}
                 onClick={splitAtCaret}
-                reason={editable && !canSplit ? t.splitHint : null}
+                reason={canSplit ? null : t.splitHint}
               />
               <SceneAction
                 label={t.merge}
@@ -334,22 +334,23 @@ function ScriptWorkspace({
                 label={t.moveUp}
                 keys="⌥↑"
                 shortcut="Alt+ArrowUp"
-                disabled={selected === 0}
+                disabled={!editable || selected === 0}
                 onClick={() => move(selected - 1)}
               />
               <SceneAction
                 label={t.moveDown}
                 keys="⌥↓"
                 shortcut="Alt+ArrowDown"
-                disabled={selected >= scenes.length - 1}
+                disabled={!editable || selected >= scenes.length - 1}
                 onClick={() => move(selected + 1)}
               />
               <SceneAction
                 label={t.remove}
                 keys="⌥⌫"
                 shortcut="Alt+Backspace"
-                disabled={scenes.length <= 1}
+                disabled={!editable || scenes.length <= 1}
                 onClick={remove}
+                reason={scenes.length <= 1 ? t.removeLast : null}
               />
             </div>
           </section>
@@ -449,7 +450,7 @@ function ScriptWorkspace({
               </AlertAction>
             </Alert>
           )}
-          <ol ref={list} aria-label={t.scenes} className="grid max-w-[760px]">
+          <ol aria-label={t.scenes} className="grid max-w-[760px]">
             {scenes.map((scene, index) => (
               <SceneRow
                 key={scene.id}
