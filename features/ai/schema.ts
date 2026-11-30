@@ -31,3 +31,19 @@ export function aiPageFor(
     status === "failed" || status === "cancelled" ? failedStep : status
   return step && SCRIPT_STATUSES.includes(step) ? "script" : "research"
 }
+
+export const outlierSchema = z.object({
+  videoId: z.string(),
+  title: z.string(),
+  description: z.string().max(500),
+  channelId: z.string(),
+  channelTitle: z.string(),
+  views: z.number(),
+  publishedAt: z.string(),
+  durationMs: z.number(),
+  channelMedian: z.number(),
+  score: z.number(),
+  outlier: z.boolean(),
+  opening: z.string().nullable(),
+})
+export type Outlier = z.infer<typeof outlierSchema>
