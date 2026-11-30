@@ -600,15 +600,35 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Research page with outliers and angles
 - [x] Script page with scene edits, a live length and Go
 - [x] End to end: sidebar, brief, research, an angle, a saved script edit, Go, the voicing stub fails and the AI video comes back on the plan page
-- [ ] Step 3 replaces the voicing stub; until then Go fails and refunds, so don't deploy this phase to the hosted app alone
+- [x] Voicing is real since Phase 56 (was a stub that failed and refunded)
 - [ ] Research detail `waitingForBrowser`: hosted research can't yet tell the person to open their browser with the extension
 - [ ] Real `ytsearch` and subtitles through the extension relay
 - [ ] Real Claude output: the prompts, and whether a 15-minute script fits the 64k-token stream
 - [ ] `write_script`'s 30-minute stall timeout is a stopgap; the fix is liveness on stream events
 - [x] `saveEdit` updates in place don't bump the version, so a fast Research → Script remount can overwrite the save sent on unmount (each save now gives the edit row the next version)
 - [ ] Tune the outlier constants and the speech rates on real runs
-- [ ] Step 3: `recoverExpired` marks exhausted jobs failed without `onFinalFailure`, so a stalled voice job would never refund
-- [ ] Step 3: `retryProject` from `voicing` doesn't check the plan's length cap again
+- [x] Step 3: `recoverExpired` marks exhausted jobs failed without `onFinalFailure`, so a stalled voice job would never refund
+- [x] Step 3: `retryProject` from `voicing` doesn't check the plan's length cap again
+
+### Phase 56: AI video voice (ADR-0104 to ADR-0106)
+
+- [x] An AI video held at sourcing until footage exists, with the failure refunded
+- [x] A failed job whose worker died on its last attempt goes through `onFinalFailure`, so a stalled voice job refunds
+- [x] A charged step retried checks the plan's length cap again
+- [x] Stock voices and the narration timeline
+- [x] Splitting ja and zh narration into words, and rounding the scene offset
+- [x] ElevenLabs text to speech behind a port, with a fake
+- [x] Pick the narration voice before Go
+- [x] Voice the approved script into a narration with word timings
+- [x] Pick the voice and hear the narration on the script page
+- [x] End to end: pick a voice, Go, the narration plays in the dock, footage fails and the video is refunded
+- [ ] Step 4 replaces the footage stub; until then every Go ends failed and refunded at sourcing, so don't deploy this phase to the hosted app alone
+- [ ] Re-voicing one scene (and its 50% cap) lands with the editor's voice lane in step 5
+- [ ] Voice previews before Go, and native voices per language once verified
+- [ ] A first real ElevenLabs run: the Infinity voice ids, `pcm_24000`, the quota error body, the cost per video (B5)
+- [ ] Index the foreign keys `ai_voiceovers.asset_id` and `script_id`
+- [ ] An odd-length or malformed ElevenLabs response should fail as a provider error
+- [ ] The dock should match rows by scene id
 
 ### Phase 50: Link previews (ADR-0091)
 
@@ -617,6 +637,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Not verified
 
+- AI video voice: the ElevenLabs adapter, tested against MSW only; how the Infinity voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.
 

@@ -9,7 +9,7 @@ test.beforeAll(seedYouTubeChannel)
 test.afterAll(removeYouTubeChannel)
 
 test("researches, scripts and voices an AI video", async ({ page }) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   await page.goto("/")
   await page.getByRole("link", { name: "AI video" }).click()
   await expect(page).toHaveURL("/ai/new")
@@ -58,7 +58,7 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
 
   await expect(
     page.locator("main").getByText("Finding footage failed")
-  ).toBeVisible({ timeout: 30_000 })
+  ).toBeVisible({ timeout: 60_000 })
   await expect(page.getByText(/Finding footage isn't built yet/)).toBeVisible()
   await page.reload()
   await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT)
@@ -66,6 +66,10 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
 
   const dock = page.getByRole("region", { name: "Voiceover" })
   await expect(dock).toBeVisible()
+  const src = await dock.locator("audio").getAttribute("src")
+  const media = await page.request.get(src!)
+  expect(media.ok()).toBe(true)
+  expect(media.headers()["content-type"]).toBe("audio/mp4")
   await dock.getByRole("button", { name: "Scene 2", exact: true }).click()
   await expect(
     page.getByRole("list", { name: "Scenes" }).getByRole("listitem").nth(1)
@@ -73,6 +77,7 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
   await page.evaluate(() => (document.activeElement as HTMLElement).blur())
   await page.keyboard.press("Space")
   await expect(dock.getByRole("button", { name: /Pause/ })).toBeVisible()
+  await expect(dock.getByText(/^0:0[1-9]/)).toBeVisible({ timeout: 10_000 })
   await page.keyboard.press("Space")
   await expect(dock.getByRole("button", { name: /Play/ })).toBeVisible()
   await expectNoSeriousA11yViolations(page)
