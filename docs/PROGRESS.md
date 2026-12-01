@@ -702,6 +702,12 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] A first real run: Pixabay, Commons, cards, still judging cost (B6, B7)
 - [ ] Whether CC BY-SA images can come back: does ShareAlike reach a published video that uses one, and how the description carries the notice (ADR-0116; credits, step 6)
 - [ ] Card fonts for ja/ko/zh (shared with captions, step 5)
+- [ ] Stop the Commons source after its first `away` from `fileUrl`, so sustained maxlag doesn't cost 5 s a candidate
+- [ ] Report an abort during a Pixabay or Commons body read as a cancel, not EXTERNAL (it logs one misleading warning)
+- [ ] Tell a Pixabay 400 apart from a refused key in the log
+- [ ] Credit a CC BY Commons image with no Artist (its channel is null), with the step 6 credits
+- [ ] Send `maxlag` in the doctor's Commons probe
+- [ ] Dock thumbnails for designed cards
 
 ### Phase 50: Link previews (ADR-0091)
 

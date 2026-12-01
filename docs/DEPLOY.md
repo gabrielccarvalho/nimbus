@@ -67,6 +67,8 @@ Daemons have no environment of their own: the worker reads the project's variabl
 | `ABACATEPAY_API_KEY`, `ABACATEPAY_CREATOR_PRODUCT_ID`                                 | web     | Creator checkout (see Billing below); without both, Plan & usage offers no checkout                                                                                                                                                |
 | `ABACATEPAY_WEBHOOK_SECRET`                                                           | web     | 32+ characters, the same secret given to the AbacatePay webhook; without it the webhook route answers 404                                                                                                                          |
 | `ANTHROPIC_API_KEY`                                                                   | both    | Claude picks and Find patterns for every workspace (ADR-0092)                                                                                                                                                                      |
+| `STOCK_FOOTAGE`, `PIXABAY_API_KEY`                                                    | worker  | AI video stock footage and photos; `pixabay` by default (ADR-0115), which needs the key                                                                                                                                            |
+| `COMMONS_CONTACT`                                                                     | worker  | A URL Wikimedia can reach the operator at, sent in the Commons `User-Agent`                                                                                                                                                        |
 | `HIGHLIGHT_SELECTOR`                                                                  | both    | Default selector for new projects                                                                                                                                                                                                  |
 | `MAX_UPLOAD_BYTES`                                                                    | both    | Upload cap (default 20 GiB)                                                                                                                                                                                                        |
 | `YOUTUBE_VIA_EXTENSION`                                                               | worker  | `always` on Vercel: YouTube links go through the importer's browser extension (ADR-0096). `fallback` (default) tries yt-dlp first and relays after the bot check; `never` downloads on the worker only. Needs `STORAGE_BACKEND=s3` |
@@ -78,6 +80,15 @@ Daemons have no environment of their own: the worker reads the project's variabl
 | `NIMBUS_ROLE`                                                                         | doctor  | `web` when running `pnpm run doctor` against the web side; the worker image sets `worker`                                                                                                                                          |
 
 Don't set `SCRATCH_DIR` or the binary paths on Vercel. The worker image sets the first (and `WORKER_SHUTDOWN_GRACE_MS`) and puts ffmpeg and yt-dlp on the PATH; a project value would most likely replace them, though whether a project variable overrides the image's `ENV` in a Daemon is not verified.
+
+### Open footage sources (Phase 59)
+
+Before the first deploy that carries them:
+
+1. Apply migration 0039 (`provider_cache`) before any worker on this code starts. A production build migrates, but a worker run on your own machine against production (see [Running the worker](#running-the-worker)) doesn't, and the 6-hour sweep fails until the table exists. Run `pnpm db:migrate` with the production `DATABASE_URL`.
+2. Set `PIXABAY_API_KEY` and `COMMONS_CONTACT`.
+3. Remove `OPENAI_*` and `IMAGE_GENERATOR`; nothing reads them any more.
+4. `STOCK_FOOTAGE` now defaults to `pixabay`. Set `STOCK_FOOTAGE=pexels` to keep Pexels.
 
 ### Billing
 
