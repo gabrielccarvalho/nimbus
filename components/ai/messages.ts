@@ -168,6 +168,7 @@ export const aiVideo = defineMessages({
         5: "Image or card",
       } satisfies Record<FootageTier, string>,
       titleCard: "Title card",
+      designedCard: "Designed card",
       licence: {
         own: "Yours",
         cc_by: "CC BY: credited in the description",
@@ -359,6 +360,7 @@ export const aiVideo = defineMessages({
         5: "Imagem ou cartela",
       },
       titleCard: "Cartela de texto",
+      designedCard: "Cartela criada",
       licence: {
         own: "Seu",
         cc_by: "CC BY: crédito na descrição",

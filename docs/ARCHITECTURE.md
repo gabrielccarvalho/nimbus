@@ -292,6 +292,19 @@ interface ShotJudge {
     signal?: AbortSignal
   ): Promise<JudgeMatch[]> // a frame range and a score per scene
 }
+
+// tier 5's last resort before a title card: a layout per scene, drawn by ffmpeg (ADR-0117)
+interface CardDesigner {
+  readonly id: "anthropic" | "fake" // CARD_DESIGNER, null without ANTHROPIC_API_KEY
+  design(
+    input: {
+      topic: string
+      language: AiLanguage
+      scenes: readonly CardScene[]
+    },
+    signal?: AbortSignal
+  ): Promise<Map<string, CardLayout>> // sceneId → a layout cardLayoutSchema accepted
+}
 ```
 
 `ProcessRunner` wraps `child_process.spawn` for ffmpeg/ffprobe/yt-dlp with timeout, abort and stderr-tail capture. Pure builders (`features/render/filtergraph.ts`, `features/captions/ass.ts`) produce argument arrays and file contents; only the runner touches processes.

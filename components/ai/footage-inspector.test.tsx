@@ -128,6 +128,122 @@ describe("FootageInspector", () => {
     )
   })
 
+  it("credits a Commons image with its author and licence", () => {
+    const commons: PageShotMedia = {
+      ...card,
+      origin: {
+        tier: 5,
+        licence: "commons",
+        sourceUrl: "https://commons.wikimedia.org/wiki/File:Harbour.jpg",
+        title: "Harbour at dusk",
+        channel: "Marco Leiter",
+        channelUrl: "https://commons.wikimedia.org/wiki/User:Marco_Leiter",
+        sourceStartMs: null,
+        licenceName: "CC BY 4.0",
+        licenceUrl: "https://creativecommons.org/licenses/by/4.0",
+      },
+    }
+    render(
+      <FootageInspector
+        shots={[{ ...pexelsShot, chosen: commons, alternatives: [] }]}
+        editable
+        onChoose={vi.fn()}
+      />
+    )
+    expect(screen.getByText("Image or card")).toHaveAttribute(
+      "data-tone",
+      "amber"
+    )
+    expect(screen.getByRole("link", { name: "Marco Leiter" })).toBeVisible()
+    const licence = screen.getByRole("link", { name: "CC BY 4.0" })
+    expect(licence).toHaveAttribute(
+      "href",
+      "https://creativecommons.org/licenses/by/4.0"
+    )
+    expect(licence).toHaveAttribute("target", "_blank")
+    expect(licence).toHaveAttribute("rel", "noreferrer")
+    expect(
+      screen.getByText("Wikimedia Commons: credit the author")
+    ).toBeVisible()
+  })
+
+  it("links only https sources and shows author text as plain text", () => {
+    const commons: PageShotMedia = {
+      ...card,
+      origin: {
+        tier: 5,
+        licence: "commons",
+        sourceUrl: "javascript:alert(1)",
+        title: "Harbour",
+        channel: '<a href="https://x.test">Marco</a>',
+        channelUrl: "http://commons.wikimedia.org/wiki/User:Marco",
+        sourceStartMs: null,
+        licenceName: "Public domain",
+      },
+    }
+    render(
+      <FootageInspector
+        shots={[{ ...pexelsShot, chosen: commons, alternatives: [] }]}
+        editable
+        onChoose={vi.fn()}
+      />
+    )
+    expect(screen.queryByRole("link")).toBeNull()
+    expect(screen.getByText("Harbour")).toBeVisible()
+    expect(screen.getByText('<a href="https://x.test">Marco</a>')).toBeVisible()
+    expect(screen.getByText("Public domain")).toBeVisible()
+  })
+
+  it("flags a designed card in pink", () => {
+    const designed: PageShotMedia = {
+      ...card,
+      origin: {
+        ...card.origin,
+        licence: "designed_card",
+        card: { kind: "number", value: "42%", label: "finished the story" },
+      },
+    }
+    render(
+      <FootageInspector
+        shots={[{ ...pexelsShot, chosen: designed, alternatives: [] }]}
+        editable
+        onChoose={vi.fn()}
+      />
+    )
+    expect(screen.getByText("Designed card")).toHaveAttribute(
+      "data-tone",
+      "pink"
+    )
+    expect(
+      screen.getByText(
+        "Designed by Claude from the script. Replace it with footage if you can."
+      )
+    ).toHaveClass("text-pink")
+  })
+
+  it("still shows an image an earlier run generated", () => {
+    render(
+      <FootageInspector
+        shots={[
+          {
+            ...pexelsShot,
+            chosen: {
+              ...card,
+              origin: { ...card.origin, licence: "generated" },
+            },
+            alternatives: [],
+          },
+        ]}
+        editable
+        onChoose={vi.fn()}
+      />
+    )
+    expect(screen.getByText("Image or card")).toBeVisible()
+    expect(screen.getByText("Generated illustration")).toHaveClass(
+      "text-tertiary"
+    )
+  })
+
   it("shows a source whose stored link doesn't parse, without the link", () => {
     render(
       <FootageInspector

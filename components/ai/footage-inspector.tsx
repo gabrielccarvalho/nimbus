@@ -11,6 +11,7 @@ import { chooseShotAction } from "@/features/footage/actions"
 import type { FootageTier } from "@/features/footage/schema"
 import { formatDuration } from "@/lib/format"
 import { useMessages } from "@/lib/i18n/client"
+import { cn } from "@/lib/utils"
 
 import { aiVideo } from "./messages"
 
@@ -22,8 +23,9 @@ const TIER_TONES: Record<FootageTier, Tone> = {
   5: "amber",
 }
 
-export const isTitleCard = (media: PageShotMedia) =>
-  media.origin.licence === "title_card"
+export const needsReplacing = (media: PageShotMedia) =>
+  media.origin.licence === "title_card" ||
+  media.origin.licence === "designed_card"
 
 export function swapShot(
   shots: readonly PageShot[],
@@ -101,55 +103,71 @@ export function ShotThumb({
   )
 }
 
+function Credit({
+  text,
+  url,
+  className,
+}: {
+  text: string
+  url: string | null | undefined
+  className: string
+}) {
+  return url && URL.parse(url)?.protocol === "https:" ? (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      className={cn("truncate hover:underline", className)}
+    >
+      {text}
+    </a>
+  ) : (
+    <span className={cn("truncate", className)}>{text}</span>
+  )
+}
+
 function ShotOrigin({ media, id }: { media: PageShotMedia; id?: string }) {
   const t = useMessages(aiVideo).footage
   const { origin } = media
-  const card = isTitleCard(media)
+  const replace = needsReplacing(media)
   const title =
     origin.title ??
     (origin.sourceUrl
-      ? (URL.parse(origin.sourceUrl)?.hostname.replace(/^www\./, "") ?? null)
+      ? URL.parse(origin.sourceUrl)?.hostname.replace(/^www\./, "") || null
       : null)
 
   return (
     <div id={id} className="grid min-w-0 gap-1.5">
-      {card ? (
-        <StatusPill tone="pink">{t.titleCard}</StatusPill>
+      {replace ? (
+        <StatusPill tone="pink">
+          {origin.licence === "designed_card" ? t.designedCard : t.titleCard}
+        </StatusPill>
       ) : (
         <StatusPill tone={TIER_TONES[origin.tier]}>
           {t.tier[origin.tier]}
         </StatusPill>
       )}
-      {title &&
-        (origin.sourceUrl ? (
-          <a
-            href={origin.sourceUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="truncate text-sm hover:underline"
-          >
-            {title}
-          </a>
-        ) : (
-          <span className="truncate text-sm">{title}</span>
-        ))}
-      {origin.channel &&
-        (origin.channelUrl ? (
-          <a
-            href={origin.channelUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="truncate text-[13px] text-muted-foreground hover:underline"
-          >
-            {origin.channel}
-          </a>
-        ) : (
-          <span className="truncate text-[13px] text-muted-foreground">
-            {origin.channel}
-          </span>
-        ))}
+      {title && (
+        <Credit text={title} url={origin.sourceUrl} className="text-sm" />
+      )}
+      {origin.channel && (
+        <Credit
+          text={origin.channel}
+          url={origin.channelUrl}
+          className="text-[13px] text-muted-foreground"
+        />
+      )}
+      {origin.licenceName && (
+        <Credit
+          text={origin.licenceName}
+          url={origin.licenceUrl}
+          className="text-[13px] text-muted-foreground"
+        />
+      )}
       <p
-        className={card ? "text-[13px] text-pink" : "text-[13px] text-tertiary"}
+        className={
+          replace ? "text-[13px] text-pink" : "text-[13px] text-tertiary"
+        }
       >
         {t.licence[origin.licence]}
       </p>

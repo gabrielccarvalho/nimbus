@@ -121,10 +121,15 @@ test("researches, scripts, voices and sources an AI video", async ({
     .getByRole("listitem")
     .last()
     .click()
+  const lastScene = page.getByRole("region", { name: "Footage" })
   await expect(
-    page
-      .getByRole("region", { name: "Footage" })
-      .getByText(/Image or card|Title card/)
+    lastScene.getByText(/^(Image or card|Designed card|Title card)$/).first()
+  ).toBeVisible()
+  await expect(
+    lastScene
+      .getByText(
+        /Pixabay licence|Wikimedia Commons|Designed by Claude|No footage matched/
+      )
       .first()
   ).toBeVisible()
   await expectNoSeriousA11yViolations(page)

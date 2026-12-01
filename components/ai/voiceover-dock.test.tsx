@@ -134,6 +134,71 @@ describe("VoiceoverDock", () => {
     expect(document.querySelector("audio")!.currentTime).toBe(9.3)
   })
 
+  it("flags title and designed cards in pink and names each kind", () => {
+    const shot = (
+      id: string,
+      startMs: number,
+      licence: "pexels" | "designed_card" | "title_card"
+    ) => ({
+      id,
+      sceneId: "a",
+      slot: 0,
+      startMs,
+      endMs: startMs + 3_000,
+      youtubePending: false,
+      edited: false,
+      chosen: {
+        assetId: id,
+        url: `/${id}.jpg`,
+        kind: "still" as const,
+        startMs: 0,
+        endMs: 3_000,
+        origin: {
+          tier: 5 as const,
+          licence,
+          sourceUrl: null,
+          title: null,
+          channel: null,
+          channelUrl: null,
+          sourceStartMs: null,
+        },
+      },
+      alternatives: [],
+    })
+    const { rerender } = render(
+      <VoiceoverDock
+        src="/v.m4a"
+        durationMs={12_300}
+        scenes={scenes}
+        shots={[shot("x", 0, "pexels"), shot("y", 3_000, "designed_card")]}
+        selected={0}
+        onSelect={vi.fn()}
+      />
+    )
+    expect(screen.getByRole("button", { name: "Shot 2" })).toHaveAttribute(
+      "data-variant",
+      "tone"
+    )
+    expect(screen.getByRole("button", { name: "Shot 1" })).toHaveAttribute(
+      "data-variant",
+      "muted"
+    )
+    expect(screen.getByText("Designed card")).toBeVisible()
+    expect(screen.queryByText("Title card")).toBeNull()
+
+    rerender(
+      <VoiceoverDock
+        src="/v.m4a"
+        durationMs={12_300}
+        scenes={scenes}
+        shots={[shot("x", 0, "title_card"), shot("y", 3_000, "designed_card")]}
+        selected={0}
+        onSelect={vi.fn()}
+      />
+    )
+    expect(screen.getByText("Title card · Designed card")).toBeVisible()
+  })
+
   it("plays and pauses with Space outside fields", async () => {
     const play = vi
       .spyOn(HTMLMediaElement.prototype, "play")

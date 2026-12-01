@@ -698,7 +698,10 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Tier 5 rebuilt: judged stock photos first, one bad image drops only that candidate, OpenAI Images removed (ADR-0116)
 - [x] Wikimedia Commons images (B7)
 - [x] Cards Claude designs (ADR-0117)
-- [ ] Credits and cards on the script page, docs and the end-to-end run
+- [x] Credits and cards on the script page: Commons author and licence links, designed and title cards flagged pink, docs and the end-to-end run
+- [ ] A first real run: Pixabay, Commons, cards, still judging cost (B6, B7)
+- [ ] Whether CC BY-SA images can come back: does ShareAlike reach a published video that uses one, and how the description carries the notice (ADR-0116; credits, step 6)
+- [ ] Card fonts for ja/ko/zh (shared with captions, step 5)
 
 ### Phase 50: Link previews (ADR-0091)
 
@@ -707,7 +710,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Not verified
 
-- AI video footage: the Pexels adapter, tested against MSW only; the Pixabay adapter's request shapes, checked by hand on a real key (B6) but not yet in a real run, and how long its `pixabay.com/get/` photo links stay valid; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
+- AI video footage: the Pexels, Pixabay and Wikimedia Commons adapters, tested against MSW only; the Pixabay adapter's request shapes were checked by hand on a real key (B6) but not in a real run, and the Commons ones on live calls (B7); how long Pixabay's `pixabay.com/get/` photo links stay valid; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
 - AI video cards: the card designer, tested against MSW only; whether Claude keeps to facts the narration states on real scripts, and how long Portuguese and Spanish labels wrap on the card.
 - AI video voice: the ElevenLabs adapter, tested against MSW only; how the premade voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.

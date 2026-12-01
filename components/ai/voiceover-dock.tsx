@@ -12,10 +12,11 @@ import { Timeline, TimelinePlayhead } from "@/components/ui/timeline"
 import { TimelineBlock, TimelineTrack } from "@/components/ui/timeline-track"
 import type { PageShot } from "@/features/ai/queries"
 import type { VoicedScene } from "@/features/ai/schema"
+import type { FootageLicence } from "@/features/footage/schema"
 import { formatDuration } from "@/lib/format"
 import { useMessages } from "@/lib/i18n/client"
 
-import { isTitleCard, ShotThumb } from "./footage-inspector"
+import { needsReplacing, ShotThumb } from "./footage-inspector"
 import { aiVideo } from "./messages"
 
 const sceneAt = (scenes: VoicedScene[], ms: number) =>
@@ -81,7 +82,12 @@ export function VoiceoverDock({
         { startMs: 0, endMs: durationMs }
       )
     : new Set<number>()
-  const cards = shots?.some((shot) => isTitleCard(shot.chosen)) ?? false
+  const flagged = (licence: FootageLicence) =>
+    shots?.some((shot) => shot.chosen.origin.licence === licence) ?? false
+  const cards = [
+    flagged("title_card") && messages.footage.titleCard,
+    flagged("designed_card") && messages.footage.designedCard,
+  ].filter(Boolean)
 
   return (
     <section
@@ -172,7 +178,7 @@ export function VoiceoverDock({
                 const scene = scenes.findIndex(
                   (each) => each.sceneId === shot.sceneId
                 )
-                const card = isTitleCard(shot.chosen)
+                const card = needsReplacing(shot.chosen)
                 return (
                   <TimelineBlock
                     key={shot.id}
@@ -225,13 +231,13 @@ export function VoiceoverDock({
         <div className="flex shrink-0 flex-col gap-1.5 text-xs text-muted-foreground">
           {shots && (
             <span className="flex h-12 items-center gap-1.5">
-              {cards && (
+              {cards.length > 0 && (
                 <>
                   <i
                     aria-hidden
                     className="size-2.5 rounded-[3px] bg-pink/16 inset-ring-1 inset-ring-pink/55"
                   />
-                  {messages.footage.titleCard}
+                  {cards.join(" · ")}
                 </>
               )}
             </span>
