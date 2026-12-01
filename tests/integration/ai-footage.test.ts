@@ -1089,4 +1089,28 @@ describe("sourcing an AI video", () => {
     expect(source).toMatchObject({ status: "failed", attempts: 1 })
     expect(await aiVideosThisMonth()).toBe(0)
   })
+
+  it("runs once on a local fault, so only a person's retry starts fresh budgets", async () => {
+    await goAndVoice("fail")
+    vi.spyOn(getStorage(), "putFile").mockRejectedValue(new Error("disk full"))
+    await runJobs(db, ["source"])
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "sourcing",
+    })
+    const sourceJobs = () =>
+      db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "source")))
+    expect(await sourceJobs()).toMatchObject([
+      { status: "failed", attempts: 1, maxAttempts: 1 },
+    ])
+    expect(await aiVideosThisMonth()).toBe(0)
+
+    await retryProject(db, projectId)
+    expect(
+      (await sourceJobs()).find((job) => job.status === "queued")
+    ).toMatchObject({ maxAttempts: 1 })
+  })
 })

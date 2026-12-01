@@ -72,6 +72,12 @@ export type JobPayload<T extends JobType> = z.infer<
   (typeof jobPayloadSchemas)[T]
 >
 
+// A source run's paid budgets live in memory, so an automatic retry would spend
+// them again; its provider faults are already absorbed tier by tier.
+export const SINGLE_ATTEMPT_JOB_TYPES: ReadonlySet<JobType> = new Set([
+  "source",
+])
+
 export const RENDER_JOB_TYPES: ReadonlySet<JobType> = new Set([
   "render_clip",
   "render_edit",

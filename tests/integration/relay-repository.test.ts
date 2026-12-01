@@ -162,28 +162,29 @@ describe("relayRepository", () => {
     expect(await repo.get(task.id)).toBeNull()
   })
 
-  it("drops a research job's tasks when its expired lease is recovered", async () => {
-    const repo = relayRepository(env.db)
-    const owner = await person()
-    const job = await jobQueue(env.db).enqueue({
-      type: "research",
-      projectId: null,
-    })
-    const task = await repo.create({
-      jobId: job.id,
-      userId: owner.id,
-      kind: "fetch",
-      request,
-    })
-    await env.db
-      .update(jobs)
-      .set({ status: "running", leasedUntil: new Date(0) })
-      .where(eq(jobs.id, job.id))
-    expect(await jobQueue(env.db).recoverExpired()).toMatchObject({
-      requeued: 1,
-    })
-    expect(await repo.get(task.id)).toBeNull()
-  })
+  it.each([
+    ["research", { requeued: 1 }],
+    ["source", { failed: [expect.anything()] }],
+  ] as const)(
+    "drops a %s job's tasks when its expired lease is recovered",
+    async (type, recovered) => {
+      const repo = relayRepository(env.db)
+      const owner = await person()
+      const job = await jobQueue(env.db).enqueue({ type, projectId: null })
+      const task = await repo.create({
+        jobId: job.id,
+        userId: owner.id,
+        kind: "fetch",
+        request,
+      })
+      await env.db
+        .update(jobs)
+        .set({ status: "running", attempts: 1, leasedUntil: new Date(0) })
+        .where(eq(jobs.id, job.id))
+      expect(await jobQueue(env.db).recoverExpired()).toMatchObject(recovered)
+      expect(await repo.get(task.id)).toBeNull()
+    }
+  )
 
   it("deleteOlderThan removes rows created before the cutoff", async () => {
     const { repo, owner, add } = await setup()
