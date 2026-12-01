@@ -488,6 +488,22 @@ describe("FallbackDownloader", () => {
         if (error) throw error
         return id
       }),
+      listing: vi.fn(async () => {
+        if (error) throw error
+        return []
+      }),
+      details: vi.fn(async () => {
+        if (error) throw error
+        return { videoId: id } as Awaited<ReturnType<Downloader["details"]>>
+      }),
+      fetchImage: vi.fn(async () => {
+        if (error) throw error
+        return Buffer.from(id)
+      }),
+      downloadSection: vi.fn(async () => {
+        if (error) throw error
+        return { file: `${id}.mp4`, offsetMs: 0 }
+      }),
     }
   }
 
@@ -537,6 +553,29 @@ describe("FallbackDownloader", () => {
     const always = stub("direct")
     await new FallbackDownloader(always, viaRelay, "always").search("x", 1)
     expect(always.search).not.toHaveBeenCalled()
+  })
+
+  it("sends footage calls through the same rules", async () => {
+    const direct = stub("direct", botCheck)
+    const viaRelay = stub("relay")
+    const downloader = new FallbackDownloader(direct, viaRelay)
+    expect(await downloader.listing(SEARCH_URL, 20)).toEqual([])
+    expect((await downloader.details("abc")).videoId).toBe("relay")
+    expect(
+      await downloader.fetchImage("https://i.ytimg.com/sb/abc/M0.jpg")
+    ).toEqual(Buffer.from("relay"))
+    expect(
+      await downloader.downloadSection({
+        videoId: "abc",
+        startMs: 0,
+        endMs: 1000,
+        dir: "/tmp",
+      })
+    ).toEqual({ file: "relay.mp4", offsetMs: 0 })
+    expect(direct.listing).toHaveBeenCalledOnce()
+    expect(direct.details).not.toHaveBeenCalled()
+    expect(direct.fetchImage).not.toHaveBeenCalled()
+    expect(direct.downloadSection).not.toHaveBeenCalled()
   })
 
   it("never relays other sites", async () => {

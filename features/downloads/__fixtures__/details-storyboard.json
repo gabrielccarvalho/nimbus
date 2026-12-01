@@ -1,0 +1,93 @@
+{
+  "id": "QdBZY2fkU-0",
+  "title": "Grand Theft Auto VI Trailer 1",
+  "duration": 120,
+  "channel_id": "UC6VcWc1rAoWdBCM0JxrRQ3A",
+  "channel": "Rockstar Games",
+  "uploader": "Rockstar Games",
+  "uploader_id": "@RockstarGames",
+  "license": "Creative Commons Attribution license (reuse allowed)",
+  "formats": [
+    {
+      "format_id": "sb2",
+      "format_note": "storyboard",
+      "ext": "mhtml",
+      "protocol": "mhtml",
+      "width": 48,
+      "height": 27,
+      "columns": 10,
+      "rows": 10,
+      "fps": 0.8333333333333334,
+      "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L0/default.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLB0",
+      "fragments": [
+        {
+          "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L0/default.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLB0",
+          "duration": 120
+        }
+      ],
+      "vcodec": "none",
+      "acodec": "none"
+    },
+    {
+      "format_id": "sb1",
+      "format_note": "storyboard",
+      "ext": "mhtml",
+      "protocol": "mhtml",
+      "width": 80,
+      "height": 45,
+      "columns": 10,
+      "rows": 10,
+      "fps": 0.5,
+      "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L1/M0.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLC1",
+      "fragments": [
+        {
+          "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L1/M0.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLC1",
+          "duration": 120
+        }
+      ],
+      "vcodec": "none",
+      "acodec": "none"
+    },
+    {
+      "format_id": "sb0",
+      "format_note": "storyboard",
+      "ext": "mhtml",
+      "protocol": "mhtml",
+      "width": 160,
+      "height": 90,
+      "columns": 5,
+      "rows": 5,
+      "fps": 0.5,
+      "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L2/M0.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLD2",
+      "fragments": [
+        {
+          "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L2/M0.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLD2",
+          "duration": 50
+        },
+        {
+          "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L2/M1.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLD2",
+          "duration": 50
+        },
+        {
+          "url": "https://i.ytimg.com/sb/QdBZY2fkU-0/storyboard3_L2/M2.jpg?sqp=-oaymwENSDfyq4qpAwVwAcABBqLzl_8DBgjJ1rXEBg==&sigh=rs$AOn4CLD2",
+          "duration": 20
+        }
+      ],
+      "vcodec": "none",
+      "acodec": "none"
+    },
+    {
+      "format_id": "136",
+      "format_note": "720p",
+      "ext": "mp4",
+      "protocol": "https",
+      "width": 1280,
+      "height": 720,
+      "vcodec": "avc1.4d401f",
+      "acodec": "none",
+      "filesize": 24117248,
+      "url": "https://rr1---sn-abc.googlevideo.com/videoplayback?itag=136"
+    }
+  ],
+  "_type": "video"
+}

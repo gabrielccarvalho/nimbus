@@ -61,6 +61,25 @@ export function isYouTubeUrl(input: string) {
   )
 }
 
+export function isYouTubeImageUrl(input: string) {
+  const url = URL.parse(input)
+  if (
+    !url ||
+    url.protocol !== "https:" ||
+    url.port ||
+    url.username ||
+    url.password
+  ) {
+    return false
+  }
+  const host = url.hostname.toLowerCase()
+  return host === "ytimg.com" || host.endsWith(".ytimg.com")
+}
+
+export function isYouTubeVideoId(id: string) {
+  return /^\w[\w-]{0,63}$/.test(id)
+}
+
 export function placeholderName(url: string) {
   const { hostname, pathname, searchParams } = new URL(url)
   const site = hostname.replace(/^(www|m)\./, "")

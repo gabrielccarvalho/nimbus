@@ -11,6 +11,8 @@ import { jobQueue } from "@/features/jobs/queue"
 import { projectRepository } from "@/features/projects/repository"
 import { retryProject } from "@/features/projects/service"
 import { relayRepository } from "@/features/relay/repository"
+import { fakeJpeg } from "@/features/footage/fake-jpeg"
+import type { TransferRequest } from "@/features/relay/schema"
 import { jobs, relayTasks, user } from "@/lib/db/schema"
 import { logger } from "@/lib/logger"
 
@@ -18,6 +20,7 @@ import { fixtures } from "../../scripts/make-fixtures"
 import { runJobs } from "../utils/pipeline"
 import {
   AUDIO_URL,
+  VIDEO,
   VIDEO_URL,
   YOUTUBE,
   fakeExtension,
@@ -227,5 +230,134 @@ describe("download step through the relay", () => {
       await extension.stop()
     }
     expect(details[1]).toMatchObject({ waitingForBrowser: false })
+  })
+})
+
+describe("YouTube footage through the relay", () => {
+  const SHEET = "https://i.ytimg.com/sb/abc/storyboard3_L2/M0.jpg?sigh=x"
+
+  async function footageRelay() {
+    const userId = crypto.randomUUID()
+    await env.db
+      .insert(user)
+      .values({ id: userId, name: "Ada", email: `${userId}@example.com` })
+    const job = await jobQueue(env.db).enqueue({
+      type: "source",
+      projectId: null,
+    })
+    const relay = new RelayDownloader({
+      db: env.db,
+      userId,
+      jobId: job.id,
+      ytDlp: { binary: script, ffmpeg: "ffmpeg" },
+      storage: storage.storage,
+      timing: { pollMs: 10 },
+    })
+    return { userId, relay, dir: path.join(env.scratchDir, "footage") }
+  }
+
+  it("fetches a storyboard sheet through the relay and decodes it", async () => {
+    const { userId, relay } = await footageRelay()
+    const sheet = await fakeJpeg(160, 90)
+    const extension = fakeExtension(env.db, sources, userId, {
+      images: new Map([[SHEET, sheet]]),
+    })
+    try {
+      expect(await relay.fetchImage(SHEET)).toEqual(sheet)
+      expect(extension.seen).toEqual([
+        expect.objectContaining({
+          kind: "fetch",
+          request: { method: "GET", url: SHEET, headers: {}, body: null },
+        }),
+      ])
+    } finally {
+      await extension.stop()
+    }
+  })
+
+  it("never relays an image off ytimg.com", async () => {
+    const { userId, relay } = await footageRelay()
+    const extension = fakeExtension(env.db, sources, userId)
+    try {
+      await expect(
+        relay.fetchImage("https://example.com/sb/abc/M0.jpg")
+      ).rejects.toThrow("YouTube sent a link we won't open")
+      expect(extension.seen).toEqual([])
+    } finally {
+      await extension.stop()
+    }
+  })
+
+  it("refuses a relayed answer that isn't an image", async () => {
+    const { userId, relay } = await footageRelay()
+    const extension = fakeExtension(env.db, sources, userId)
+    try {
+      await expect(relay.fetchImage(SHEET)).rejects.toThrow(
+        "YouTube sent an image we can't use"
+      )
+    } finally {
+      await extension.stop()
+    }
+  })
+
+  it("downloads a whole video-only file once per job for several sections", async () => {
+    const { userId, relay, dir } = await footageRelay()
+    const extension = fakeExtension(env.db, sources, userId, {
+      formats: [VIDEO],
+      parts: storage.parts,
+    })
+    const transferTasks = () =>
+      extension.seen.filter((task) => task.kind === "transfer")
+    const fileBytes = sources.get(VIDEO_URL)!.length
+    const partsOf = (bytes: number) => Math.ceil(bytes / (64 * 1024))
+    try {
+      const [a, b] = await Promise.all([
+        relay.downloadSection({
+          videoId: "abc",
+          startMs: 0,
+          endMs: 5_000,
+          dir,
+        }),
+        relay.downloadSection({
+          videoId: "abc",
+          startMs: 30_000,
+          endMs: 35_000,
+          dir,
+        }),
+      ])
+      expect(a).toEqual({ file: b!.file, offsetMs: 0 })
+      expect(a!.file).toBe(path.join(dir, "yt-abc.mp4"))
+      expect(await readFile(a!.file)).toEqual(sources.get(VIDEO_URL))
+      expect(transferTasks()).toHaveLength(partsOf(fileBytes))
+      expect((transferTasks()[0]!.request as TransferRequest).url).toBe(
+        VIDEO_URL
+      )
+      expect(
+        await readFile(path.join(env.scratchDir, "calls.txt"), "utf8")
+      ).toContain("bv*[height<=720][vcodec^=avc1]/bv*[height<=720]")
+      expect(storage.calls.removed).toEqual(storage.calls.completed)
+    } finally {
+      await extension.stop()
+    }
+  })
+
+  it("refuses a video over 300 MB before transferring", async () => {
+    const { userId, relay, dir } = await footageRelay()
+    const extension = fakeExtension(env.db, sources, userId, {
+      formats: [{ ...VIDEO, filesize: 300 * 1024 ** 2 + 1 }],
+      parts: storage.parts,
+    })
+    try {
+      await expect(
+        relay.downloadSection({ videoId: "abc", startMs: 0, endMs: 5_000, dir })
+      ).rejects.toMatchObject({
+        code: "TOO_LARGE",
+        message: "This YouTube video is too large to use",
+      })
+    } finally {
+      await extension.stop()
+    }
+    expect(extension.seen.every((task) => task.kind === "fetch")).toBe(true)
+    expect(storage.calls.targets).toEqual([])
   })
 })

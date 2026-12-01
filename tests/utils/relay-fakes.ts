@@ -112,6 +112,7 @@ export type Format = {
   ext: string
   vcodec: string
   acodec: string
+  filesize?: number
 }
 
 export const VIDEO: Format = {
@@ -136,7 +137,7 @@ export const COMBINED: Format = {
 export function printed(formats: Format[], sources: Map<string, Buffer>) {
   const sized = formats.map((format) => ({
     ...format,
-    filesize: sources.get(format.url)!.length,
+    filesize: format.filesize ?? sources.get(format.url)!.length,
     protocol: "https",
   }))
   return sized.length === 1
@@ -150,6 +151,7 @@ export function fakeExtension(
   userId: string,
   options: {
     formats?: Format[]
+    images?: Map<string, Buffer>
     parts?: Map<string, Buffer>
     transfer?: "fail"
     transferDelayMs?: number
@@ -161,6 +163,16 @@ export function fakeExtension(
   const answer = (task: RelayTask) => {
     if (task.kind === "fetch") {
       const { url } = task.request as RelayRequest
+      const image = options.images?.get(url)
+      if (image) {
+        return {
+          result: {
+            status: 200,
+            headers: { "content-type": "image/jpeg" },
+            body: image.toString("base64"),
+          },
+        }
+      }
       const body =
         url === SEARCH_URL
           ? SEARCH_JSON

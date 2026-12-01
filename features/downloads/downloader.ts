@@ -19,6 +19,36 @@ export type SearchHit = {
   views: number | null
 }
 
+export type Storyboard = {
+  width: number
+  height: number
+  columns: number
+  rows: number
+  sheets: { url: string; durationMs: number }[]
+}
+
+export type VideoDetails = {
+  videoId: string
+  title: string
+  durationMs: number | null
+  channelId: string | null
+  channelHandle: string | null
+  channelTitle: string | null
+  license: string | null
+  storyboard: Storyboard | null
+}
+
+// File time 0 is source time offsetMs.
+export type SectionFile = { file: string; offsetMs: number }
+
+export type SectionInput = {
+  videoId: string
+  startMs: number
+  endMs: number
+  dir: string
+  signal?: AbortSignal
+}
+
 export type DownloadInput = {
   url: string
   dir: string
@@ -57,6 +87,15 @@ export interface Downloader {
     dir: string,
     signal?: AbortSignal
   ): Promise<string | null>
+  listing(
+    url: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<SearchHit[]>
+  details(videoId: string, signal?: AbortSignal): Promise<VideoDetails>
+  // Storyboard sheets and thumbnails, from ytimg.com only.
+  fetchImage(url: string, signal?: AbortSignal): Promise<Buffer>
+  downloadSection(input: SectionInput): Promise<SectionFile>
   // Scratch disk a download of about approxBytes needs, approxBytes if unset.
   scratchBytes?(approxBytes: number): number
 }

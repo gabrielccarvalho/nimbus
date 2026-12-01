@@ -1,20 +1,26 @@
 import "server-only"
 
-import { mkdir, readdir, readFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, rm } from "node:fs/promises"
 import path from "node:path"
 
 import { AppError } from "@/lib/errors"
 import { runProcess, type RunOptions } from "@/lib/process/run"
 
+import { FOOTAGE } from "../footage/config"
 import type { ExportedCookies } from "./browser-cookies"
 import type {
   DownloadInput,
   Downloader,
   SearchHit,
+  SectionFile,
+  SectionInput,
+  VideoDetails,
   VideoInfo,
 } from "./downloader"
+import { isYouTubeImageUrl, isYouTubeUrl, isYouTubeVideoId } from "./url"
 import {
   describeYtDlpError,
+  parseDetails,
   parseInfo,
   parseResolvedFormats,
   parseSearch,
@@ -32,7 +38,40 @@ const FORMAT = [
   "b",
 ].join("/")
 
+const FOOTAGE_FORMAT = "bv*[height<=1080][vcodec^=avc1]/bv*[height<=1080]"
+
 const INFO_TIMEOUT_MS = 60_000
+
+export const IMAGE_MAX_BYTES = 5 * 1024 ** 2
+
+const VIDEO_EXT = /\.(mp4|mkv|webm|mov)$/
+
+const linkRefused = () =>
+  new AppError("EXTERNAL", "YouTube sent a link we won't open", {
+    retryable: false,
+  })
+
+export const imageRefused = () =>
+  new AppError("EXTERNAL", "YouTube sent an image we can't use", {
+    retryable: false,
+  })
+
+export function watchUrl(videoId: string) {
+  if (!isYouTubeVideoId(videoId)) throw linkRefused()
+  return `https://www.youtube.com/watch?v=${videoId}`
+}
+
+function listingUrl(url: string) {
+  if (!url.startsWith("https://") || !isYouTubeUrl(url)) throw linkRefused()
+  return url
+}
+
+export function imageUrl(url: string) {
+  if (!isYouTubeImageUrl(url)) throw linkRefused()
+  return url
+}
+
+const seconds = (ms: number) => (ms / 1000).toFixed(3)
 
 // Signed-in requests can get no playable formats from YouTube while anonymous ones do.
 const NO_FORMATS = /Requested format is not available/i
@@ -193,11 +232,121 @@ export class YtDlpDownloader implements Downloader {
     return vttText(await readFile(path.join(dir, file), "utf8")) || null
   }
 
-  async resolve(url: string, signal?: AbortSignal): Promise<ResolvedFormat[]> {
+  async listing(
+    url: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<SearchHit[]> {
+    const result = await this.run(
+      [
+        "--flat-playlist",
+        "--dump-single-json",
+        "--skip-download",
+        "--playlist-end",
+        String(limit),
+        listingUrl(url),
+      ],
+      { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
+    )
+    if (result.code !== 0) {
+      throw this.describeError(result.stderrTail, { research: true })
+    }
+    return parseSearch(result.stdout)
+  }
+
+  async details(videoId: string, signal?: AbortSignal): Promise<VideoDetails> {
+    const result = await this.run(
+      ["--dump-single-json", "--skip-download", watchUrl(videoId)],
+      { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }
+    )
+    if (result.code !== 0) {
+      throw this.describeError(result.stderrTail, { research: true })
+    }
+    return parseDetails(result.stdout)
+  }
+
+  async fetchImage(url: string, signal?: AbortSignal): Promise<Buffer> {
+    const response = await fetch(imageUrl(url), { signal, redirect: "error" })
+    if (
+      !response.ok ||
+      !response.body ||
+      !response.headers.get("content-type")?.startsWith("image/") ||
+      Number(response.headers.get("content-length")) > IMAGE_MAX_BYTES
+    ) {
+      await response.body?.cancel()
+      throw imageRefused()
+    }
+    const reader = response.body.getReader()
+    const chunks: Uint8Array[] = []
+    let bytes = 0
+    for (
+      let read = await reader.read();
+      !read.done;
+      read = await reader.read()
+    ) {
+      bytes += read.value.byteLength
+      if (bytes > IMAGE_MAX_BYTES) {
+        await reader.cancel()
+        throw imageRefused()
+      }
+      chunks.push(read.value)
+    }
+    return Buffer.concat(chunks)
+  }
+
+  async downloadSection({
+    videoId,
+    startMs,
+    endMs,
+    dir,
+    signal,
+  }: SectionInput): Promise<SectionFile> {
+    const url = watchUrl(videoId)
+    const name = `section-${videoId}-${startMs}.`
+    await mkdir(dir, { recursive: true })
     const result = await this.run(
       [
         "--format",
-        FORMAT,
+        FOOTAGE_FORMAT,
+        "--download-sections",
+        `*${seconds(startMs)}-${seconds(endMs)}`,
+        "--force-keyframes-at-cuts",
+        "--max-filesize",
+        String(FOOTAGE.youtubeMaxBytes),
+        "--paths",
+        dir,
+        "--output",
+        `${name}%(ext)s`,
+        url,
+      ],
+      { signal, collectStdout: false, stderrTailBytes: 8192 }
+    )
+    const written = (await readdir(dir)).filter((entry) =>
+      entry.startsWith(name)
+    )
+    const file = written.find((entry) => VIDEO_EXT.test(entry))
+    if (result.code !== 0 || !file) {
+      await Promise.all(
+        written.map((entry) => rm(path.join(dir, entry), { force: true }))
+      )
+      if (result.code !== 0) throw this.describeError(result.stderrTail)
+      throw new AppError(
+        "UNSUPPORTED_MEDIA",
+        "The downloaded video isn't in a supported format"
+      )
+    }
+    return { file: path.join(dir, file), offsetMs: startMs }
+  }
+
+  async resolve(
+    url: string,
+    signal?: AbortSignal,
+    format = FORMAT
+  ): Promise<ResolvedFormat[]> {
+    const result = await this.run(
+      [
+        "--format",
+        format,
         ...RESOLVE_TEMPLATES.flatMap((template) => ["--print", template]),
         url,
       ],

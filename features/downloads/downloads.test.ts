@@ -1,9 +1,17 @@
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import path from "node:path"
+
 import { describe, expect, it, vi } from "vitest"
 
-import type { DownloadProgress } from "./downloader"
+import { fakeJpeg } from "../footage/fake-jpeg"
+import type { DownloadProgress, Downloader } from "./downloader"
+import { FakeDownloader } from "./fake"
 import {
   isPublicUrl,
+  isYouTubeImageUrl,
   isYouTubeUrl,
+  isYouTubeVideoId,
   parseVideoUrl,
   placeholderName,
 } from "./url"
@@ -176,6 +184,110 @@ describe("isYouTubeUrl", () => {
     ["not a url", false],
   ])("%s → %s", (url, expected) => {
     expect(isYouTubeUrl(url)).toBe(expected)
+  })
+})
+
+describe("isYouTubeImageUrl", () => {
+  it.each([
+    ["https://i.ytimg.com/sb/abc/storyboard3_L2/M0.jpg?sigh=x", true],
+    ["https://i9.ytimg.com/vi/abc/hqdefault.jpg", true],
+    ["http://i.ytimg.com/sb/abc/M0.jpg", false],
+    ["https://i.ytimg.com.evil.com/sb/abc/M0.jpg", false],
+    ["https://evilytimg.com/sb/abc/M0.jpg", false],
+    ["https://www.youtube.com/watch?v=abc", false],
+    ["https://user@i.ytimg.com/sb/abc/M0.jpg", false],
+    ["https://i.ytimg.com:8443/sb/abc/M0.jpg", false],
+    ["not a url", false],
+  ])("%s → %s", (url, expected) => {
+    expect(isYouTubeImageUrl(url)).toBe(expected)
+  })
+})
+
+describe("isYouTubeVideoId", () => {
+  it.each([
+    ["QdBZY2fkU-0", true],
+    ["yt-cc-1", true],
+    ["-abc", false],
+    ["../etc", false],
+    ["a b", false],
+    ["", false],
+    ["a".repeat(65), false],
+  ])("%s → %s", (id, expected) => {
+    expect(isYouTubeVideoId(id)).toBe(expected)
+  })
+})
+
+describe("FakeDownloader footage", () => {
+  const fake: Downloader = new FakeDownloader(undefined)
+
+  it("lists Creative Commons hits for a CC-filtered search", async () => {
+    const hits = await fake.listing(
+      "https://www.youtube.com/results?search_query=gta&sp=EgIwAQ%253D%253D",
+      20
+    )
+    expect(hits.map((hit) => hit.videoId)).toEqual([
+      "yt-cc-1",
+      "yt-cc-2",
+      "yt-cc-3",
+    ])
+    expect(hits.every((hit) => hit.durationMs === 20_000)).toBe(true)
+  })
+
+  it("lists official hits otherwise", async () => {
+    const hits = await fake.listing(
+      "https://www.youtube.com/@RockstarGames/search?query=gta",
+      20
+    )
+    expect(hits.map((hit) => hit.videoId)).toEqual([
+      "yt-official-1",
+      "yt-official-2",
+    ])
+  })
+
+  it("gives CC videos the CC licence and official ones the channel handle", async () => {
+    expect(await fake.details("yt-cc-2")).toMatchObject({
+      license: "Creative Commons Attribution license (reuse allowed)",
+    })
+    expect(await fake.details("yt-official-1")).toMatchObject({
+      license: null,
+      channelHandle: "@RockstarGames",
+    })
+  })
+
+  it("describes one 5×5 storyboard sheet covering 20 s", async () => {
+    expect((await fake.details("yt-cc-1")).storyboard).toEqual({
+      width: 160,
+      height: 90,
+      columns: 5,
+      rows: 5,
+      sheets: [
+        { url: "https://i.ytimg.com/sb/fake/0.jpg", durationMs: 20_000 },
+      ],
+    })
+  })
+
+  it("fetches an 800×450 JPEG", async () => {
+    expect(await fake.fetchImage("https://i.ytimg.com/sb/fake/0.jpg")).toBe(
+      await fakeJpeg(800, 450)
+    )
+  })
+
+  it("copies the fake file for a section, from its start", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "fake-section-"))
+    try {
+      const source = path.join(dir, "fake.mp4")
+      await writeFile(source, "video")
+      const section = await new FakeDownloader(source).downloadSection({
+        videoId: "yt-cc-1",
+        startMs: 4_000,
+        endMs: 9_000,
+        dir: path.join(dir, "out"),
+      })
+      expect(section.offsetMs).toBe(0)
+      expect(await readFile(section.file, "utf8")).toBe("video")
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 })
 

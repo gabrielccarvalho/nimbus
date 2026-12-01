@@ -11,6 +11,7 @@ import type { Logger } from "@/lib/logger"
 import { storageKeys, type StorageAdapter } from "@/lib/storage"
 import type { UploadedPart } from "@/lib/storage/types"
 
+import { FOOTAGE } from "../footage/config"
 import { runFfmpeg } from "../render/ffmpeg-runner"
 import { isRelayHost, startRelayProxy } from "../relay/proxy"
 import {
@@ -24,15 +25,26 @@ import type {
   DownloadProgress,
   Downloader,
   SearchHit,
+  SectionFile,
+  SectionInput,
+  VideoDetails,
   VideoInfo,
 } from "./downloader"
 import { isYouTubeUrl } from "./url"
-import { YtDlpDownloader, type YtDlpOptions } from "./yt-dlp"
+import {
+  IMAGE_MAX_BYTES,
+  imageRefused,
+  imageUrl,
+  watchUrl,
+  YtDlpDownloader,
+  type YtDlpOptions,
+} from "./yt-dlp"
 import type { ResolvedFormat } from "./yt-dlp-parse"
 
 export { RELAY_UNAVAILABLE } from "../relay/session"
 
 type Upload = {
+  index: number
   key: string
   uploadId: string
   partSize: number
@@ -56,10 +68,16 @@ const REQUEST_MARGIN_MS = 30_000
 
 const YOUTUBE_HOME = "https://www.youtube.com/"
 
+// Relayed media travels as transfer tasks, which can't take
+// --download-sections, so footage moves a whole video-only file.
+const FOOTAGE_RELAY_FORMAT = "bv*[height<=720][vcodec^=avc1]/bv*[height<=720]"
+
 export class RelayDownloader implements Downloader {
   readonly id = "relay"
 
   private readonly timing: RelayTiming
+  private streams = 0
+  private readonly videos = new Map<string, Promise<string>>()
 
   constructor(
     private readonly options: {
@@ -170,15 +188,123 @@ export class RelayDownloader implements Downloader {
     }
   }
 
+  async listing(
+    url: string,
+    limit: number,
+    signal?: AbortSignal
+  ): Promise<SearchHit[]> {
+    const session = this.session(signal)
+    try {
+      return await this.throughProxy(session, (ytDlp) =>
+        ytDlp.listing(url, limit, session.signal)
+      )
+    } catch (error) {
+      throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
+  async details(videoId: string, signal?: AbortSignal): Promise<VideoDetails> {
+    const session = this.session(signal)
+    try {
+      return await this.throughProxy(session, (ytDlp) =>
+        ytDlp.details(videoId, session.signal)
+      )
+    } catch (error) {
+      throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
+  async fetchImage(url: string, signal?: AbortSignal): Promise<Buffer> {
+    const target = imageUrl(url)
+    const session = this.session(signal)
+    try {
+      const response = await session.fetch({
+        method: "GET",
+        url: target,
+        headers: {},
+        body: null,
+      })
+      const contentType = Object.entries(response.headers).find(
+        ([name]) => name.toLowerCase() === "content-type"
+      )?.[1]
+      if (
+        response.status < 200 ||
+        response.status > 299 ||
+        !contentType?.startsWith("image/") ||
+        response.body.length > Math.ceil(IMAGE_MAX_BYTES / 3) * 4
+      ) {
+        throw imageRefused()
+      }
+      const image = Buffer.from(response.body, "base64")
+      if (image.length === 0) throw imageRefused()
+      return image
+    } catch (error) {
+      throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
+  async downloadSection({
+    videoId,
+    dir,
+    signal,
+  }: SectionInput): Promise<SectionFile> {
+    let file = this.videos.get(videoId)
+    if (!file) {
+      file = this.wholeVideo(videoId, dir, signal)
+      this.videos.set(videoId, file)
+      file.catch(() => this.videos.delete(videoId))
+    }
+    return { file: await file, offsetMs: 0 }
+  }
+
+  private async wholeVideo(videoId: string, dir: string, signal?: AbortSignal) {
+    const url = watchUrl(videoId)
+    const session = this.session(signal)
+    try {
+      const formats = await this.throughProxy(session, (ytDlp) =>
+        ytDlp.resolve(url, session.signal, FOOTAGE_RELAY_FORMAT)
+      )
+      const [format] = formats
+      if (
+        formats.length !== 1 ||
+        !format!.video ||
+        !SOURCE_EXT.test(format!.ext)
+      ) {
+        throw new AppError(
+          "UNSUPPORTED_MEDIA",
+          "The downloaded video isn't in a supported format"
+        )
+      }
+      if (format!.bytes > FOOTAGE.youtubeMaxBytes) {
+        throw new AppError(
+          "TOO_LARGE",
+          "This YouTube video is too large to use"
+        )
+      }
+      const [stream] = await this.transferFormats(session, formats, dir)
+      const out = path.join(dir, `yt-${videoId}.${format!.ext}`)
+      await rename(stream!, out)
+      return out
+    } catch (error) {
+      throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
   // The streams and the merged file sit side by side until the merge ends.
   scratchBytes(approxBytes: number) {
     return 2 * approxBytes
   }
 
   async download(input: DownloadInput): Promise<string> {
-    const { storage } = this.options
     const session = this.session(input.signal, input.onWaiting)
-    const uploads: Upload[] = []
     try {
       const formats = await this.throughProxy(session, (ytDlp) =>
         ytDlp.resolve(input.url, session.signal)
@@ -191,28 +317,11 @@ export class RelayDownloader implements Downloader {
           "This video is larger than the upload limit"
         )
       }
-      for (const [index, format] of formats.entries()) {
-        uploads.push(await this.open(index, format))
-      }
-      await this.transfer(
+      const files = await this.transferFormats(
         session,
-        uploads,
-        transferProgress(total, input.onProgress)
-      )
-      await mkdir(input.dir, { recursive: true })
-      // Read straight into the job's dir: the S3 media cache would keep a
-      // second copy of each stream around.
-      const files = await Promise.all(
-        uploads.map(async (upload, index) => {
-          const file = path.join(
-            input.dir,
-            `stream-${index}.${upload.format.ext}`
-          )
-          await pipeline(storage.read(upload.key), createWriteStream(file), {
-            signal: session.signal,
-          })
-          return file
-        })
+        formats,
+        input.dir,
+        input.onProgress
       )
       if (files.length === 1) {
         await rename(files[0]!, out)
@@ -229,19 +338,57 @@ export class RelayDownloader implements Downloader {
       }
       return out
     } catch (error) {
-      await Promise.allSettled(
-        uploads
-          .filter((upload) => !upload.completed)
-          .map((upload) => storage.abortUpload(upload.key, upload.uploadId))
-      )
       throw session.failure ?? error
+    } finally {
+      await session.close()
+    }
+  }
+
+  private async transferFormats(
+    session: RelaySession,
+    formats: ResolvedFormat[],
+    dir: string,
+    onProgress?: (progress: DownloadProgress) => void
+  ) {
+    const { storage } = this.options
+    const uploads: Upload[] = []
+    const files: string[] = []
+    try {
+      for (const format of formats) {
+        uploads.push(await this.open(this.streams++, format))
+      }
+      const total = formats.reduce((sum, format) => sum + format.bytes, 0)
+      await this.transfer(session, uploads, transferProgress(total, onProgress))
+      await mkdir(dir, { recursive: true })
+      // Read straight into the job's dir: the S3 media cache would keep a
+      // second copy of each stream around.
+      return await Promise.all(
+        uploads.map(async (upload) => {
+          const file = path.join(
+            dir,
+            `stream-${upload.index}.${upload.format.ext}`
+          )
+          files.push(file)
+          await pipeline(storage.read(upload.key), createWriteStream(file), {
+            signal: session.signal,
+          })
+          return file
+        })
+      )
+    } catch (error) {
+      await Promise.allSettled([
+        ...uploads
+          .filter((upload) => !upload.completed)
+          .map((upload) => storage.abortUpload(upload.key, upload.uploadId)),
+        ...files.map((file) => rm(file, { force: true })),
+      ])
+      throw error
     } finally {
       await Promise.allSettled(
         uploads
           .filter((upload) => upload.completed)
           .map((upload) => storage.remove(upload.key))
       )
-      await session.close()
     }
   }
 
@@ -260,6 +407,7 @@ export class RelayDownloader implements Downloader {
     }
     const { uploadId, partSize, partCount } = target
     return {
+      index,
       key,
       uploadId,
       partSize,
@@ -455,6 +603,30 @@ export class FallbackDownloader implements Downloader {
       downloader.captions(videoId, language, dir, signal)
     )
   }
+
+  listing(url: string, limit: number, signal?: AbortSignal) {
+    return this.attempt(YOUTUBE_HOME, (downloader) =>
+      downloader.listing(url, limit, signal)
+    )
+  }
+
+  details(videoId: string, signal?: AbortSignal) {
+    return this.attempt(YOUTUBE_HOME, (downloader) =>
+      downloader.details(videoId, signal)
+    )
+  }
+
+  fetchImage(url: string, signal?: AbortSignal) {
+    return this.attempt(YOUTUBE_HOME, (downloader) =>
+      downloader.fetchImage(url, signal)
+    )
+  }
+
+  downloadSection(input: SectionInput) {
+    return this.attempt(YOUTUBE_HOME, (downloader) =>
+      downloader.downloadSection(input)
+    )
+  }
 }
 
 export class UnavailableRelay implements Downloader {
@@ -473,6 +645,22 @@ export class UnavailableRelay implements Downloader {
   }
 
   async captions(): Promise<string | null> {
+    throw relayUnavailable()
+  }
+
+  async listing(): Promise<SearchHit[]> {
+    throw relayUnavailable()
+  }
+
+  async details(): Promise<VideoDetails> {
+    throw relayUnavailable()
+  }
+
+  async fetchImage(): Promise<Buffer> {
+    throw relayUnavailable()
+  }
+
+  async downloadSection(): Promise<SectionFile> {
     throw relayUnavailable()
   }
 }

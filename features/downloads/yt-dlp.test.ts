@@ -5,7 +5,7 @@ import path from "node:path"
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { parseSearch, vttText } from "./yt-dlp-parse"
+import { parseDetails, parseSearch, vttText } from "./yt-dlp-parse"
 
 vi.mock("server-only", () => ({}))
 
@@ -24,10 +24,12 @@ case "$*" in
   *--cookies*blocked*) echo "ERROR: [youtube] blocked: Requested format is not available. Use --list-formats for a list of available formats" >&2; exit 1 ;;
   *blocked*) echo "ERROR: [youtube] blocked: Sign in to confirm you're not a bot" >&2; exit 1 ;;
   *--cookies*) echo "ERROR: [youtube] abc: Requested format is not available. Use --list-formats for a list of available formats" >&2; exit 1 ;;
+  *--playlist-end*) cat "$SEARCH_FIXTURE" ;;
   *ytsearch*) echo '{"_type":"playlist","entries":[{"id":"abcdefghijk","title":"Hit","channel_id":"UCabc","channel":"Chan","duration":61.5,"view_count":7}]}' ;;
   *--write-subs*nosubs*) ;;
   *--write-subs*) out=""; prev=""; for a in "$@"; do [ "$prev" = "--paths" ] && out="$a"; prev="$a"; done; printf 'WEBVTT\\n\\n00:00:01.000 --> 00:00:02.000\\nhi <c>there</c>\\n' > "$out/captions.en.vtt" ;;
   *--print*) echo '[{"url":"https://rr1.googlevideo.com/v?itag=18","filesize":10,"vcodec":"avc1","acodec":"mp4a","ext":"mp4","protocol":"https"}]'; echo '{}' ;;
+  *--download-sections*) out=""; prev=""; for a in "$@"; do [ "$prev" = "--paths" ] && out="$a"; prev="$a"; done; : > "$out/section-abc-61000.mp4" ;;
   *--format*) out=""; prev=""; for a in "$@"; do [ "$prev" = "--paths" ] && out="$a"; prev="$a"; done; : > "$out/source.mp4" ;;
   *) echo '{"id":"abc","title":"Clip","duration":60}' ;;
 esac
@@ -39,6 +41,10 @@ beforeEach(async () => {
   await writeFile(path.join(dir, "yt-dlp"), STUB)
   await chmod(path.join(dir, "yt-dlp"), 0o755)
   vi.stubEnv("CALLS", calls)
+  vi.stubEnv(
+    "SEARCH_FIXTURE",
+    path.join(import.meta.dirname, "__fixtures__", "ytsearch.json")
+  )
 })
 
 afterEach(async () => {
@@ -165,6 +171,217 @@ describe("YtDlpDownloader", () => {
     expect(
       await downloader().captions("nosubs", "en", path.join(dir, "captions"))
     ).toBeNull()
+  })
+
+  it("lists a search results URL as hits", async () => {
+    const url =
+      "https://www.youtube.com/results?search_query=gta+6&sp=EgIwAQ%253D%253D"
+    const hits = await downloader().listing(url, 20)
+
+    expect(hits).toEqual(parseSearch(readFixture("ytsearch.json")))
+    const [line] = (await readFile(calls, "utf8")).trim().split("\n")
+    expect(line).toContain(
+      `--flat-playlist --dump-single-json --skip-download --playlist-end 20 ${url}`
+    )
+  })
+
+  it("lists only YouTube pages", async () => {
+    await expect(
+      downloader().listing("https://example.com/results", 20)
+    ).rejects.toThrow("YouTube sent a link we won't open")
+    await expect(
+      downloader().listing("--exec=rm https://www.youtube.com/", 20)
+    ).rejects.toThrow("YouTube sent a link we won't open")
+  })
+
+  it("reads a video's details from its watch page", async () => {
+    const details = await downloader().details("abc")
+
+    expect(details).toMatchObject({ videoId: "abc", title: "Clip" })
+    const [line] = (await readFile(calls, "utf8")).trim().split("\n")
+    expect(line).toContain(
+      "--dump-single-json --skip-download https://www.youtube.com/watch?v=abc"
+    )
+  })
+
+  it("refuses a video id that isn't one", async () => {
+    await expect(downloader().details("../etc")).rejects.toThrow(
+      "YouTube sent a link we won't open"
+    )
+    await expect(
+      downloader().downloadSection({
+        videoId: "-x",
+        startMs: 0,
+        endMs: 1000,
+        dir,
+      })
+    ).rejects.toThrow("YouTube sent a link we won't open")
+  })
+
+  it("downloads only the section, video only, accurate at the cut", async () => {
+    const section = await downloader().downloadSection({
+      videoId: "abc",
+      startMs: 61_000,
+      endMs: 67_500,
+      dir,
+    })
+
+    expect(section).toEqual({
+      file: path.join(dir, "section-abc-61000.mp4"),
+      offsetMs: 61_000,
+    })
+    const [line] = (await readFile(calls, "utf8")).trim().split("\n")
+    const args = line!.split(" ")
+    expect(args).toEqual(
+      expect.arrayContaining([
+        "--format",
+        "bv*[height<=1080][vcodec^=avc1]/bv*[height<=1080]",
+        "--download-sections",
+        "*61.000-67.500",
+        "--force-keyframes-at-cuts",
+      ])
+    )
+    expect(args.at(-1)).toBe("https://www.youtube.com/watch?v=abc")
+  })
+})
+
+describe("YtDlpDownloader.fetchImage", () => {
+  const SHEET = "https://i.ytimg.com/sb/abc/storyboard3_L2/M0.jpg?sigh=x"
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  function serve(
+    body: Uint8Array<ArrayBuffer>,
+    headers: Record<string, string>
+  ) {
+    const fetch = vi.fn(async () => new Response(body, { headers }))
+    vi.stubGlobal("fetch", fetch)
+    return fetch
+  }
+
+  it("fetches a storyboard sheet", async () => {
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9])
+    const fetch = serve(jpeg, { "content-type": "image/jpeg" })
+
+    expect(await downloader().fetchImage(SHEET)).toEqual(Buffer.from(jpeg))
+    expect(fetch).toHaveBeenCalledWith(SHEET, expect.anything())
+  })
+
+  it.each([
+    "https://example.com/sb/abc/M0.jpg",
+    "https://i.ytimg.com.evil.com/sb/abc/M0.jpg",
+    "http://i.ytimg.com/sb/abc/M0.jpg",
+    "https://www.youtube.com/watch?v=abc",
+  ])("never fetches %s", async (url) => {
+    const fetch = serve(new Uint8Array([1]), { "content-type": "image/jpeg" })
+
+    await expect(downloader().fetchImage(url)).rejects.toThrow(
+      "YouTube sent a link we won't open"
+    )
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it("refuses an answer that isn't an image", async () => {
+    serve(new TextEncoder().encode("<html>"), { "content-type": "text/html" })
+
+    await expect(downloader().fetchImage(SHEET)).rejects.toThrow(
+      "YouTube sent an image we can't use"
+    )
+  })
+
+  it("stops reading an image past 5 MB", async () => {
+    serve(new Uint8Array(5 * 1024 ** 2 + 1), { "content-type": "image/jpeg" })
+
+    await expect(downloader().fetchImage(SHEET)).rejects.toThrow(
+      "YouTube sent an image we can't use"
+    )
+  })
+})
+
+describe("parseDetails", () => {
+  it("parses a video's licence, channel and its largest storyboard up to 320 wide", () => {
+    expect(parseDetails(readFixture("details-storyboard.json"))).toMatchObject({
+      license: "Creative Commons Attribution license (reuse allowed)",
+      channelHandle: "@RockstarGames",
+      storyboard: {
+        width: 160,
+        height: 90,
+        columns: 5,
+        rows: 5,
+        sheets: expect.arrayContaining([
+          {
+            url: expect.stringMatching(/^https:\/\/i\.ytimg\.com\//),
+            durationMs: 50_000,
+          },
+        ]),
+      },
+    })
+  })
+
+  it("reads the video and channel fields", () => {
+    const details = parseDetails(readFixture("details-storyboard.json"))
+    expect(details).toMatchObject({
+      videoId: "QdBZY2fkU-0",
+      title: "Grand Theft Auto VI Trailer 1",
+      durationMs: 120_000,
+      channelId: "UC6VcWc1rAoWdBCM0JxrRQ3A",
+      channelTitle: "Rockstar Games",
+    })
+    expect(details.storyboard?.sheets.map((sheet) => sheet.durationMs)).toEqual(
+      [50_000, 50_000, 20_000]
+    )
+  })
+
+  it("skips storyboards wider than 320 and sheets off ytimg.com", () => {
+    const storyboard = (width: number, url: string) => ({
+      format_note: "storyboard",
+      width,
+      height: (width * 9) / 16,
+      columns: 3,
+      rows: 3,
+      fragments: [{ url, duration: 10 }],
+    })
+    const details = parseDetails(
+      JSON.stringify({
+        id: "abc",
+        formats: [
+          storyboard(160, "https://i.ytimg.com/sb/abc/L2/M0.jpg"),
+          storyboard(160, "https://evil.example/sb/abc/L2/M1.jpg"),
+          storyboard(480, "https://i.ytimg.com/sb/abc/L4/M0.jpg"),
+        ],
+      })
+    )
+    expect(details.storyboard).toEqual({
+      width: 160,
+      height: 90,
+      columns: 3,
+      rows: 3,
+      sheets: [
+        { url: "https://i.ytimg.com/sb/abc/L2/M0.jpg", durationMs: 10_000 },
+      ],
+    })
+  })
+
+  it("has no storyboard, licence or handle when YouTube gives none", () => {
+    expect(parseDetails(JSON.stringify({ id: "abc", title: "t" }))).toEqual({
+      videoId: "abc",
+      title: "t",
+      durationMs: null,
+      channelId: null,
+      channelHandle: null,
+      channelTitle: null,
+      license: null,
+      storyboard: null,
+    })
+  })
+
+  it("rejects output that isn't a video", () => {
+    expect(() => parseDetails("nope")).toThrow(/unreadable/)
+    expect(() => parseDetails(JSON.stringify({ title: "no id" }))).toThrow(
+      /unreadable/
+    )
   })
 })
 

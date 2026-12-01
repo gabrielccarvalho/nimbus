@@ -14,7 +14,12 @@ import { FallbackDownloader, RelayDownloader, UnavailableRelay } from "./relay"
 import { YtDlpDownloader } from "./yt-dlp"
 
 export function getDownloader(
-  options: { relayUserId?: string | null; jobId?: string; logger?: Logger } = {}
+  options: {
+    relayUserId?: string | null
+    jobId?: string
+    logger?: Logger
+    firstPickupMs?: number
+  } = {}
 ): Downloader {
   const env = getEnv()
   if (env.DOWNLOADER === "fake")
@@ -47,6 +52,7 @@ export function getDownloader(
         ytDlp: { binary: env.YTDLP_PATH, ffmpeg: env.FFMPEG_PATH },
         storage: getStorage(),
         logger: options.logger,
+        firstPickupMs: options.firstPickupMs,
       })
     : new UnavailableRelay()
   return new FallbackDownloader(direct, relay, mode)

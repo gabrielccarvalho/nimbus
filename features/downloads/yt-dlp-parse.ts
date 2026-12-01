@@ -2,7 +2,13 @@ import type { DownloadProgress } from "./downloader"
 import { AppError } from "@/lib/errors"
 
 import type { AudiencePoint } from "../analysis/schema"
-import type { SearchHit, VideoInfo } from "./downloader"
+import type {
+  SearchHit,
+  Storyboard,
+  VideoDetails,
+  VideoInfo,
+} from "./downloader"
+import { isYouTubeImageUrl } from "./url"
 
 export const PROGRESS_PREFIX = "progress"
 export const PROGRESS_TEMPLATE = `download:${PROGRESS_PREFIX} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s %(progress.speed)s %(progress.eta)s`
@@ -77,6 +83,86 @@ export function parseSearch(stdout: string): SearchHit[] {
       },
     ]
   })
+}
+
+const STORYBOARD_MAX_WIDTH = 320
+
+export function parseDetails(json: string): VideoDetails {
+  let raw: Record<string, unknown> | null
+  try {
+    raw = JSON.parse(json) as Record<string, unknown> | null
+  } catch {
+    raw = null
+  }
+  if (typeof raw?.id !== "string") {
+    throw new AppError("EXTERNAL", "yt-dlp returned unreadable video details")
+  }
+  const text = (value: unknown) =>
+    typeof value === "string" && value.trim() ? value.trim() : null
+  const duration =
+    typeof raw.duration === "number" &&
+    Number.isFinite(raw.duration) &&
+    raw.duration > 0
+      ? Math.round(raw.duration * 1000)
+      : null
+  const handle = text(raw.uploader_id)
+  return {
+    videoId: raw.id,
+    title: text(raw.title) ?? "",
+    durationMs: duration,
+    channelId: text(raw.channel_id),
+    channelHandle: handle?.startsWith("@") ? handle : null,
+    channelTitle: text(raw.channel) ?? text(raw.uploader),
+    license: text(raw.license),
+    storyboard: parseStoryboard(raw.formats),
+  }
+}
+
+// A sheet off ytimg.com drops its whole storyboard: the sheets' times add up.
+function parseStoryboard(formats: unknown): Storyboard | null {
+  if (!Array.isArray(formats)) return null
+  const size = (value: unknown) =>
+    typeof value === "number" && Number.isInteger(value) && value > 0
+      ? value
+      : null
+  let best: Storyboard | null = null
+  for (const format of formats) {
+    if (typeof format !== "object" || format === null) continue
+    const { format_note, fragments, ...fields } = format as Record<
+      string,
+      unknown
+    >
+    const width = size(fields.width)
+    const height = size(fields.height)
+    const columns = size(fields.columns)
+    const rows = size(fields.rows)
+    if (
+      format_note !== "storyboard" ||
+      !Array.isArray(fragments) ||
+      !width ||
+      !height ||
+      !columns ||
+      !rows ||
+      width > STORYBOARD_MAX_WIDTH ||
+      (best && width <= best.width)
+    ) {
+      continue
+    }
+    const sheets = fragments.flatMap((fragment: unknown) => {
+      const { url, duration } = (fragment ?? {}) as Record<string, unknown>
+      return typeof url === "string" &&
+        isYouTubeImageUrl(url) &&
+        typeof duration === "number" &&
+        Number.isFinite(duration) &&
+        duration > 0
+        ? [{ url, durationMs: Math.round(duration * 1000) }]
+        : []
+    })
+    if (sheets.length > 0 && sheets.length === fragments.length) {
+      best = { width, height, columns, rows, sheets }
+    }
+  }
+  return best
 }
 
 const CUE_TIMING = /^((?:\d+:)?\d{2}:\d{2}\.\d{3})\s+-->/

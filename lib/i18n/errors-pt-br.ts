@@ -128,6 +128,12 @@ const downloads: Record<string, string> = {
     "O vídeo baixado não está em um formato compatível",
   "yt-dlp returned unreadable video details":
     "O yt-dlp retornou dados do vídeo ilegíveis",
+  "YouTube sent a link we won't open":
+    "O YouTube enviou um link que não vamos abrir",
+  "YouTube sent an image we can't use":
+    "O YouTube enviou uma imagem que não podemos usar",
+  "This YouTube video is too large to use":
+    "Este vídeo do YouTube é grande demais para usar",
   "YouTube still wants a sign-in to confirm this isn't a bot. Sign in to YouTube in the browser set in YTDLP_COOKIES_FROM_BROWSER (or refresh YTDLP_COOKIES) and try again.":
     "O YouTube ainda pede login para confirmar que não é um robô. Entre no YouTube no navegador definido em YTDLP_COOKIES_FROM_BROWSER (ou atualize YTDLP_COOKIES) e tente de novo.",
   "YouTube wants a sign-in to confirm this isn't a bot. Set YTDLP_COOKIES_FROM_BROWSER to a browser you're signed in to (dia, chrome, safari, firefox, ...) in .env.local, restart, and try again.":
