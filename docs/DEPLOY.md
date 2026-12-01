@@ -11,7 +11,7 @@ You need:
 - A Cloudflare R2 (or AWS S3) bucket and an access key that can read, write, list and delete in it.
 - Vercel CLI 65.2 or newer if you validate `vercel.json` locally. Older CLIs don't know `daemons` with `livenessProbe`.
 
-`vercel.json` already declares the worker: built from `Dockerfile.worker`, linux/amd64, sized for Hobby: 2Gi and no instances in `iad1` until you scale it up (see [Running the worker](#running-the-worker)), `terminationGracePeriodSeconds: 600`, liveness on `GET /healthz` port 8787. Change `iad1` to the region nearest your database. On Pro, set `"instances": { "iad1": 1 }` and `"memory": "8Gi"` so the worker is always on (ADR-0094). The build migrates the database only when `VERCEL_ENV=production`, then fetches the MediaPipe assets (`pnpm setup:vision`) and runs `next build`.
+`vercel.json` already declares the worker: built from `Dockerfile.worker`, linux/amd64, sized for Hobby: 2Gi and no instances in `iad1` until you scale it up (see [Running the worker](#running-the-worker)), `terminationGracePeriodSeconds: 600`, liveness on `GET /healthz` port 8787. Change `iad1` to the region nearest your database. On Pro, set `"instances": { "iad1": 1 }` and `"memory": "8Gi"` so the worker is always on (ADR-0094). The build migrates the database only when `VERCEL_ENV=production`, then fetches the MediaPipe assets (`pnpm setup:vision`) and the CJK caption fonts (`pnpm fonts:cjk`, about 18 MB from GitHub, checked against pinned SHA-256s) and runs `next build`. `Dockerfile.worker` and `Dockerfile.web` run `pnpm fonts:cjk` too, so a build fails if the files can't be fetched or don't match.
 
 ### Bucket CORS
 

@@ -141,6 +141,7 @@ function renderEditor(
       trendingMusic={Promise.resolve({ status: "no_channel" })}
       loudness={null}
       narration={null}
+      language="en"
       {...props}
     />
   )

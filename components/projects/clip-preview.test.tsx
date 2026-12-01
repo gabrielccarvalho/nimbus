@@ -6,7 +6,7 @@ import {
   VideoPlayerProvider,
   VideoPlayerVideo,
 } from "@/components/ui/video-player"
-import { resolveCaptionStyle } from "@/features/captions/styles"
+import { resolveCaptionStyle, SCRIPT_FONTS } from "@/features/captions/styles"
 import type { Effect } from "@/features/effects/schema"
 import { FRAMES } from "@/features/layout/geometry"
 import { FILL_LAYOUT, type LayoutInput } from "@/features/layout/schema"
@@ -64,7 +64,8 @@ afterEach(() => {
 
 function renderAt(
   ms: number,
-  overlays?: React.ComponentProps<typeof ClipPreview>["overlays"]
+  overlays?: React.ComponentProps<typeof ClipPreview>["overlays"],
+  language?: string
 ) {
   time = ms / 1000
   const { container } = render(
@@ -78,6 +79,7 @@ function renderAt(
         captionStyle={captionStyle}
         captionsEnabled={false}
         overlays={overlays}
+        language={language}
       />
     </VideoPlayerProvider>
   )
@@ -129,6 +131,13 @@ describe("ClipPreview texts", () => {
     renderAt(2500, [...texts])
     expect(screen.getByText("Wait for it")).toBeInTheDocument()
     expect(screen.getByText("Now")).toBeInTheDocument()
+  })
+
+  it("draws a Japanese video's text in the font the render burns", () => {
+    renderAt(2500, [...texts], "ja")
+    expect(screen.getByText("Now").style.fontFamily).toBe(
+      SCRIPT_FONTS.ja.cssFontFamily
+    )
   })
 
   it("hides a text once its time is up", () => {

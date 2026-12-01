@@ -45,6 +45,8 @@ Sites change often; if imports start failing, `brew upgrade yt-dlp` first.
 
 Oxanium and Nunito Sans are bundled. Pricedown is licensed by Typodermic for desktop use only, so it isn't in the repo: download it from typodermicfonts.com and copy `Pricedown Bl.otf` to `assets/fonts/Pricedown-Black.otf`. Until then it shows as "Not installed" in the font picker.
 
+Japanese, Korean and Chinese captions need Noto Sans CJK, which is too big to commit: run `pnpm fonts:cjk` once to download `NotoSansJP-Bold.otf`, `NotoSansKR-Bold.otf` and `NotoSansSC-Bold.otf` (OFL 1.1, about 18 MB) into `assets/fonts`. Without them those videos refuse to render with captions or text, and `pnpm run doctor` warns.
+
 ## Setup
 
 ```sh
@@ -53,6 +55,7 @@ cp .env.example .env.local   # then edit
 docker compose up -d db      # Postgres 17 on localhost:5442
 pnpm db:migrate
 pnpm run setup:vision        # copies MediaPipe WASM and downloads the face model into public/vendor
+pnpm fonts:cjk               # downloads the Japanese, Korean and Chinese caption fonts into assets/fonts
 pnpm run doctor              # checks ffmpeg, libass, libx264, env, Postgres, data dir
 pnpm dev                     # starts the database, migrates, then Next on :3000 + the worker
 ```

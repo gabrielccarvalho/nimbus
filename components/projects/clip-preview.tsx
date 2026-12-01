@@ -46,6 +46,7 @@ export function ClipPreview({
   startMs,
   captionStyle,
   captionsEnabled,
+  language,
   onBaselineChange,
   overlays = [],
   className,
@@ -57,6 +58,7 @@ export function ClipPreview({
   startMs: number
   captionStyle: CaptionStyle
   captionsEnabled: boolean
+  language?: string | null
   onBaselineChange?: (lane: number, baseline: number) => void
   overlays?: readonly TextOverlay[]
   className?: string
@@ -65,7 +67,7 @@ export function ClipPreview({
   const { currentMs } = useVideoPlayer()
   const placeable = captionsEnabled && Boolean(onBaselineChange)
   const clipMs = currentMs - startMs
-  const style = cssCaptionStyle(captionStyle)
+  const style = cssCaptionStyle(captionStyle, language)
   return (
     <CaptionPreview
       role={placeable ? "group" : "img"}

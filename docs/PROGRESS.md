@@ -665,7 +665,8 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Fetch progress names the source being fetched
 - [x] The stills phase label shows when only title cards are made
 - [ ] The first moments before scene 1 have no shot (compose, step 5)
-- [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
+- [x] ja/ko/zh captions and on-screen text burn in Noto Sans CJK, fetched by `pnpm fonts:cjk` and pinned (ADR-0120)
+- [ ] ja/ko/zh title cards need the CJK font too; Hangul advances 0.92 em in Noto Sans KR, not 1 em
 - [x] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds; an empty file or a pick under half its slot is dropped
 - [x] Pin stock file links to the provider's hosts (https, no userinfo, no port)
 - [ ] Hide or refuse "research again" once an AI video has used its 3 Gos, so nobody pays research and a script for a Go that will be refused

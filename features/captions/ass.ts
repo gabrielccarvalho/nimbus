@@ -6,7 +6,12 @@ import {
 } from "./overlay"
 import { FRAMES } from "../layout/geometry"
 import type { CaptionLane, CaptionPage } from "./pages"
-import { assColor, CAPTION_FONTS, type CaptionStyle } from "./styles"
+import {
+  assColor,
+  captionFace,
+  scriptFontFor,
+  type CaptionStyle,
+} from "./styles"
 
 export function assTime(ms: number) {
   const cs = Math.max(0, Math.round(ms / 10))
@@ -62,13 +67,18 @@ export function buildAss({
   overlays = [],
   width = FRAMES.vertical.width,
   height = FRAMES.vertical.height,
+  language,
 }: {
   lanes: readonly CaptionLane[]
   style: CaptionStyle
   overlays?: readonly AssOverlay[]
   width?: number
   height?: number
+  language?: string | null
 }) {
+  const { fontFamily } = captionFace(style, language)
+  // Requests the bold weight so a host's regular cut of the same family can't win.
+  const bold = scriptFontFor(language) ? -1 : 0
   const borderStyle = style.box ? 3 : 1
   const outlineColor = style.box
     ? assColor(style.outlineColor, 0.75)
@@ -84,10 +94,10 @@ export function buildAss({
     "",
     "[V4+ Styles]",
     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    `Style: Caption,${CAPTION_FONTS[style.font].fontFamily},${style.fontSize},${assColor(style.text)},${assColor(style.highlightColor)},${outlineColor},${assColor(style.outlineColor, 0.6)},0,0,0,0,100,100,0,0,${borderStyle},${style.outline},${style.shadow},2,60,60,0,1`,
+    `Style: Caption,${fontFamily},${style.fontSize},${assColor(style.text)},${assColor(style.highlightColor)},${outlineColor},${assColor(style.outlineColor, 0.6)},${bold},0,0,0,100,100,0,0,${borderStyle},${style.outline},${style.shadow},2,60,60,0,1`,
     ...(overlays.length > 0
       ? [
-          `Style: Title,${CAPTION_FONTS[style.font].fontFamily},${overlayFontSize(style)},${assColor("background")},${assColor("background")},${assColor("foreground")},${assColor("foreground", 0.6)},-1,0,0,0,100,100,0,0,1,8,0,8,${OVERLAY_MARGIN_X},${OVERLAY_MARGIN_X},${OVERLAY_TOP_Y},1`,
+          `Style: Title,${fontFamily},${overlayFontSize(style)},${assColor("background")},${assColor("background")},${assColor("foreground")},${assColor("foreground", 0.6)},-1,0,0,0,100,100,0,0,1,8,0,8,${OVERLAY_MARGIN_X},${OVERLAY_MARGIN_X},${OVERLAY_TOP_Y},1`,
         ]
       : []),
     "",

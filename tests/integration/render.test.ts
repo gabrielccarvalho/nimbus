@@ -38,7 +38,8 @@ import {
   startEditRender,
 } from "@/features/render/service"
 import { transcriptRepository } from "@/features/transcription/repository"
-import { jobs, musicTracks, projects, user } from "@/lib/db/schema"
+import * as fonts from "@/features/render/fonts"
+import { jobs, musicTracks, projects, transcripts, user } from "@/lib/db/schema"
 import { getEnv } from "@/lib/env"
 import * as capabilities from "@/lib/media/capabilities"
 import { getStorage, storageKeys } from "@/lib/storage"
@@ -478,6 +479,10 @@ describe("render_clip from 4:3", () => {
 })
 
 describe("render_edit", () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   it.runIf(hasLibass)(
     "cuts long silences out of the horizontal edit",
     async () => {
@@ -501,7 +506,33 @@ describe("render_edit", () => {
       )
     }
   )
+
+  it("refuses Japanese captions without the Japanese font", async () => {
+    const { projectId } = await readyProject(true)
+    await speakJapanese(projectId)
+    vi.spyOn(fonts, "scriptFontInstalled").mockReturnValue(false)
+    await startEditRender(env.db, projectId)
+    await env.db
+      .update(jobs)
+      .set({ maxAttempts: 1 })
+      .where(eq(jobs.type, "render_edit"))
+    await runJobs(env.db, ["render_edit"])
+    const [job] = await env.db
+      .select()
+      .from(jobs)
+      .where(eq(jobs.type, "render_edit"))
+    expect(job).toMatchObject({
+      status: "failed",
+      error: fonts.SCRIPT_FONT_MISSING_MESSAGE,
+    })
+  })
 })
+
+const speakJapanese = (projectId: string) =>
+  env.db
+    .update(transcripts)
+    .set({ language: "ja" })
+    .where(eq(transcripts.projectId, projectId))
 
 function bandLevelDb(
   file: string,
@@ -769,6 +800,18 @@ describe("render_clip with music and on-screen text", () => {
     const { clip: failed, thrown } = await renderClip(projectId, clip.id, {
       textOverlays: title,
     })
+    expect(thrown).toMatchObject({ code: "DEPENDENCY_MISSING", message })
+    expect(failed).toMatchObject({ status: "failed", error: message })
+  })
+
+  it("fails on-screen text in a Japanese recording without the Japanese font", async () => {
+    const { projectId, clip } = await musicProject()
+    await speakJapanese(projectId)
+    vi.spyOn(fonts, "scriptFontInstalled").mockReturnValue(false)
+    const { clip: failed, thrown } = await renderClip(projectId, clip.id, {
+      textOverlays: title,
+    })
+    const message = fonts.SCRIPT_FONT_MISSING_MESSAGE
     expect(thrown).toMatchObject({ code: "DEPENDENCY_MISSING", message })
     expect(failed).toMatchObject({ status: "failed", error: message })
   })

@@ -19,7 +19,11 @@ import {
   clipCaptionsEnabled,
   wordsInRange,
 } from "../../captions/pages"
-import { captionBaseline, resolveCaptionStyle } from "../../captions/styles"
+import {
+  captionBaseline,
+  resolveCaptionStyle,
+  scriptFontFor,
+} from "../../captions/styles"
 import {
   clipParts,
   isMultiSource,
@@ -46,7 +50,11 @@ import {
   seekFor,
   verticalGraph,
 } from "../../render/filtergraph"
-import { CAPTION_FONTS_DIR } from "../../render/fonts"
+import {
+  CAPTION_FONTS_DIR,
+  SCRIPT_FONT_MISSING_MESSAGE,
+  scriptFontInstalled,
+} from "../../render/fonts"
 import { SEGMENT_FPS, concatList, segmentArgs } from "../../render/segments"
 import { renderQualityCrf } from "../../settings/schema"
 import { recordUsage } from "../../accounts/usage"
@@ -131,6 +139,19 @@ export const renderClipStep: JobHandler = async ({
         : "This ffmpeg can't burn in on-screen text (no libass). Install one with libass or remove the text."
     )
   }
+  const transcript =
+    narration || !(captions || overlays.length > 0 || audioMix?.duck)
+      ? undefined
+      : await transcriptRepository(db).get(project.id)
+  const language =
+    project.kind === "ai" ? project.brief?.language : transcript?.language
+  if (
+    (captions || overlays.length > 0) &&
+    scriptFontFor(language) &&
+    !scriptFontInstalled(language)
+  ) {
+    throw new AppError("DEPENDENCY_MISSING", SCRIPT_FONT_MISSING_MESSAGE)
+  }
   const storage = getStorage()
   const inputs = [
     ...(footage?.values() ?? []),
@@ -152,7 +173,7 @@ export const renderClipStep: JobHandler = async ({
   const transcriptWords = narration
     ? narration.words
     : captions || audioMix?.duck
-      ? speakerTranscriptWords(await transcriptRepository(db).get(project.id))
+      ? speakerTranscriptWords(transcript)
       : []
   // A multi-source clip's transcript is already on the clip's own timeline.
   const words = footage
@@ -187,6 +208,7 @@ export const renderClipStep: JobHandler = async ({
         style,
         overlays,
         ...frame,
+        language,
       })
     )
     subtitles = {

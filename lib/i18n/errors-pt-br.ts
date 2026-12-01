@@ -212,6 +212,8 @@ const pipeline: Record<string, string> = {
     "Este ffmpeg não consegue embutir legendas (sem libass). Instale um com libass ou desative as legendas deste corte.",
   "This ffmpeg can't burn in on-screen text (no libass). Install one with libass or remove the text.":
     "Este ffmpeg não consegue embutir texto na tela (sem libass). Instale um com libass ou remova o texto.",
+  "This video needs the Japanese, Korean or Chinese caption font. Run pnpm fonts:cjk on the server.":
+    "Este vídeo precisa da fonte de legendas em japonês, coreano ou chinês. Rode pnpm fonts:cjk no servidor.",
   "Groq rejected the transcription key. Check it in Workspace settings.":
     "O Groq recusou a chave de transcrição. Confira nas configurações do espaço de trabalho.",
   "Could not reach Groq": "Não foi possível conectar ao Groq",

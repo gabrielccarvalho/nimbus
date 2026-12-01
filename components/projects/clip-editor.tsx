@@ -178,6 +178,7 @@ type ClipEditorProps = {
   trendingMusic: Promise<TrendingMusic>
   loudness: SourceLoudness | null
   narration: { url: string; durationMs: number } | null
+  language: string | null
 }
 
 export function ClipEditor(props: ClipEditorProps) {
@@ -221,6 +222,7 @@ function Editor({
   trendingMusic,
   loudness,
   narration,
+  language,
   editor: { edit, patch, undo, redo },
 }: ClipEditorProps & { editor: ReturnType<typeof useClipEdit> }) {
   const router = useRouter()
@@ -1015,6 +1017,7 @@ function Editor({
                   startMs={startMs}
                   captionStyle={style}
                   captionsEnabled={captionsEnabled}
+                  language={language}
                   overlays={textOverlays}
                   className={cn(
                     "mx-0 rounded-[18px] shadow-[0_30px_70px_-30px_rgb(0_0_0/0.9)]",

@@ -12,7 +12,7 @@ import { assertDiskSpace } from "@/lib/storage/disk"
 import { signalsRepository } from "../../analysis/repository"
 import { buildAss } from "../../captions/ass"
 import { buildCaptionPages, wordsInRange } from "../../captions/pages"
-import { resolveCaptionStyle } from "../../captions/styles"
+import { resolveCaptionStyle, scriptFontFor } from "../../captions/styles"
 import type { JobHandler } from "../../jobs/worker-loop"
 import { assetRepository, projectRepository } from "../../projects/repository"
 import { estimateRenderBytes } from "../../render/disk"
@@ -24,7 +24,11 @@ import {
   encoderPreference,
   renderArgs,
 } from "../../render/filtergraph"
-import { CAPTION_FONTS_DIR } from "../../render/fonts"
+import {
+  CAPTION_FONTS_DIR,
+  SCRIPT_FONT_MISSING_MESSAGE,
+  scriptFontInstalled,
+} from "../../render/fonts"
 import { renderQualityCrf } from "../../settings/schema"
 import { recordUsage } from "../../accounts/usage"
 import { getAppSettings } from "../../settings/service"
@@ -65,6 +69,16 @@ export const renderEditStep: JobHandler = async ({
       "This ffmpeg can't burn in captions (no libass). Install one with libass or turn captions off."
     )
   }
+  const transcript = captions
+    ? await transcriptRepository(db).get(project.id)
+    : undefined
+  if (
+    captions &&
+    scriptFontFor(transcript?.language) &&
+    !scriptFontInstalled(transcript?.language)
+  ) {
+    throw new AppError("DEPENDENCY_MISSING", SCRIPT_FONT_MISSING_MESSAGE)
+  }
   const outputMs = editedDuration(keep)
   const storage = getStorage()
   await assertDiskSpace(
@@ -84,11 +98,7 @@ export const renderEditStep: JobHandler = async ({
       outline: Math.max(2, Math.round(preset.outline * (height / 1920) * 1.3)),
     }
     const words = remapToEdit(
-      wordsInRange(
-        speakerTranscriptWords(await transcriptRepository(db).get(project.id)),
-        0,
-        durationMs
-      ),
+      wordsInRange(speakerTranscriptWords(transcript), 0, durationMs),
       keep
     )
     const pages = buildCaptionPages(words, outputMs, {
@@ -102,6 +112,7 @@ export const renderEditStep: JobHandler = async ({
         style,
         width,
         height,
+        language: transcript?.language,
       })
     )
     subtitles = {

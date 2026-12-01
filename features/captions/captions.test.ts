@@ -1,5 +1,8 @@
+import { readFile } from "node:fs/promises"
+
 import { describe, expect, it } from "vitest"
 
+import { FRAMES } from "../layout/geometry"
 import { defaultProjectSettings } from "../projects/schema"
 import { assTime, buildAss, escapeAssText } from "./ass"
 import {
@@ -27,10 +30,15 @@ import {
 } from "./pages"
 import {
   assColor,
+  CAPTION_FONTS,
   captionBaseline,
+  captionFace,
+  cssCaptionStyle,
   placeCaption,
   oklchToRgb,
   resolveCaptionStyle,
+  SCRIPT_FONTS,
+  scriptFontFor,
 } from "./styles"
 
 const w = (text: string, startMs: number, endMs: number): CaptionWord => ({
@@ -514,6 +522,72 @@ describe("ASS", () => {
     expect(events).toHaveLength(2)
     expect(events[0]).toMatch(/^Dialogue: 0,.*\\pos\(540,1536\)/)
     expect(events[1]).toMatch(/^Dialogue: 1,.*\\pos\(540,480\)/)
+  })
+})
+
+describe("script fonts", () => {
+  const punch = resolveCaptionStyle({ presetId: "punch", overrides: {} })
+
+  it("writes Japanese captions in the Japanese font, whatever the style's font", () => {
+    const ass = buildAss({
+      lanes: [],
+      style: punch,
+      overlays: [{ text: "見て", position: "top", startMs: 0, endMs: 1000 }],
+      ...FRAMES.horizontal,
+      language: "ja",
+    })
+    expect(ass).toMatch(
+      /^Style: Caption,Noto Sans JP,92,[^,]+,[^,]+,[^,]+,[^,]+,-1,/m
+    )
+    expect(ass).toMatch(/^Style: Title,Noto Sans JP,/m)
+  })
+
+  it("keeps the style's font for Latin languages", () => {
+    for (const language of ["pt", "en-US", null, undefined]) {
+      const ass = buildAss({ lanes: [], style: punch, language })
+      expect(ass).toMatch(
+        /^Style: Caption,Oxanium ExtraBold,92,[^,]+,[^,]+,[^,]+,[^,]+,0,/m
+      )
+    }
+    expect(captionFace(punch, "ru")).toEqual(CAPTION_FONTS.oxanium)
+  })
+
+  it("picks the font by the language's two-letter prefix", () => {
+    expect(scriptFontFor("zh-Hans")).toBe(SCRIPT_FONTS.zh)
+    expect(scriptFontFor("KO")).toBe(SCRIPT_FONTS.ko)
+    expect(scriptFontFor("jav")).toBeNull()
+    expect(scriptFontFor("")).toBeNull()
+  })
+
+  it("uses the same face in the preview", () => {
+    expect(cssCaptionStyle(punch, "ko").fontFamily).toBe(
+      SCRIPT_FONTS.ko.cssFontFamily
+    )
+    expect(cssCaptionStyle(punch).fontFamily).toBe(
+      CAPTION_FONTS.oxanium.cssFontFamily
+    )
+  })
+
+  it("declares each script font for the preview, served by /api/fonts", async () => {
+    const css = await readFile(
+      new URL("../../app/globals.css", import.meta.url),
+      "utf8"
+    )
+    for (const font of Object.values(SCRIPT_FONTS)) {
+      const family = /^"([^"]+)"/.exec(font.cssFontFamily)![1]
+      expect(css).toContain(
+        `font-family: "${family}";\n  src: url("/api/fonts/${font.slug}") format("opentype");`
+      )
+    }
+  })
+
+  it("pins one bold OpenType file per script under 10 MB", () => {
+    for (const font of Object.values(SCRIPT_FONTS)) {
+      expect(font.url).toMatch(/^https:\/\/.+\.otf$/)
+      expect(font.url.endsWith(`/${font.file}`)).toBe(true)
+      expect(font.sha256).toMatch(/^[0-9a-f]{64}$/)
+      expect(font.bytes).toBeLessThan(10_000_000)
+    }
   })
 })
 

@@ -25,9 +25,17 @@ import {
   YTDLP_STALE_DAYS,
   ytDlpAgeDays,
 } from "@/features/downloads/yt-dlp-parse"
-import { CAPTION_FONT_IDS, CAPTION_FONTS } from "@/features/captions/styles"
+import {
+  CAPTION_FONT_IDS,
+  CAPTION_FONTS,
+  SCRIPT_FONTS,
+} from "@/features/captions/styles"
 import { chooseEncoder } from "@/features/render/filtergraph"
-import { ICON_FONT_PATH, installedCaptionFonts } from "@/features/render/fonts"
+import {
+  ICON_FONT_PATH,
+  installedCaptionFonts,
+  scriptFontInstalled,
+} from "@/features/render/fonts"
 import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
 import { COMMONS_API, commonsUserAgent } from "@/features/footage/commons"
 import { PEXELS_URL } from "@/features/footage/pexels"
@@ -315,6 +323,16 @@ async function checkWorkerTools(env: ReturnType<typeof getEnv>) {
     missingFonts.length
       ? `missing ${missingFonts.map((id) => CAPTION_FONTS[id].file).join(", ")} in assets/fonts (see README → Caption fonts)`
       : `${CAPTION_FONT_IDS.length} installed`
+  )
+  const missingScripts = Object.entries(SCRIPT_FONTS).filter(
+    ([language]) => !scriptFontInstalled(language)
+  )
+  add(
+    "CJK fonts",
+    missingScripts.length ? "warn" : "ok",
+    missingScripts.length
+      ? `missing ${missingScripts.map(([, font]) => font.file).join(", ")}; Japanese, Korean and Chinese captions won't render (run pnpm fonts:cjk)`
+      : `${Object.keys(SCRIPT_FONTS).length} installed`
   )
 }
 

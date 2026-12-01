@@ -23,6 +23,7 @@ ADD --checksum=sha256:${YTDLP_SHA256} --chmod=755 \
   https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/yt-dlp_linux /usr/local/bin/yt-dlp
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+RUN pnpm fonts:cjk
 # 30 s inside the daemon's terminationGracePeriodSeconds (600) in vercel.json.
 ENV NODE_ENV=production \
   NIMBUS_ROLE=worker \

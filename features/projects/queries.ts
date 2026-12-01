@@ -389,6 +389,9 @@ export async function getClipEditor(projectId: string, clipId: string) {
     source,
     video,
     words: ai ? (narration?.words ?? []) : speakerTranscriptWords(transcript),
+    language: ai
+      ? (project.brief?.language ?? null)
+      : (transcript?.language ?? null),
     narration: narration
       ? {
           url: mediaUrl(narration.asset.storageKey),

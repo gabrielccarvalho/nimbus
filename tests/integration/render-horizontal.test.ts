@@ -3,7 +3,7 @@ import { writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { eq } from "drizzle-orm"
-import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { aiRepository } from "@/features/ai/repository"
 import { NARRATION_MISSING_MESSAGE } from "@/features/ai/service"
@@ -12,6 +12,7 @@ import { clipRepository } from "@/features/clips/repository"
 import { FRAMES } from "@/features/layout/geometry"
 import { assetRepository } from "@/features/projects/repository"
 import { runFfmpeg } from "@/features/render/ffmpeg-runner"
+import * as fonts from "@/features/render/fonts"
 import { audioGraph } from "@/features/render/filtergraph"
 import { concatList, segmentArgs } from "@/features/render/segments"
 import { startClipRenders } from "@/features/render/service"
@@ -30,7 +31,10 @@ let env: TestEnv
 beforeEach(async () => {
   env = await createTestEnv()
 })
-afterEach(() => env.cleanup())
+afterEach(() => {
+  vi.restoreAllMocks()
+  return env.cleanup()
+})
 
 function probe(file: string) {
   const out = execFileSync(getEnv().FFPROBE_PATH, [
@@ -143,6 +147,33 @@ describe("render_clip for an AI video", () => {
     const { asset } = await seedNarration(env.db, seeded.projectId)
     await getStorage().remove(asset.storageKey)
     expect((await render(seeded)).error).toBe(NARRATION_MISSING_MESSAGE)
+  })
+
+  it("refuses Japanese captions without the Japanese font", async () => {
+    const seeded = await seedHorizontalClip(env.db, {
+      kind: "ai",
+      language: "ja",
+    })
+    await seedNarration(env.db, seeded.projectId)
+    vi.spyOn(fonts, "scriptFontInstalled").mockReturnValue(false)
+    const clip = await render(seeded)
+    expect(clip.status).not.toBe("rendered")
+    expect(clip.error).toBe(
+      "This video needs the Japanese, Korean or Chinese caption font. Run pnpm fonts:cjk on the server."
+    )
+  })
+
+  it("renders Japanese without captions or text when the font is missing", async () => {
+    const seeded = await seedHorizontalClip(env.db, {
+      kind: "ai",
+      language: "ja",
+    })
+    await seedNarration(env.db, seeded.projectId)
+    await clipRepository(env.db).update(seeded.clipId, {
+      captionOverrides: { enabled: false, pages: [], added: [], lanes: [] },
+    })
+    vi.spyOn(fonts, "scriptFontInstalled").mockReturnValue(false)
+    expect((await render(seeded)).status).toBe("rendered")
   })
 
   it("refuses a narration of an older script", async () => {

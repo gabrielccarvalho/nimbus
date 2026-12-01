@@ -327,6 +327,8 @@ The runner accepts an `AbortSignal`. Abort sends `SIGTERM`, then `SIGKILL` after
 
 Presets (`styles.ts`): `punch` (Oxanium ExtraBold 92, uppercase, 7 px outline, 3 words), `clean` (Nunito Sans ExtraBold 72, outline + shadow, 4 words), `boxed` (Nunito Sans ExtraBold 68 on a 75% opaque box). Colors are the `background` (text), `foreground` (outline/box) and `primary` (highlight) tokens. The `font` override picks any font from `CAPTION_FONTS` (Oxanium, Nunito Sans, Pricedown). Font files live in `assets/fonts` and are passed to libass with `ass=…:fontsdir=assets/fonts`, so renders don't depend on system fonts. The OFL fonts are committed; Pricedown must be installed locally (ADR-0048).
 
+Japanese, Korean and Chinese captions and on-screen text use Noto Sans JP, KR or SC Bold whatever the style's font (`SCRIPT_FONTS`, `captionFace`), picked by the AI brief's language or the transcript's. The ASS names the family (`Noto Sans JP`, not the full name: libass doesn't match a CFF font's full name) with Bold on, so a host's regular cut can't win. `pnpm fonts:cjk` downloads the three files into `assets/fonts` and checks their size and SHA-256; they aren't committed. Without the language's file, `render_clip` and `render_edit` fail with `DEPENDENCY_MISSING` when captions or text are on; other languages and caption-free renders don't need it. The editor preview loads the same files from `/api/fonts/noto-jp|noto-kr|noto-sc` (ADR-0120).
+
 ## Caption burn-in requires libass
 
 `ass=` needs an ffmpeg built with `--enable-libass`. `pnpm run doctor` checks `ffmpeg -filters` for `ass`. Without it, renders fail fast with `DEPENDENCY_MISSING` unless captions are disabled for that render and the clip has no on-screen text (see PROGRESS → Blockers).

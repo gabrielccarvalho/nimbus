@@ -5,6 +5,7 @@ import path from "node:path"
 import { eq } from "drizzle-orm"
 
 import { aiRepository } from "@/features/ai/repository"
+import type { AiLanguage } from "@/features/ai/schema"
 import type { ClipPart } from "@/features/clips/parts"
 import { storedParts } from "@/features/clips/parts"
 import { clipRepository } from "@/features/clips/repository"
@@ -65,14 +66,18 @@ function probeFootage(file: string) {
 
 export async function seedHorizontalClip(
   db: Db,
-  opts: { parts?: ClipPart[]; kind?: "ai" } = {}
+  opts: { parts?: ClipPart[]; kind?: "ai"; language?: AiLanguage } = {}
 ) {
   const project = await projectRepository(db).create({
     name: "Horizontal",
     settings: defaultProjectSettings,
     ...(opts.kind === "ai" && {
       kind: "ai",
-      brief: { topic: "GTA 6", lengthMinutes: 5, language: "en" },
+      brief: {
+        topic: "GTA 6",
+        lengthMinutes: 5,
+        language: opts.language ?? "en",
+      },
     }),
   })
   await db

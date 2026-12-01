@@ -70,6 +70,67 @@ export const CAPTION_FONTS: Record<
   },
 }
 
+const NOTO_CJK =
+  "https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/SubsetOTF"
+
+export const SCRIPT_FONTS = {
+  ja: {
+    slug: "noto-jp",
+    fontFamily: "Noto Sans JP",
+    cssFontFamily: '"Noto Sans JP Bold", var(--font-sans)',
+    file: "NotoSansJP-Bold.otf",
+    url: `${NOTO_CJK}/JP/NotoSansJP-Bold.otf`,
+    sha256: "1b0edfb500b73a4fa8a4fcaae1bbbd403994e08e73e3e0da37e70d3853f42c5f",
+    bytes: 4_656_448,
+  },
+  ko: {
+    slug: "noto-kr",
+    fontFamily: "Noto Sans KR",
+    cssFontFamily: '"Noto Sans KR Bold", var(--font-sans)',
+    file: "NotoSansKR-Bold.otf",
+    url: `${NOTO_CJK}/KR/NotoSansKR-Bold.otf`,
+    sha256: "5a6ceb287ed2fc6cfc6213144ebea68cbd94b20fc9eb873d8486493bf02d9bda",
+    bytes: 4_816_044,
+  },
+  zh: {
+    slug: "noto-sc",
+    fontFamily: "Noto Sans SC",
+    cssFontFamily: '"Noto Sans SC Bold", var(--font-sans)',
+    file: "NotoSansSC-Bold.otf",
+    url: `${NOTO_CJK}/SC/NotoSansSC-Bold.otf`,
+    sha256: "c6cb5a93abaa9edc8ee7463b7ebb7f42d618d40e6ed2f7a5371c97b0b64767c0",
+    bytes: 8_543_168,
+  },
+} as const satisfies Record<
+  "ja" | "ko" | "zh",
+  {
+    slug: "noto-jp" | "noto-kr" | "noto-sc"
+    fontFamily: string
+    cssFontFamily: string
+    file: string
+    url: string
+    sha256: string
+    bytes: number
+  }
+>
+export type ScriptFont = (typeof SCRIPT_FONTS)[keyof typeof SCRIPT_FONTS]
+
+export function scriptFontFor(
+  language: string | null | undefined
+): ScriptFont | null {
+  const prefix = language?.split(/[-_]/)[0]!.toLowerCase()
+  return prefix === "ja" || prefix === "ko" || prefix === "zh"
+    ? SCRIPT_FONTS[prefix]
+    : null
+}
+
+export function captionFace(
+  style: Pick<CaptionStyle, "font">,
+  language?: string | null
+): { fontFamily: string; cssFontFamily: string; file: string } {
+  return scriptFontFor(language) ?? CAPTION_FONTS[style.font]
+}
+
 export const captionStyleOverridesSchema = z.object({
   font: z.enum(CAPTION_FONT_IDS),
   fontSize: z.number().int().min(36).max(160),
@@ -209,9 +270,9 @@ export function captionBaseline(
   return BASELINE[layout.mode]
 }
 
-export function cssCaptionStyle(style: CaptionStyle) {
+export function cssCaptionStyle(style: CaptionStyle, language?: string | null) {
   return {
-    fontFamily: CAPTION_FONTS[style.font].cssFontFamily,
+    fontFamily: captionFace(style, language).cssFontFamily,
     fontSize: style.fontSize,
     uppercase: style.uppercase,
     color: cssColor(style.text),

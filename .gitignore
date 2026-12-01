@@ -42,6 +42,8 @@ next-env.d.ts
 
 # app data
 /assets/fonts/Pricedown-Black.otf
+/assets/fonts/NotoSans*-Bold.otf
+/assets/fonts/*.part
 /data
 /models
 /tests/fixtures/.generated
