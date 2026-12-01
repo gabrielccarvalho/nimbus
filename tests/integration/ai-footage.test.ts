@@ -345,7 +345,6 @@ describe("tier 1, the workspace's own recordings", () => {
       key: `own:${recording}:2000`,
       sourceKey: recording,
       tier: 1,
-      kind: "footage",
       sceneId: "a",
       startMs: 2_000,
       endMs: 5_250,
@@ -918,6 +917,36 @@ describe("sourcing an AI video", () => {
           shot.chosen.endMs - shot.chosen.startMs === shot.endMs - shot.startMs
       )
     ).toBe(true)
+  })
+
+  it("falls to the judge's second photo when the first can't be downloaded", async () => {
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const { id: scriptId } = await goAndVoice("nostock lore")
+    const download = FakeStockLibrary.prototype.download
+    const spy = vi
+      .spyOn(FakeStockLibrary.prototype, "download")
+      .mockImplementation(async function (this: FakeStockLibrary, ...args) {
+        if (args[0].endsWith("/get/fake-photo-1.jpg")) {
+          throw new AppError("EXTERNAL", "This file couldn't be downloaded")
+        }
+        return download.apply(this, args)
+      })
+    await runJobs(db, ["source"])
+    expect(
+      spy.mock.calls.some(([url]) => url.endsWith("/get/fake-photo-1.jpg"))
+    ).toBe(true)
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const assets = await assetRepository(db).listForProject(projectId)
+    const photoPages = shots.flatMap((shot) => {
+      const origin = assets.find((a) => a.id === shot.chosen.assetId)!.origin!
+      return origin.tier === 5 && origin.licence === "pixabay"
+        ? [origin.sourceUrl]
+        : []
+    })
+    expect(photoPages.length).toBeGreaterThan(0)
+    expect(new Set(photoPages)).toEqual(
+      new Set(["https://pixabay.com/photos/fake-photo-2/"])
+    )
   })
 
   it("ends in title cards without a stock library", async () => {

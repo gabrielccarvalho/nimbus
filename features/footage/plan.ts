@@ -13,7 +13,6 @@ export type Match = {
   key: string
   sourceKey: string
   tier: FootageTier
-  kind: "footage" | "still"
   sceneId: string
   startMs: number
   endMs: number
@@ -74,7 +73,6 @@ function windowFor(
   length: number,
   used: readonly Range[]
 ): Range | null {
-  if (match.kind === "still") return { startMs: 0, endMs: length }
   let start = match.startMs
   for (;;) {
     const end = start + length
@@ -103,7 +101,6 @@ export function assignShots(input: {
   const shareMs = sourceShareMs(totalMs)
   const usedRanges = new Map<string, Range[]>()
   const usedMs = new Map<string, number>()
-  const usedStills = new Set<string>()
 
   return slots.map((slot) => {
     const length = slot.endMs - slot.startMs
@@ -113,8 +110,7 @@ export function assignShots(input: {
           match.sceneId === slot.sceneId &&
           !excluded?.has(match.key) &&
           match.score >= FOOTAGE.matchThreshold &&
-          !(match.kind === "still" && usedStills.has(match.key)) &&
-          (match.kind === "still" || match.endMs - match.startMs >= length)
+          match.endMs - match.startMs >= length
       )
       .sort(byPreference)
 
@@ -128,9 +124,7 @@ export function assignShots(input: {
     })
 
     const chosen = candidates.find(
-      ({ match }) =>
-        match.kind === "still" ||
-        (usedMs.get(match.sourceKey) ?? 0) + length <= shareMs
+      ({ match }) => (usedMs.get(match.sourceKey) ?? 0) + length <= shareMs
     )
     if (!chosen) {
       return {
@@ -141,12 +135,9 @@ export function assignShots(input: {
       }
     }
 
-    if (chosen.match.kind === "still") usedStills.add(chosen.match.key)
-    else {
-      const key = chosen.match.sourceKey
-      usedRanges.set(key, [...(usedRanges.get(key) ?? []), chosen.window])
-      usedMs.set(key, (usedMs.get(key) ?? 0) + length)
-    }
+    const key = chosen.match.sourceKey
+    usedRanges.set(key, [...(usedRanges.get(key) ?? []), chosen.window])
+    usedMs.set(key, (usedMs.get(key) ?? 0) + length)
 
     const seen = new Set([chosen.match.sourceKey])
     const alternatives: Pick[] = []

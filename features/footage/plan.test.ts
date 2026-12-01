@@ -24,7 +24,6 @@ function m(overrides: Partial<Match> & { key?: string } = {}): Match {
     key,
     sourceKey: key,
     tier: 1,
-    kind: "footage",
     sceneId: "a",
     startMs: 0,
     endMs: 60_000,
@@ -227,28 +226,6 @@ describe("assignShots", () => {
     })
     expect(shots[1]!.chosen!.matchKey).toBe("d2")
     expect(shots[1]!.chosen!.startMs).toBe(0)
-  })
-
-  it("uses a still match once and for any slot length", () => {
-    const still = m({
-      key: "still",
-      kind: "still",
-      tier: 5,
-      startMs: 0,
-      endMs: 1,
-      sceneId: "a",
-    })
-    const shots = assignShots({
-      slots: [slot("a", 0, 5_900, 0), slot("a", 5_900, 9_000, 1)],
-      matches: [still],
-      totalMs: 1_000,
-    })
-    expect(shots[0]!.chosen).toEqual({
-      matchKey: "still",
-      startMs: 0,
-      endMs: 5_900,
-    })
-    expect(shots[1]!.chosen).toBeNull()
   })
 
   it("skips excluded match keys", () => {

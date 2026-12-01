@@ -6,6 +6,7 @@ import { getEnv } from "@/lib/env"
 import { AppError } from "@/lib/errors"
 
 import { createClient, requestJson } from "../highlights/anthropic"
+import { FOOTAGE } from "./config"
 import type { JudgeMatch, PhotoChoice, ShotJudge } from "./judge"
 import {
   JUDGE_SYSTEM_PROMPT,
@@ -101,20 +102,21 @@ export class AnthropicShotJudge implements ShotJudge {
       content: [jpeg(sheet), { type: "text", text: photoJudgePrompt(scenes) }],
       schema: photoJudgeResponseSchema,
       retryHint:
-        "Reply again with only the JSON, at most one tile per sceneId from its own list.",
+        "Reply again with only the JSON, up to 3 tiles per sceneId from its own list, best first.",
       signal,
       subject: { one: "photo", task: "judge photos" },
     }).catch(cancelled(signal))
     const tiles = new Map(
       scenes.map((scene) => [scene.sceneId, new Set(scene.tiles)])
     )
-    const best = new Map<string, PhotoChoice>()
-    for (const choice of choices) {
+    const ranked = new Map<string, PhotoChoice[]>()
+    for (const choice of [...choices].sort((a, b) => b.score - a.score)) {
       if (!tiles.get(choice.sceneId)?.has(choice.tile)) continue
-      if (choice.score > (best.get(choice.sceneId)?.score ?? -1)) {
-        best.set(choice.sceneId, choice)
-      }
+      const scene = ranked.get(choice.sceneId) ?? []
+      if (scene.length >= FOOTAGE.stillTries) continue
+      if (scene.some((other) => other.tile === choice.tile)) continue
+      ranked.set(choice.sceneId, [...scene, choice])
     }
-    return [...best.values()]
+    return [...ranked.values()].flat()
   }
 }

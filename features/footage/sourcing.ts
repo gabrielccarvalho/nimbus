@@ -26,7 +26,11 @@ import {
 } from "./plan"
 import { footageRepository, type NewShot } from "./repository"
 import type { FootageTier, ShotPick } from "./schema"
-import type { FetchedWindow, FootageSource } from "./sources"
+import {
+  providerProblem,
+  type FetchedWindow,
+  type FootageSource,
+} from "./sources"
 import type { StillSource } from "./still-sources"
 import { fillStills } from "./stills"
 import { pendingSlots } from "./youtube"
@@ -38,6 +42,7 @@ export type Sourced = {
   shots: NewShot[]
   byTier: Record<FootageTier | "card" | "titleCard", number>
   visionCalls: number
+  stillVisionCalls: number
 }
 
 const FETCH_ROUNDS = 3
@@ -61,10 +66,6 @@ const between = ([from, to]: [number, number], done: number, total: number) =>
 
 const pickId = (pick: Pick) => `${pick.matchKey}@${pick.startMs}-${pick.endMs}`
 
-function providerProblem(error: unknown): error is AppError {
-  return error instanceof AppError && error.code !== "CANCELLED"
-}
-
 export async function sourceFootage(input: {
   project: AiProject
   scenes: readonly Scene[]
@@ -84,6 +85,7 @@ export async function sourceFootage(input: {
     (slot) => byId.has(slot.sceneId)
   )
   const vision = createBudget(FOOTAGE.visionCalls)
+  const stillVision = createBudget(FOOTAGE.stillVisionCalls)
   const staged = new Map<string, StagedAsset>()
   let last = 0
   const report = (detail: SourcingDetail, progress: number) => {
@@ -251,15 +253,18 @@ export async function sourceFootage(input: {
       const sceneSlots = slots.flatMap((slot, i) =>
         slot.sceneId === scene.id && !picked.has(i) ? [{ slot, i }] : []
       )
-      return sceneSlots.length ? [{ scene, sceneSlots }] : []
+      const index = input.scenes.indexOf(scene)
+      return sceneSlots.length ? [{ scene, index, sceneSlots }] : []
     })
     const stills = await fillStills({
-      scenes: empty.map(({ scene, sceneSlots }) => ({
+      scenes: empty.map(({ scene, index, sceneSlots }) => ({
         scene,
+        index,
         slots: sceneSlots.map(({ slot }) => slot),
       })),
       sources: input.stills,
       judge,
+      vision: stillVision,
       projectId: project.id,
       scratch,
       signal,
@@ -272,24 +277,31 @@ export async function sourceFootage(input: {
     })
     for (const asset of stills.values()) staged.set(asset.id, asset)
 
-    for (const { scene, sceneSlots } of empty) {
-      const still = stills.get(scene.id)
-      if (!still) continue
-      const first = sceneSlots[0]!.slot.startMs
-      for (const { slot, i } of sceneSlots) {
-        const pick = {
-          assetId: still.id,
-          startMs: slot.startMs - first,
-          endMs: slot.endMs - first,
-        }
-        picked.set(i, {
-          chosen: clampPick(pick, still.durationMs) ?? pick,
-          alternatives: [],
-        })
+    const carded: typeof empty = []
+    for (const entry of empty) {
+      const still = stills.get(entry.scene.id)
+      const first = entry.sceneSlots[0]!.slot.startMs
+      const picks = entry.sceneSlots.map(({ slot }) =>
+        still
+          ? clampPick(
+              {
+                assetId: still.id,
+                startMs: slot.startMs - first,
+                endMs: slot.endMs - first,
+              },
+              still.durationMs
+            )
+          : null
+      )
+      if (!picks.every(Boolean)) {
+        carded.push(entry)
+        continue
       }
+      entry.sceneSlots.forEach(({ i }, n) =>
+        picked.set(i, { chosen: picks[n]!, alternatives: [] })
+      )
     }
 
-    const carded = empty.filter(({ scene }) => !stills.has(scene.id))
     if (carded.length) {
       report(
         { kind: "source", phase: "cards", done: 0, total: carded.length },
@@ -362,6 +374,7 @@ export async function sourceFootage(input: {
       shots,
       byTier,
       visionCalls: vision.used,
+      stillVisionCalls: stillVision.used,
     }
   } catch (error) {
     await removeStaged([...staged.values()])

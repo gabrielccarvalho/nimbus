@@ -40,7 +40,6 @@ function toMatch(recording: OwnRecording, judged: JudgeMatch): Match {
     key: `own:${recording.projectId}:${judged.startMs}`,
     sourceKey: recording.projectId,
     tier: 1,
-    kind: "footage",
     sceneId: judged.sceneId,
     startMs: judged.startMs,
     endMs: judged.endMs,

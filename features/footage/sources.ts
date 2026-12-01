@@ -1,3 +1,5 @@
+import { AppError } from "@/lib/errors"
+
 import type { Scene } from "../ai/schema"
 import type { AiProject } from "../ai/service"
 import type { Budget } from "./budget"
@@ -35,3 +37,8 @@ export const firstTerms = (searchTerms: readonly string[]) =>
     .slice(0, 2)
     .map((term) => term.trim().toLowerCase())
     .filter(Boolean)
+
+// A provider's fault drops what it touched; a cancel or a bug stops the run.
+export function providerProblem(error: unknown): error is AppError {
+  return error instanceof AppError && error.code !== "CANCELLED"
+}

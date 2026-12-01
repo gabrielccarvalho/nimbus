@@ -26,7 +26,11 @@ export class FakeShotJudge implements ShotJudge {
     return scenes.flatMap((scene) =>
       scene.visual.includes("noimage") || scene.tiles.length === 0
         ? []
-        : [{ sceneId: scene.sceneId, tile: scene.tiles[0]!, score: 0.7 }]
+        : scene.tiles.slice(0, 2).map((tile, i) => ({
+            sceneId: scene.sceneId,
+            tile,
+            score: [0.7, 0.65][i]!,
+          }))
     )
   }
 }

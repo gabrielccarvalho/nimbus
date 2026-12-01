@@ -99,6 +99,7 @@ export const sourceStep: JobHandler = async ({
         (a) => a.origin.licence === "title_card"
       ).length,
       visionCalls: sourced.visionCalls,
+      stillVisionCalls: sourced.stillVisionCalls,
     },
     "footage sourced"
   )

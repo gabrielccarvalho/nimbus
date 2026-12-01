@@ -24,6 +24,7 @@ export type StockPhoto = {
   pageUrl: string
   fileUrl: string
   previewUrl: string
+  // fileUrl's size, estimated from the provider's documented resize rule.
   width: number
   height: number
   author: string

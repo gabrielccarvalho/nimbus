@@ -39,7 +39,6 @@ function videoMatch(
     key,
     sourceKey: key,
     tier: 4,
-    kind: "footage",
     sceneId,
     startMs: 0,
     endMs: video.durationMs,

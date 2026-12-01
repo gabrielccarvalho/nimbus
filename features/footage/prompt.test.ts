@@ -27,7 +27,9 @@ describe("photoJudgePrompt", () => {
     expect(PHOTO_JUDGE_SYSTEM_PROMPT).toContain(
       "numbered from 0, left to right, then top to bottom"
     )
-    expect(PHOTO_JUDGE_SYSTEM_PROMPT).toContain("at most one tile")
+    expect(PHOTO_JUDGE_SYSTEM_PROMPT).toContain(
+      "pick up to 3 tiles, best first"
+    )
     expect(PHOTO_JUDGE_SYSTEM_PROMPT).toMatch(
       /recognisable real person.*logo or brand.*watermark.*text over most of the picture/
     )

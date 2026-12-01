@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppError } from "@/lib/errors"
 
 import type { Scene } from "../ai/schema"
+import { createBudget } from "./budget"
 import { FOOTAGE } from "./config"
 import type { PhotoChoice, ShotJudge } from "./judge"
 import type { StagedAsset } from "./media"
@@ -83,9 +84,10 @@ function judge(
   }
 }
 
-const sceneSlots = (ids: string[]) =>
-  ids.map((id) => ({
+const sceneSlots = (ids: string[], from = 0) =>
+  ids.map((id, i) => ({
     scene: scene(id),
+    index: from + i,
     slots: [
       { startMs: 10_000, endMs: 14_000 },
       { startMs: 14_000, endMs: 17_500 },
@@ -97,6 +99,7 @@ function run(overrides: Partial<Parameters<typeof fillStills>[0]> = {}) {
     scenes: sceneSlots(["a"]),
     sources: [source("photos")],
     judge: judge(),
+    vision: createBudget(FOOTAGE.stillVisionCalls),
     projectId: "p1",
     scratch: os.tmpdir(),
     signal: new AbortController().signal,
@@ -123,7 +126,10 @@ beforeEach(() => {
 describe("fillStills", () => {
   it("fills a scene from the first source with a good photo", async () => {
     const photos = source("photos")
-    const filled = await run({ sources: [photos, source("commons")] })
+    const filled = await run({
+      scenes: sceneSlots(["a"], 4),
+      sources: [photos, source("commons")],
+    })
     expect(filled.get("a")!.origin).toMatchObject({
       tier: 5,
       licence: "pixabay",
@@ -133,7 +139,7 @@ describe("fillStills", () => {
     expect(staged).toMatchObject({
       projectId: "p1",
       durationMs: 7_500,
-      seed: 0,
+      seed: 4,
     })
     expect(staged.image).toBe(vi.mocked(photos.download).mock.calls[0]![1])
     expect(staged.image).not.toContain("photos-a-1")
@@ -198,8 +204,10 @@ describe("fillStills", () => {
     ).toEqual([PHOTO_SHEET.scenes, PHOTO_SHEET.scenes, 4])
 
     const nobody = judge(async () => [])
-    await run({ scenes: sceneSlots(ids(100)), judge: nobody })
+    const vision = createBudget(FOOTAGE.stillVisionCalls)
+    await run({ scenes: sceneSlots(ids(100)), judge: nobody, vision })
     expect(nobody.choosePhotos).toHaveBeenCalledTimes(FOOTAGE.stillVisionCalls)
+    expect(vision.used).toBe(FOOTAGE.stillVisionCalls)
   })
 
   it("lists only tiles holding a photo and skips a sheet with none", async () => {

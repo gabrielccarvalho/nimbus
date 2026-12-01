@@ -219,7 +219,7 @@ describe("AnthropicShotJudge.choosePhotos", () => {
   })
   const range = (from: number) => Array.from({ length: 6 }, (_, i) => from + i)
 
-  it("keeps one photo per scene, only from its own tiles", async () => {
+  it("keeps up to three photos a scene, best first, only from its own tiles", async () => {
     server.use(
       http.post(endpoint, () =>
         reply({
@@ -227,7 +227,9 @@ describe("AnthropicShotJudge.choosePhotos", () => {
             { sceneId: "a", tile: 7, score: 0.9 },
             { sceneId: "b", tile: 6, score: 0.6 },
             { sceneId: "b", tile: 9, score: 0.8 },
+            { sceneId: "b", tile: 9, score: 0.75 },
             { sceneId: "b", tile: 8, score: 0.7 },
+            { sceneId: "b", tile: 10, score: 0.65 },
             { sceneId: "zz", tile: 1, score: 0.9 },
           ],
         })
@@ -238,7 +240,11 @@ describe("AnthropicShotJudge.choosePhotos", () => {
         sheet: image,
         scenes: [photoScene("a", range(0)), photoScene("b", range(6))],
       })
-    ).toEqual([{ sceneId: "b", tile: 9, score: 0.8 }])
+    ).toEqual([
+      { sceneId: "b", tile: 9, score: 0.8 },
+      { sceneId: "b", tile: 8, score: 0.7 },
+      { sceneId: "b", tile: 10, score: 0.65 },
+    ])
   })
 
   it("sends the sheet as a jpeg and the scenes as data", async () => {

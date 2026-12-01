@@ -55,7 +55,6 @@ const match = (
   key,
   sourceKey: key,
   tier: 1,
-  kind: "footage",
   sceneId,
   startMs: 10_000,
   endMs: 60_000,
@@ -393,6 +392,8 @@ describe("sourceFootage", () => {
       expect.objectContaining({ durationMs: 8_000 })
     )
     expect(sourced.byTier).toMatchObject({ 5: 2, titleCard: 0 })
+    expect(sourced.stillVisionCalls).toBe(1)
+    expect(sourced.visionCalls).toBe(0)
   })
 
   it("clamps a scene's picks to its Ken Burns clip", async () => {
@@ -406,6 +407,25 @@ describe("sourceFootage", () => {
       startMs: 0,
       endMs: 5_990,
     })
+  })
+
+  it("gives a title card instead of a clip too short for the scene", async () => {
+    media.kenBurns.mockImplementationOnce(async ({ origin }) => ({
+      ...staged("photo-cut", origin),
+      durationMs: 1_000,
+    }))
+    const sourced = await run([], { scenes: [scene("s1")], judge })
+    expect(sourced.shots[0]!.chosen).toEqual({
+      assetId: "card-1",
+      startMs: 0,
+      endMs: 6_000,
+    })
+    expect(sourced.assets.map((asset) => asset.id)).not.toContain("photo-cut")
+    expect(
+      media.remove.mock.calls.flatMap(([assets]) =>
+        (assets as StagedAsset[]).map((asset) => asset.id)
+      )
+    ).toContain("photo-cut")
   })
 
   it("gives a title card when no still source fills the scene", async () => {
@@ -488,6 +508,9 @@ describe("sourceFootage", () => {
         ]),
       ],
       { report, judge }
+    )
+    expect(media.kenBurns).toHaveBeenCalledWith(
+      expect.objectContaining({ seed: 1 })
     )
     const phases = report.mock.calls.map(([detail]) => detail.phase)
     expect([...new Set(phases)]).toEqual(["own", "stock", "photos"])

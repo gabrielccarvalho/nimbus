@@ -81,7 +81,6 @@ function toMatch(videoId: string, found: Found, judged: JudgeMatch): Match {
     key: `yt:${videoId}`,
     sourceKey: videoId,
     tier: found.origin.tier,
-    kind: "footage",
     sceneId: judged.sceneId,
     startMs: judged.startMs,
     endMs: judged.endMs,

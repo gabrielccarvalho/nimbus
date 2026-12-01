@@ -4,11 +4,10 @@ import { randomUUID } from "node:crypto"
 import { rm } from "node:fs/promises"
 import path from "node:path"
 
-import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logger"
 
 import type { Scene } from "../ai/schema"
-import { createBudget } from "./budget"
+import type { Budget } from "./budget"
 import { FOOTAGE } from "./config"
 import type { PhotoChoice, ShotJudge } from "./judge"
 import {
@@ -19,17 +18,16 @@ import {
 } from "./media"
 import { KEN_BURNS_MIN_MS } from "./media-args"
 import { PHOTO_SHEET } from "./sheets"
+import { providerProblem } from "./sources"
 import type { StillCandidate, StillSource } from "./still-sources"
 
 type StillScene = {
   scene: Scene
+  // The scene's place in the script, which picks its Ken Burns drift.
+  index: number
   slots: readonly { startMs: number; endMs: number }[]
 }
-type Entry = { still: StillScene; index: number; candidates: StillCandidate[] }
-
-function providerProblem(error: unknown): error is AppError {
-  return error instanceof AppError && error.code !== "CANCELLED"
-}
+type Entry = { still: StillScene; candidates: StillCandidate[] }
 
 // Generated names only: ffmpeg's image2 reads a "%d" or "proto:" in a name.
 const scratchFile = (scratch: string, name: string) =>
@@ -46,15 +44,15 @@ export async function fillStills(input: {
   scenes: readonly StillScene[]
   sources: readonly StillSource[]
   judge: ShotJudge | null
+  vision: Budget
   projectId: string
   scratch: string
   signal: AbortSignal
   onProgress: (phase: StillSource["id"], done: number, total: number) => void
 }): Promise<Map<string, StagedAsset>> {
-  const { judge, projectId, scratch, signal } = input
+  const { judge, vision, projectId, scratch, signal } = input
   const filled = new Map<string, StagedAsset>()
   if (!judge) return filled
-  const vision = createBudget(FOOTAGE.stillVisionCalls)
   const used = new Set<string>()
   const full = () => filled.size >= FOOTAGE.stills || vision.left === 0
 
@@ -124,7 +122,7 @@ export async function fillStills(input: {
 
   async function stage(
     source: StillSource,
-    { still, index }: Entry,
+    { still }: Entry,
     candidates: readonly StillCandidate[]
   ) {
     let tries = 0
@@ -140,7 +138,7 @@ export async function fillStills(input: {
           projectId,
           image: file,
           durationMs: clipLength(still.slots),
-          seed: index,
+          seed: still.index,
           origin: candidate.origin,
           scratch,
           signal,
@@ -160,9 +158,7 @@ export async function fillStills(input: {
   }
 
   async function fill(source: StillSource) {
-    const open = input.scenes.flatMap((still, index) =>
-      filled.has(still.scene.id) ? [] : [{ still, index }]
-    )
+    const open = input.scenes.filter((still) => !filled.has(still.scene.id))
     let done = 0
     const advance = (count: number) => {
       done += count
@@ -189,7 +185,7 @@ export async function fillStills(input: {
       advance(entries.length)
     }
 
-    for (const { still, index } of open) {
+    for (const still of open) {
       if (full()) break
       let candidates: StillCandidate[]
       try {
@@ -205,7 +201,7 @@ export async function fillStills(input: {
         break
       }
       if (candidates.length === 0) advance(1)
-      else group.push({ still, index, candidates })
+      else group.push({ still, candidates })
       if (group.length === PHOTO_SHEET.scenes) await flush()
     }
     await flush()

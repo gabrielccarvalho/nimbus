@@ -101,8 +101,9 @@ describe("photosSource", () => {
         photo("portrait", 853, 1280),
         photo("narrow", 1200, 675),
         photo("wide"),
+        photo("rounded", 1280, 719),
       ])
-    ).toEqual(["wide", "square"])
+    ).toEqual(["wide", "rounded", "square"])
     expect(
       await keys(Array.from({ length: 9 }, (_, i) => photo(`${i}`)))
     ).toHaveLength(FOOTAGE.stillCandidates)

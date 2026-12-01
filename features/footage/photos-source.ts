@@ -6,8 +6,12 @@ import type { StillCandidate, StillSource } from "./still-sources"
 import type { StockLibrary, StockPhoto } from "./stock"
 
 // Narrower than this, a 16:9 crop is upscaled past what still looks sharp.
+// The slack covers sizes the providers round when they resize (6000×3370 → 1280×719).
+const ROUNDING_PX = 2
+
 const cropsClean = (photo: StockPhoto) =>
-  Math.min(photo.width, (photo.height * 16) / 9) >= FOOTAGE.photoMinCropWidth
+  Math.min(photo.width, (photo.height * 16) / 9) + ROUNDING_PX >=
+  FOOTAGE.photoMinCropWidth
 
 const landscape = (photo: StockPhoto) => (photo.width > photo.height ? 0 : 1)
 

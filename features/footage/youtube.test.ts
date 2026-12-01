@@ -163,7 +163,6 @@ describe("pendingSlots", () => {
     key,
     sourceKey: key,
     tier,
-    kind: "footage",
     sceneId,
     startMs: 0,
     endMs: 20_000,
