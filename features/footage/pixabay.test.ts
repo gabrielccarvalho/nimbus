@@ -14,13 +14,14 @@ import {
   vi,
 } from "vitest"
 
+import type { Db } from "@/lib/db"
 import { type AppError, isRetryable } from "@/lib/errors"
 import { logger } from "@/lib/logger"
 import { server } from "@/tests/utils/msw"
 
 import { FOOTAGE } from "./config"
 import { PIXABAY_URL, PixabayLibrary } from "./pixabay"
-import type { ProviderCache } from "./provider-cache"
+import { type ProviderCache, providerCache } from "./provider-cache"
 
 const videosUrl = `${PIXABAY_URL}/api/videos/`
 const photosUrl = `${PIXABAY_URL}/api/`
@@ -184,6 +185,25 @@ describe("PixabayLibrary.videos", () => {
       )
     )
     expect(await library().videos("x")).toEqual([])
+  })
+
+  it("searches uncached when the cache's database fails", async () => {
+    vi.spyOn(logger, "warn").mockImplementation(() => {})
+    let calls = 0
+    server.use(
+      http.get(videosUrl, () => {
+        calls++
+        return HttpResponse.json({ hits: [pixabayVideo] })
+      })
+    )
+    const broken = new PixabayLibrary(
+      "secret-key",
+      providerCache({} as Db),
+      PIXABAY_URL
+    )
+    expect(await broken.videos("rain")).toHaveLength(1)
+    expect(await broken.videos("rain")).toHaveLength(1)
+    expect(calls).toBe(2)
   })
 
   it("answers a repeated search from the cache", async () => {
@@ -376,6 +396,18 @@ describe("PixabayLibrary.download", () => {
     )
     await library().download(cdn("small"), out, "video")
     expect(await readFile(out, "utf8")).toBe("video bytes")
+    const photo = "https://pixabay.com/get/ed6a99fd0a76647_1280.jpg"
+    server.use(
+      http.get(
+        photo,
+        () =>
+          new HttpResponse("jpeg bytes", {
+            headers: { "content-type": "image/jpeg" },
+          })
+      )
+    )
+    await library().download(photo, out, "image")
+    expect(await readFile(out, "utf8")).toBe("jpeg bytes")
     expect(
       await failure(
         library().download("https://evil.example/a.mp4", out, "video")

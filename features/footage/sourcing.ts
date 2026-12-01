@@ -187,16 +187,6 @@ export async function sourceFootage(input: {
       assignShots({ slots, matches, totalMs: voiceover.durationMs, excluded })
     let assignments: Assignment[] = assign()
     const planned = assignments
-    for (let round = 1; ; round++) {
-      const failed = await fetchPicks(
-        assignments.flatMap((assignment) =>
-          assignment.chosen ? [assignment.chosen] : []
-        )
-      )
-      if (failed.size === 0 || round === FETCH_ROUNDS) break
-      for (const key of failed) excluded.add(key)
-      assignments = assign()
-    }
     const toPick = (pick: Pick | null): ShotPick | null => {
       const window = pick ? fetched.get(pickId(pick)) : undefined
       if (!pick || !window) return null
@@ -208,6 +198,20 @@ export async function sourceFootage(input: {
         },
         window.asset.durationMs
       )
+    }
+    for (let round = 1; ; round++) {
+      const chosen = assignments.flatMap((assignment) =>
+        assignment.chosen ? [assignment.chosen] : []
+      )
+      const failed = await fetchPicks(chosen)
+      for (const pick of chosen) {
+        if (fetched.get(pickId(pick)) && !toPick(pick)) {
+          failed.add(pick.matchKey)
+        }
+      }
+      if (failed.size === 0 || round === FETCH_ROUNDS) break
+      for (const key of failed) excluded.add(key)
+      assignments = assign()
     }
     const pending = pendingSlots({
       slots,

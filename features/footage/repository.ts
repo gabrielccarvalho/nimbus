@@ -1,9 +1,15 @@
 import "server-only"
 
-import { asc, eq, and, desc, inArray, ne } from "drizzle-orm"
+import { asc, eq, and, desc, gt, inArray, lte, ne } from "drizzle-orm"
 
 import { newId, now, type Db } from "@/lib/db"
-import { aiShots, assets, projects, transcripts } from "@/lib/db/schema"
+import {
+  aiShots,
+  assets,
+  projects,
+  providerCache,
+  transcripts,
+} from "@/lib/db/schema"
 
 import type { Asset } from "../projects/repository"
 import type { ProjectStatus } from "../projects/schema"
@@ -141,6 +147,43 @@ export function footageRepository(db: Db) {
           [row.chosen, ...row.alternatives].map((pick) => pick.assetId)
         )
       )
+    },
+  }
+}
+
+export function providerCacheRepository(db: Db) {
+  return {
+    async get(key: string): Promise<unknown | undefined> {
+      const [row] = await db
+        .select({ body: providerCache.body })
+        .from(providerCache)
+        .where(
+          and(eq(providerCache.key, key), gt(providerCache.expiresAt, now()))
+        )
+      return row?.body
+    },
+
+    async put(row: {
+      key: string
+      provider: string
+      body: unknown
+      expiresAt: Date
+    }): Promise<void> {
+      await db
+        .insert(providerCache)
+        .values(row)
+        .onConflictDoUpdate({
+          target: providerCache.key,
+          set: { body: row.body, expiresAt: row.expiresAt },
+        })
+    },
+
+    async deleteExpired(at: Date): Promise<number> {
+      const rows = await db
+        .delete(providerCache)
+        .where(lte(providerCache.expiresAt, at))
+        .returning({ key: providerCache.key })
+      return rows.length
     },
   }
 }

@@ -5,7 +5,7 @@ import { inArray } from "drizzle-orm"
 import { assets, jobs, musicTracks, projects } from "@/lib/db/schema"
 import { getStorage, type StorageAdapter } from "@/lib/storage"
 
-import { providerCache } from "../../footage/provider-cache"
+import { providerCacheRepository } from "../../footage/repository"
 import type { JobContext, JobHandler } from "../../jobs/worker-loop"
 import { relayRepository } from "../../relay/repository"
 import { planSweep, SWEEP_MIN_AGE_MS, type SweepFile } from "../sweep-plan"
@@ -73,7 +73,9 @@ export async function sweep(
     new Date(nowMs - SWEEP_MIN_AGE_MS.relayTask)
   )
   if (relayTasks > 0) logger.info({ relayTasks }, "swept stale relay tasks")
-  const cached = await providerCache(db).sweep(new Date(nowMs))
+  const cached = await providerCacheRepository(db).deleteExpired(
+    new Date(nowMs)
+  )
   if (cached > 0) logger.info({ cached }, "swept expired provider responses")
   reportProgress(100)
 }

@@ -244,6 +244,38 @@ describe("sourceFootage", () => {
     expect(behind.shots[0]!.alternatives).toEqual([])
   })
 
+  it("plans again around a chosen pick whose file is too short", async () => {
+    const stock = source(
+      "stock",
+      [
+        match("pixabay:1", "s1", { tier: 4, startMs: 0, endMs: 20_000 }),
+        match("pixabay:2", "s1", {
+          tier: 4,
+          startMs: 0,
+          endMs: 20_000,
+          score: 0.7,
+        }),
+      ],
+      async (match) => [
+        {
+          asset: {
+            ...staged(match.key, match.origin),
+            durationMs: match.key === "pixabay:1" ? 2_000 : 20_000,
+          },
+          offsetMs: 0,
+        },
+      ]
+    )
+    const sourced = await run([stock])
+    expect(sourced.shots[0]!.chosen.assetId).toBe("pixabay:2")
+    expect(sourced.assets.map((asset) => asset.id)).not.toContain("pixabay:1")
+    expect(
+      media.remove.mock.calls.flatMap(([assets]) =>
+        (assets as StagedAsset[]).map((asset) => asset.id)
+      )
+    ).toContain("pixabay:1")
+  })
+
   it("drops an alternative that can't be fetched without searching again", async () => {
     const own = source("own", [match("own:a", "s1")])
     const stock = source(
