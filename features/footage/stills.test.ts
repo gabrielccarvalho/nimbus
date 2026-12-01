@@ -1,6 +1,8 @@
+import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
+import path from "node:path"
 
-import { beforeEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppError } from "@/lib/errors"
 
@@ -308,5 +310,50 @@ describe("fillStills", () => {
     expect(media.remove).toHaveBeenCalledWith([
       expect.objectContaining({ id: "clip-1" }),
     ])
+  })
+})
+
+describe("fillStills scratch", () => {
+  let scratch: string
+  beforeEach(async () => {
+    scratch = await mkdtemp(path.join(os.tmpdir(), "nimbus-stills-"))
+  })
+  afterEach(() => rm(scratch, { recursive: true, force: true }))
+
+  const writing = (failures: (Error | null)[]) =>
+    vi.fn(async (_candidate: StillCandidate, file: string) => {
+      await writeFile(file, "image")
+      const failure = failures.shift()
+      if (failure) throw failure
+    })
+
+  it.each([
+    ["a preview", "preview"],
+    ["the sheet", "sheet"],
+    ["a download", "download"],
+  ] as const)("leaves nothing behind when %s fails", async (_, failing) => {
+    const photos = source("photos")
+    photos.downloadPreview = writing(failing === "preview" ? [external()] : [])
+    photos.download = writing(failing === "download" ? [external()] : [])
+    if (failing === "sheet") media.sheet.mockRejectedValueOnce(external())
+    const filled = await run({ sources: [photos], scratch })
+    expect(filled.size).toBe(failing === "sheet" ? 0 : 1)
+    expect(photos.downloadPreview).toHaveBeenCalled()
+    expect(await readdir(scratch)).toEqual([])
+  })
+
+  it("leaves nothing behind on a cancel and removes what it staged", async () => {
+    const photos = source("photos")
+    photos.downloadPreview = writing([])
+    photos.download = writing([
+      null,
+      new AppError("CANCELLED", "The download was cancelled"),
+    ])
+    media.kenBurns.mockResolvedValueOnce({ id: "clip-a" } as StagedAsset)
+    await expect(
+      run({ scenes: sceneSlots(["a", "b"]), sources: [photos], scratch })
+    ).rejects.toMatchObject({ code: "CANCELLED" })
+    expect(media.remove).toHaveBeenCalledWith([{ id: "clip-a" }])
+    expect(await readdir(scratch)).toEqual([])
   })
 })
