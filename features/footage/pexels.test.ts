@@ -230,19 +230,29 @@ describe("PexelsLibrary.download", () => {
     server.use(
       http.get(fileUrl, ({ request }) => {
         expect(request.headers.get("authorization")).toBeNull()
-        return new HttpResponse("video bytes")
+        return new HttpResponse("video bytes", {
+          headers: { "content-type": "video/mp4" },
+        })
       })
     )
     const out = await target()
-    await library().download(fileUrl, out)
+    await library().download(fileUrl, out, "video")
     expect(await readFile(out, "utf8")).toBe("video bytes")
   })
 
   it("refuses a file past the size cap and leaves nothing behind", async () => {
     const big = new Uint8Array(FOOTAGE.stockMaxBytes + 1)
-    server.use(http.get(fileUrl, () => new HttpResponse(big)))
+    server.use(
+      http.get(
+        fileUrl,
+        () =>
+          new HttpResponse(big, { headers: { "content-type": "video/mp4" } })
+      )
+    )
     const out = await target()
-    expect(await failure(library().download(fileUrl, out))).toMatchObject({
+    expect(
+      await failure(library().download(fileUrl, out, "video"))
+    ).toMatchObject({
       code: "TOO_LARGE",
     })
     await expect(stat(out)).rejects.toThrow()
@@ -250,14 +260,41 @@ describe("PexelsLibrary.download", () => {
 
   it("refuses a link that isn't https", async () => {
     expect(
-      await failure(library().download("http://videos.pexels.com/a.mp4", "x"))
+      await failure(
+        library().download("http://videos.pexels.com/a.mp4", "x", "video")
+      )
+    ).toMatchObject({ code: "EXTERNAL" })
+  })
+
+  it("refuses a file whose content type isn't the kind asked for", async () => {
+    server.use(
+      http.get(
+        fileUrl,
+        () =>
+          new HttpResponse("<html>", {
+            headers: { "content-type": "text/html" },
+          })
+      )
+    )
+    expect(
+      await failure(library().download(fileUrl, await target(), "video"))
+    ).toMatchObject({ code: "EXTERNAL" })
+    server.use(
+      http.get(
+        fileUrl,
+        () =>
+          new HttpResponse("x", { headers: { "content-type": "video/mp4" } })
+      )
+    )
+    expect(
+      await failure(library().download(fileUrl, await target(), "image"))
     ).toMatchObject({ code: "EXTERNAL" })
   })
 
   it("answers a failed download as EXTERNAL", async () => {
     server.use(http.get(fileUrl, () => new HttpResponse(null, { status: 404 })))
     expect(
-      await failure(library().download(fileUrl, await target()))
+      await failure(library().download(fileUrl, await target(), "video"))
     ).toMatchObject({ code: "EXTERNAL" })
   })
 })

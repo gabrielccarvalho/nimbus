@@ -237,8 +237,10 @@ const pipeline: Record<string, string> = {
     "Este vídeo de banco é grande demais para usar",
   "Pexels sent a file link we won't open":
     "O Pexels enviou um link de arquivo que não vamos abrir",
-  "This AI video reached its stock footage download limit":
-    "Este vídeo com IA atingiu o limite de downloads de imagens de banco",
+  "Pexels couldn't send this stock file":
+    "O Pexels não conseguiu enviar este arquivo de banco",
+  "Pexels sent a file we can't use":
+    "O Pexels enviou um arquivo que não podemos usar",
   "That stock footage wasn't searched": "Essa imagem de banco não foi buscada",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',

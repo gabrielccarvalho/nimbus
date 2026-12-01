@@ -30,7 +30,12 @@ export interface StockLibrary {
   readonly id: "pexels" | "fake"
   videos(query: string, signal?: AbortSignal): Promise<StockVideo[]>
   photos(query: string, signal?: AbortSignal): Promise<StockPhoto[]>
-  download(fileUrl: string, file: string, signal?: AbortSignal): Promise<void>
+  download(
+    fileUrl: string,
+    file: string,
+    kind: "video" | "image",
+    signal?: AbortSignal
+  ): Promise<void>
 }
 
 export function getStockLibrary(): StockLibrary | null {

@@ -131,7 +131,20 @@ describe("stockSource.matches", () => {
     expect(skipped).toBe(false)
   })
 
-  it("rethrows anything but an EXTERNAL", async () => {
+  it("stops the tier on an UNAUTHORIZED without failing", async () => {
+    const library = new FakeStockLibrary(file)
+    const videos = vi
+      .spyOn(library, "videos")
+      .mockRejectedValue(new AppError("UNAUTHORIZED", "Pexels refused the key"))
+    const { matches, skipped } = await stockSource(library).matches(
+      input([scene("a", ["a"]), scene("b", ["b"])])
+    )
+    expect(videos).toHaveBeenCalledTimes(1)
+    expect(matches).toEqual([])
+    expect(skipped).toBe(true)
+  })
+
+  it("rethrows anything but an EXTERNAL or UNAUTHORIZED", async () => {
     const library = new FakeStockLibrary(file)
     vi.spyOn(library, "videos").mockRejectedValue(
       new AppError("CANCELLED", "cancelled")
@@ -175,8 +188,8 @@ describe("stockSource.fetch", () => {
       expect.objectContaining({ startMs: 0, endMs: 20_000, projectId: "p1" })
     )
     expect(fetched).toHaveLength(2)
-    expect(fetched.map((f) => f.offsetMs)).toEqual([0, 0])
-    expect(fetched[0]!.asset).toBe(fetched[1]!.asset)
+    expect(fetched!.map((f) => f.offsetMs)).toEqual([0, 0])
+    expect(fetched![0]!.asset).toBe(fetched![1]!.asset)
   })
 
   it("reuses the asset when another scene asks for the same video", async () => {
@@ -198,15 +211,15 @@ describe("stockSource.fetch", () => {
   it("stages a photo as a still", async () => {
     const library = new FakeStockLibrary(file)
     const { source, matches } = await matched(library, ["nostock"])
-    const [fetched] = await source.fetch(
+    const [fetched] = (await source.fetch(
       fetchInput(matches[0]!, [{ startMs: 0, endMs: 4_000 }])
-    )
+    ))!
     expect(staged.still).toHaveBeenCalledTimes(1)
     expect(staged.footage).not.toHaveBeenCalled()
     expect(fetched?.asset.kind).toBe("still")
   })
 
-  it("refuses downloads past the per-run budget", async () => {
+  it("returns null past the per-run budget, counting only successful downloads", async () => {
     const library = new FakeStockLibrary(file)
     const real = library.videos.bind(library)
     vi.spyOn(library, "videos").mockImplementation(async (query) =>
@@ -223,18 +236,50 @@ describe("stockSource.fetch", () => {
       )
     )
     const windows = [{ startMs: 0, endMs: 1_000 }]
-    const outcomes: string[] = []
+    const outcomes: boolean[] = []
     for (const match of matches) {
-      outcomes.push(
-        await source.fetch(fetchInput(match, windows)).then(
-          () => "ok",
-          (error: AppError) => error.code
-        )
-      )
+      outcomes.push((await source.fetch(fetchInput(match, windows))) !== null)
     }
-    expect(outcomes.filter((o) => o === "ok")).toHaveLength(
-      FOOTAGE.stockDownloads
+    expect(outcomes.filter(Boolean)).toHaveLength(FOOTAGE.stockDownloads)
+    expect(outcomes.at(-1)).toBe(false)
+  })
+
+  it("returns null when the download fails, without spending the budget", async () => {
+    const library = new FakeStockLibrary(file)
+    const download = vi
+      .spyOn(library, "download")
+      .mockRejectedValueOnce(
+        new AppError("EXTERNAL", "Pexels couldn't send this stock file")
+      )
+      .mockRejectedValueOnce(
+        new AppError("TOO_LARGE", "This stock video is too large to use")
+      )
+    const { source, matches } = await matched(library)
+    const windows = [{ startMs: 0, endMs: 1_000 }]
+    expect(await source.fetch(fetchInput(matches[0]!, windows))).toBeNull()
+    expect(await source.fetch(fetchInput(matches[1]!, windows))).toBeNull()
+    expect(staged.footage).not.toHaveBeenCalled()
+    expect(await source.fetch(fetchInput(matches[2]!, windows))).not.toBeNull()
+    expect(download).toHaveBeenCalledTimes(3)
+  })
+
+  it("rethrows a cancelled download", async () => {
+    const library = new FakeStockLibrary(file)
+    vi.spyOn(library, "download").mockRejectedValue(
+      new AppError("CANCELLED", "cancelled")
     )
-    expect(outcomes.at(-1)).toBe("EXTERNAL")
+    const { source, matches } = await matched(library)
+    await expect(
+      source.fetch(fetchInput(matches[0]!, [{ startMs: 0, endMs: 1_000 }]))
+    ).rejects.toMatchObject({ code: "CANCELLED" })
+  })
+
+  it("returns null for a match this source never searched", async () => {
+    const library = new FakeStockLibrary(file)
+    const { matches } = await matched(library)
+    const other = stockSource(library)
+    expect(
+      await other.fetch(fetchInput(matches[0]!, [{ startMs: 0, endMs: 1_000 }]))
+    ).toBeNull()
   })
 })

@@ -171,7 +171,12 @@ export class PexelsLibrary implements StockLibrary {
     return body.flatMap(parsePhoto)
   }
 
-  async download(fileUrl: string, file: string, signal?: AbortSignal) {
+  async download(
+    fileUrl: string,
+    file: string,
+    kind: "video" | "image",
+    signal?: AbortSignal
+  ) {
     if (!fileUrl.startsWith("https://")) {
       throw new AppError("EXTERNAL", "Pexels sent a file link we won't open", {
         retryable: false,
@@ -183,9 +188,20 @@ export class PexelsLibrary implements StockLibrary {
       signal,
       DOWNLOAD_TIMEOUT_MS
     )
+    const details = { status: response.status, stock: "pexels" }
     if (!response.ok || !response.body) {
       await response.body?.cancel()
-      throw failure(response)
+      throw new AppError("EXTERNAL", "Pexels couldn't send this stock file", {
+        details,
+        retryable: false,
+      })
+    }
+    if (!response.headers.get("content-type")?.startsWith(`${kind}/`)) {
+      await response.body.cancel()
+      throw new AppError("EXTERNAL", "Pexels sent a file we can't use", {
+        details,
+        retryable: false,
+      })
     }
     const length = Number(response.headers.get("content-length"))
     if (length > FOOTAGE.stockMaxBytes) {

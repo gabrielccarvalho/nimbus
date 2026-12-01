@@ -16,11 +16,12 @@ export type FetchedWindow = { asset: StagedAsset; offsetMs: number }
 export interface FootageSource {
   readonly id: "own" | "youtube" | "stock"
   matches(input: MatchInput): Promise<{ matches: Match[]; skipped: boolean }>
+  /** Resolves null when the candidate can't be staged; the caller drops it and tries the next. */
   fetch(input: {
     match: Match
     windows: readonly { startMs: number; endMs: number }[]
     projectId: string
     scratch: string
     signal: AbortSignal
-  }): Promise<FetchedWindow[]>
+  }): Promise<FetchedWindow[] | null>
 }

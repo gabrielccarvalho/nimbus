@@ -5,6 +5,7 @@ import { rm } from "node:fs/promises"
 import path from "node:path"
 
 import { AppError } from "@/lib/errors"
+import { logger } from "@/lib/logger"
 
 import { FOOTAGE } from "./config"
 import { type StagedAsset, stageFootage, stageStill } from "./media"
@@ -69,7 +70,7 @@ function termsOf(searchTerms: readonly string[]) {
 
 export function stockSource(library: StockLibrary): FootageSource {
   const items = new Map<string, Item>()
-  const assets = new Map<string, Promise<StagedAsset>>()
+  const assets = new Map<string, Promise<StagedAsset | null>>()
   let downloads = 0
 
   async function stage(
@@ -78,39 +79,48 @@ export function stockSource(library: StockLibrary): FootageSource {
     scratch: string,
     signal: AbortSignal
   ) {
-    if (downloads >= FOOTAGE.stockDownloads) {
-      throw new AppError(
-        "EXTERNAL",
-        "This AI video reached its stock footage download limit",
-        { retryable: false }
-      )
-    }
-    downloads++
+    if (downloads >= FOOTAGE.stockDownloads) return null
     const file = path.join(
       scratch,
       `${randomUUID()}-stock.${item.kind === "footage" ? "mp4" : "jpg"}`
     )
     try {
-      if (item.kind === "footage") {
-        await library.download(item.video.fileUrl, file, signal)
-        return await stageFootage({
-          projectId,
-          input: file,
-          startMs: 0,
-          endMs: item.video.durationMs,
-          origin: originOf(item.video),
-          scratch,
-          signal,
-        })
-      }
-      await library.download(item.photo.fileUrl, file, signal)
-      return await stageStill({
-        projectId,
-        image: file,
-        origin: originOf(item.photo),
-        scratch,
-        signal,
-      })
+      const staged =
+        item.kind === "footage"
+          ? await library
+              .download(item.video.fileUrl, file, "video", signal)
+              .then(() =>
+                stageFootage({
+                  projectId,
+                  input: file,
+                  startMs: 0,
+                  endMs: item.video.durationMs,
+                  origin: originOf(item.video),
+                  scratch,
+                  signal,
+                })
+              )
+          : await library
+              .download(item.photo.fileUrl, file, "image", signal)
+              .then(() =>
+                stageStill({
+                  projectId,
+                  image: file,
+                  origin: originOf(item.photo),
+                  scratch,
+                  signal,
+                })
+              )
+      downloads++
+      return staged
+    } catch (error) {
+      if (!(error instanceof AppError) || error.code === "CANCELLED")
+        throw error
+      logger.warn(
+        { code: error.code, message: error.message, stock: library.id },
+        "couldn't stage a stock file, dropping the candidate"
+      )
+      return null
     } finally {
       await rm(file, { force: true })
     }
@@ -140,8 +150,15 @@ export function stockSource(library: StockLibrary): FootageSource {
           cache.set(term, result)
           return result
         } catch (error) {
-          if (error instanceof AppError && error.code === "EXTERNAL") {
+          if (
+            error instanceof AppError &&
+            (error.code === "EXTERNAL" || error.code === "UNAUTHORIZED")
+          ) {
             stopped = true
+            logger.warn(
+              { code: error.code, message: error.message, stock: library.id },
+              "stock search failed, skipping the rest of tier 4"
+            )
             return []
           }
           throw error
@@ -181,9 +198,7 @@ export function stockSource(library: StockLibrary): FootageSource {
 
     async fetch({ match, windows, projectId, scratch, signal }) {
       const item = items.get(match.sourceKey)
-      if (!item) {
-        throw new AppError("NOT_FOUND", "That stock footage wasn't searched")
-      }
+      if (!item) return null
       let asset = assets.get(match.sourceKey)
       if (!asset) {
         asset = stage(item, projectId, scratch, signal)
@@ -191,6 +206,7 @@ export function stockSource(library: StockLibrary): FootageSource {
         asset.catch(() => assets.delete(match.sourceKey))
       }
       const staged = await asset
+      if (!staged) return null
       return windows.map(() => ({ asset: staged, offsetMs: 0 }))
     },
   }
