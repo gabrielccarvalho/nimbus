@@ -13,6 +13,7 @@ import { FOOTAGE } from "./config"
 import { FakeStockLibrary } from "./fake-stock"
 import type { StagedAsset } from "./media"
 import type { MatchInput } from "./sources"
+import type { StockLibrary } from "./stock"
 import { stockSource } from "./stock-source"
 
 const staged = vi.hoisted(() => ({ footage: vi.fn(), still: vi.fn() }))
@@ -68,10 +69,10 @@ describe("stockSource.matches", () => {
       score: 0.65,
       startMs: 0,
       endMs: 20_000,
-      sourceKey: "pexels:fake-1",
+      sourceKey: "fake:fake-1",
       origin: {
         tier: 4,
-        licence: "pexels",
+        licence: "pixabay",
         channel: "Fake author",
         sourceStartMs: 0,
         title: null,
@@ -112,8 +113,8 @@ describe("stockSource.matches", () => {
       tier: 4,
       kind: "still",
       score: 0.6,
-      sourceKey: "pexels-photo:fake-photo-1",
-      origin: { licence: "pexels" },
+      sourceKey: "fake-photo:fake-photo-1",
+      origin: { licence: "pixabay" },
     })
   })
 
@@ -145,6 +146,49 @@ describe("stockSource.matches", () => {
     expect(videos).toHaveBeenCalledTimes(1)
     expect(matches).toEqual([])
     expect(skipped).toBe(true)
+  })
+
+  it("keys and credits matches by the library", async () => {
+    const library: StockLibrary = {
+      id: "pixabay",
+      licence: "pixabay",
+      videos: async () => [
+        {
+          id: "125",
+          pageUrl: "https://pixabay.com/videos/id-125/",
+          durationMs: 12_000,
+          fileUrl: "https://cdn.pixabay.com/video/125_small.mp4",
+          width: 1280,
+          height: 720,
+          author: "Coverr-Free-Footage",
+          authorUrl: "https://pixabay.com/users/Coverr-Free-Footage-1281706/",
+        },
+      ],
+      photos: async () => [],
+      download: vi.fn(async () => {}),
+    }
+    const source = stockSource(library)
+    const { matches } = await source.matches(input([scene("a", ["rain"])]))
+    expect(matches[0]).toMatchObject({
+      key: "pixabay:125",
+      sourceKey: "pixabay:125",
+      origin: {
+        tier: 4,
+        licence: "pixabay",
+        sourceUrl: "https://pixabay.com/videos/id-125/",
+        channel: "Coverr-Free-Footage",
+      },
+    })
+    await source.fetch({
+      match: matches[0]!,
+      windows: [{ startMs: 0, endMs: 6_000 }],
+      projectId: "p1",
+      scratch: os.tmpdir(),
+      signal,
+    })
+    expect(staged.footage.mock.calls[0]![0].origin).toMatchObject({
+      licence: "pixabay",
+    })
   })
 
   it("rethrows anything but an EXTERNAL or UNAUTHORIZED", async () => {

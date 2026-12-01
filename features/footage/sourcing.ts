@@ -197,26 +197,10 @@ export async function sourceFootage(input: {
       for (const key of failed) excluded.add(key)
       assignments = assign()
     }
-    const windowOf = (pick: Pick | null) =>
-      pick ? (fetched.get(pickId(pick)) ?? null) : null
-    const pending = pendingSlots({
-      slots,
-      planned,
-      final: assignments.map((assignment) => ({
-        ...assignment,
-        chosen: windowOf(assignment.chosen) ? assignment.chosen : null,
-      })),
-      matchesByKey: new Map(matches.map((match) => [match.key, match])),
-      youtubeSkipped,
-    })
-    await fetchPicks(
-      assignments.flatMap((assignment) =>
-        windowOf(assignment.chosen) ? assignment.alternatives : []
-      )
-    )
-
-    const toPick = (pick: Pick, window: FetchedWindow): ShotPick =>
-      clampPick(
+    const toPick = (pick: Pick | null): ShotPick | null => {
+      const window = pick ? fetched.get(pickId(pick)) : undefined
+      if (!pick || !window) return null
+      return clampPick(
         {
           assetId: window.asset.id,
           startMs: pick.startMs - window.offsetMs,
@@ -224,18 +208,35 @@ export async function sourceFootage(input: {
         },
         window.asset.durationMs
       )
+    }
+    const pending = pendingSlots({
+      slots,
+      planned,
+      final: assignments.map((assignment) => ({
+        ...assignment,
+        chosen: toPick(assignment.chosen) ? assignment.chosen : null,
+      })),
+      matchesByKey: new Map(matches.map((match) => [match.key, match])),
+      youtubeSkipped,
+    })
+    await fetchPicks(
+      assignments.flatMap((assignment) =>
+        toPick(assignment.chosen) ? assignment.alternatives : []
+      )
+    )
+
     const picked = new Map<
       number,
       { chosen: ShotPick; alternatives: ShotPick[] }
     >()
     assignments.forEach((assignment, i) => {
-      const window = windowOf(assignment.chosen)
-      if (!assignment.chosen || !window) return
+      const chosen = toPick(assignment.chosen)
+      if (!chosen) return
       picked.set(i, {
-        chosen: toPick(assignment.chosen, window),
+        chosen,
         alternatives: assignment.alternatives.flatMap((pick) => {
-          const alternative = windowOf(pick)
-          return alternative ? [toPick(pick, alternative)] : []
+          const alternative = toPick(pick)
+          return alternative ? [alternative] : []
         }),
       })
     })

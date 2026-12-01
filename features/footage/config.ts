@@ -22,4 +22,5 @@ export const FOOTAGE = {
   youtubeMaxBytes: 300 * 1024 ** 2,
   youtubeDownloads: 15,
   relayProbeMs: 20_000,
+  providerCacheMs: 24 * 60 * 60_000,
 } as const

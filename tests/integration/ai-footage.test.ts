@@ -855,7 +855,7 @@ describe("sourcing an AI video", () => {
     )
     const licences = await licenceOf(shots)
     expect(licences).toContain("cc_by")
-    expect(licences).toContain("pexels")
+    expect(licences).toContain("pixabay")
     expect(licences).toContain("generated")
     for (const shot of shots) {
       const asset = assets.get(shot.chosen.assetId)!
@@ -870,7 +870,7 @@ describe("sourcing an AI video", () => {
     expect(footage[0]).toMatchObject({ mime: "video/mp4" })
     expect(footage[0]!.audioTracks?.length).toBeGreaterThan(0)
     for (const asset of footage) {
-      expect(asset.origin?.sourceKey).toMatch(/^(pexels:|yt-)/)
+      expect(asset.origin?.sourceKey).toMatch(/^(fake:|yt-)/)
     }
     expect((await mediaFiles()).sort()).toEqual(
       [...assets.values()]
@@ -882,7 +882,7 @@ describe("sourcing an AI video", () => {
   })
 
   it("ends in title cards when there is no stock and every still fails", async () => {
-    setEnv({ STOCK_FOOTAGE: "pexels", PEXELS_API_KEY: undefined })
+    setEnv({ STOCK_FOOTAGE: "pixabay", PIXABAY_API_KEY: undefined })
     const { id: scriptId } = await goAndVoice("fail")
     await runJobs(db, ["source"])
     const shots = await footageRepository(db).shotsFor(projectId, scriptId)

@@ -29,7 +29,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started. Resume from the fi
 - ~~B3, no Anthropic credentials~~ Resolved 2026-11-22: `ANTHROPIC_API_KEY` set in `.env.local`.
 - B4, Google OAuth verification and YouTube API audit not started (needed before public launch).
 - B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), the stock voice ids (the doctor's `voice` row looks each one up), and the concurrency limit of the ElevenLabs plan.
-- B6, no Pexels or OpenAI key: `PEXELS_API_KEY` and `OPENAI_API_KEY` are unset, so stock footage and generated stills run on fakes and the adapters are tested against MSW only. `pnpm run doctor` warns until they are set. Verify before the first real run: Pexels' response fields and limits (video `video_files`, photo `photographer` and `src.large2x`, 200 requests an hour and 20,000 a month, the `X-Ratelimit-Remaining` header), OpenAI's image model id, sizes and moderation error.
+- B6, no Pixabay key: `PIXABAY_API_KEY` is unset (and `OPENAI_API_KEY` too), so stock footage and generated stills run on fakes (`STOCK_FOOTAGE=fake`) and the Pixabay, Pexels and OpenAI adapters are tested against MSW only. `pnpm run doctor` warns until the key is set; tier 4 is skipped without it and a run never waits on it. Verify before the first real run: the duration unit (seconds assumed), the video and image file hosts (`cdn.pixabay.com`, `pixabay.com/get/…`), whether `pixabay.com/get/` links redirect, how long `largeImageURL` stays valid, `X-RateLimit-Reset` in seconds, the 400 body for a bad key. Pexels: file hosts `videos.pexels.com` and `images.pexels.com`, `src.small`. OpenAI: the image model id, sizes and moderation error.
 
 ## Phases
 
@@ -657,16 +657,16 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Composition replaces the compose stub (step 5); until then every Go ends failed and refunded at composing
 - [ ] Swap and trim in the editor's shots lane, and the shot keys (step 5)
 - [ ] Tier 3's workspace allowlist and its settings (step 6)
-- [ ] A first real run: Pexels, OpenAI stills, Claude vision cost per video (B6)
-- [ ] Pixabay as a second stock library if Pexels leaves gaps
+- [ ] A first real run: Pixabay, OpenAI stills, Claude vision cost per video (B6)
+- [x] Pixabay as the default stock library, Pexels kept as an option, searches cached 24 h (ADR-0115)
 - [x] Store the plan's sourceKey on footage origins (needed before YouTube tiers rely on the swap share check)
 - [ ] A swap can repeat seconds already used by another shot from the same source
 - [x] Fetch progress names the source being fetched
 - [ ] The stills phase label shows when only title cards are made
 - [ ] The first moments before scene 1 have no shot (compose, step 5)
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
-- [ ] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds (with Pixabay)
-- [ ] Pin Pexels file links to Pexels hosts (with Pixabay)
+- [x] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds; an empty file or a pick under half its slot is dropped
+- [x] Pin stock file links to the provider's hosts (https, no userinfo, no port)
 - [ ] Hide or refuse "research again" once an AI video has used its 3 Gos, so nobody pays research and a script for a Go that will be refused
 - [ ] A failed swap should roll back only its own shot, not a later swap that saved
 - [ ] An optimistic swap is lost on a very fast reload, and the e2e's wait for the swap is broad
@@ -696,7 +696,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Not verified
 
-- AI video footage: the Pexels and OpenAI adapters, tested against MSW only; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
+- AI video footage: the Pixabay, Pexels and OpenAI adapters, tested against MSW only; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
 - AI video voice: the ElevenLabs adapter, tested against MSW only; how the premade voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.

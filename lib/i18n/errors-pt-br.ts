@@ -239,6 +239,11 @@ const pipeline: Record<string, string> = {
   "Pexels refused the server's key. Stock footage is skipped.":
     "O Pexels recusou a chave do servidor. As imagens de banco ficam de fora.",
   "Pexels refused the search": "O Pexels recusou a busca",
+  "Pixabay didn't answer. Stock footage is skipped for now.":
+    "O Pixabay não respondeu. As imagens de banco ficam de fora por enquanto.",
+  "Pixabay refused the server's key. Stock footage is skipped.":
+    "O Pixabay recusou a chave do servidor. As imagens de banco ficam de fora.",
+  "Pixabay refused the search": "O Pixabay recusou a busca",
   "This file link points somewhere we won't open":
     "Este link de arquivo aponta para um lugar que não vamos abrir",
   "The file isn't the kind we asked for": "O arquivo não é do tipo que pedimos",

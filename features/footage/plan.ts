@@ -56,13 +56,17 @@ export function shotSlots(
   })
 }
 
-export function clampPick(pick: ShotPick, durationMs: number | null): ShotPick {
-  if (durationMs === null || pick.endMs <= durationMs) return pick
-  return {
-    ...pick,
-    startMs: Math.max(0, durationMs - (pick.endMs - pick.startMs)),
-    endMs: durationMs,
-  }
+export function clampPick(
+  pick: ShotPick,
+  durationMs: number | null
+): ShotPick | null {
+  if (durationMs === null) return pick
+  if (durationMs <= 0) return null
+  if (pick.endMs <= durationMs) return pick
+  const length = pick.endMs - pick.startMs
+  const startMs = Math.max(0, durationMs - length)
+  if ((durationMs - startMs) * 2 < length) return null
+  return { ...pick, startMs, endMs: durationMs }
 }
 
 function windowFor(

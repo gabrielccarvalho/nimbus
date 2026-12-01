@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
 import { jobQueue } from "@/features/jobs/queue"
 import { relayRepository } from "@/features/relay/repository"
-import { relayTasks, user } from "@/lib/db/schema"
+import { providerCache, relayTasks, user } from "@/lib/db/schema"
 import { getStorage, storageKeys } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
@@ -90,5 +90,21 @@ describe("sweep", () => {
     await runJobs(env.db, ["sweep"])
     expect(await repo.get(old.id)).toBeNull()
     expect(await repo.get(fresh.id)).not.toBeNull()
+  })
+
+  it("deletes expired provider cache rows", async () => {
+    const row = (key: string, offsetMs: number) => ({
+      key,
+      provider: "pixabay",
+      body: { hits: [] },
+      expiresAt: new Date(Date.now() + offsetMs),
+    })
+    await env.db
+      .insert(providerCache)
+      .values([row("old", -1_000), row("fresh", 60_000)])
+    await jobQueue(env.db).enqueue({ type: "sweep", projectId: null })
+    await runJobs(env.db, ["sweep"])
+    const left = await env.db.select().from(providerCache)
+    expect(left.map((r) => r.key)).toEqual(["fresh"])
   })
 })

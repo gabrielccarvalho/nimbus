@@ -40,14 +40,26 @@ function limited(max: number) {
   })
 }
 
+const allowed = (url: URL | null, hosts: readonly string[]) =>
+  url?.protocol === "https:" &&
+  !url.username &&
+  !url.password &&
+  hosts.includes(url.host)
+
+const parse = (link: string, base?: URL) =>
+  URL.canParse(link, base) ? new URL(link, base) : null
+
+export const onHosts = (link: string, hosts: readonly string[]) =>
+  allowed(parse(link), hosts)
+
 function pinned(
   link: string,
   hosts: readonly string[],
   provider: string,
   base?: URL
 ) {
-  const url = URL.canParse(link, base) ? new URL(link, base) : null
-  if (url?.protocol === "https:" && hosts.includes(url.host)) return url
+  const url = parse(link, base)
+  if (url && allowed(url, hosts)) return url
   throw new AppError(
     "EXTERNAL",
     "This file link points somewhere we won't open",

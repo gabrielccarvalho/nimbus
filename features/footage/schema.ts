@@ -10,6 +10,7 @@ export const footageLicences = [
   "cc_by",
   "official",
   "pexels",
+  "pixabay",
   "generated",
   "title_card",
 ] as const

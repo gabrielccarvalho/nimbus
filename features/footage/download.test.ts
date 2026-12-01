@@ -113,6 +113,40 @@ describe("downloadFile", () => {
     expect(await readFile(file, "utf8")).toBe("video bytes")
   })
 
+  it("refuses userinfo, a non-default port and an IP literal", async () => {
+    for (const url of [
+      "https://user:pass@cdn.pixabay.com/a.mp4",
+      "https://user@cdn.pixabay.com/a.mp4",
+      "https://cdn.pixabay.com:8443/a.mp4",
+      "https://93.184.216.34/a.mp4",
+      "https://[::1]/a.mp4",
+    ]) {
+      await expect(downloadFile(input({ url }))).rejects.toMatchObject({
+        code: "EXTERNAL",
+        message: "This file link points somewhere we won't open",
+      })
+    }
+    server.use(
+      http.get("https://cdn.pixabay.com/a.mp4", () =>
+        redirect("https://user:pass@cdn.pixabay.com/b.mp4")
+      )
+    )
+    await expect(downloadFile(input())).rejects.toMatchObject({
+      code: "EXTERNAL",
+      message: "This file link points somewhere we won't open",
+    })
+    expect(existsSync(file)).toBe(false)
+  })
+
+  it("resolves a relative Location against the current hop", async () => {
+    server.use(
+      http.get("https://cdn.pixabay.com/a/b.mp4", () => redirect("../c.mp4")),
+      http.get("https://cdn.pixabay.com/c.mp4", () => video())
+    )
+    await downloadFile(input({ url: "https://cdn.pixabay.com/a/b.mp4" }))
+    expect(await readFile(file, "utf8")).toBe("video bytes")
+  })
+
   it("refuses text/html with a 200", async () => {
     server.use(
       http.get("https://cdn.pixabay.com/a.mp4", () =>

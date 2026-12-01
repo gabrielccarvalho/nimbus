@@ -30,6 +30,7 @@ import { installedCaptionFonts } from "@/features/render/fonts"
 import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
 import { OPENAI_URL } from "@/features/footage/openai-images"
 import { PEXELS_URL } from "@/features/footage/pexels"
+import { PIXABAY_URL } from "@/features/footage/pixabay"
 import { STOCK_VOICES, VOICE_KEYS } from "@/features/voice/voices"
 import { getEnv } from "@/lib/env"
 import { getFfmpegCapabilities } from "@/lib/media/capabilities"
@@ -348,6 +349,10 @@ async function checkStock(env: ReturnType<typeof getEnv>) {
     add("stock", "ok", "library fake")
     return
   }
+  if (env.STOCK_FOOTAGE === "pixabay") {
+    await checkPixabay(env.PIXABAY_API_KEY)
+    return
+  }
   const apiKey = env.PEXELS_API_KEY
   if (!apiKey) {
     add("stock", "warn", "AI video stock footage needs PEXELS_API_KEY")
@@ -369,6 +374,35 @@ async function checkStock(env: ReturnType<typeof getEnv>) {
     "stock",
     "ok",
     `key configured, ${response.headers.get("x-ratelimit-remaining") ?? "unknown"} requests left this month`
+  )
+}
+
+async function checkPixabay(apiKey: string | undefined) {
+  if (!apiKey) {
+    add("stock", "warn", "AI video stock footage needs PIXABAY_API_KEY")
+    return
+  }
+  const url = new URL("/api/videos/", PIXABAY_URL)
+  url.search = new URLSearchParams({
+    key: apiKey,
+    q: "nature",
+    per_page: "3",
+  }).toString()
+  const response = await fetch(url, {
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null)
+  if (!response?.ok) {
+    add(
+      "stock",
+      "warn",
+      `key configured, search failed${response ? ` (${response.status})` : ""}`
+    )
+    return
+  }
+  add(
+    "stock",
+    "ok",
+    `key configured, ${response.headers.get("x-ratelimit-remaining") ?? "unknown"} requests left this minute`
   )
 }
 

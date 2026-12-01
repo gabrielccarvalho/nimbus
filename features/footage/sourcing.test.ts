@@ -222,6 +222,28 @@ describe("sourceFootage", () => {
     })
   })
 
+  it("drops a pick whose staged file is empty or too short for its slot", async () => {
+    const short = (durationMs: number) =>
+      source(
+        "stock",
+        [match("pexels:1", "s1", { tier: 4, startMs: 0, endMs: 20_000 })],
+        async (match) => [
+          {
+            asset: { ...staged(match.key, match.origin), durationMs },
+            offsetMs: 0,
+          },
+        ]
+      )
+    const alone = await run([short(2_000)])
+    expect(alone.shots[0]!.chosen.assetId).toBe("still-1")
+    expect(alone.assets.map((asset) => asset.id)).not.toContain("pexels:1")
+
+    const own = source("own", [match("own:a", "s1")])
+    const behind = await run([own, short(0)])
+    expect(behind.shots[0]!.chosen.assetId).toBe("own:a@10000")
+    expect(behind.shots[0]!.alternatives).toEqual([])
+  })
+
   it("drops an alternative that can't be fetched without searching again", async () => {
     const own = source("own", [match("own:a", "s1")])
     const stock = source(

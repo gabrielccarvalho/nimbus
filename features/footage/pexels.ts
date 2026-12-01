@@ -8,7 +8,7 @@ import { AppError } from "@/lib/errors"
 import { retryAfterMs } from "@/lib/retry-after"
 
 import { FOOTAGE } from "./config"
-import { downloadFile } from "./download"
+import { downloadFile, onHosts } from "./download"
 import type { StockLibrary, StockPhoto, StockVideo } from "./stock"
 
 export const PEXELS_URL = "https://api.pexels.com"
@@ -55,11 +55,10 @@ const photo = z.object({
   height: z.number().positive(),
   photographer: z.string().min(1),
   photographer_url: z.url(),
-  src: z.object({ large2x: z.url() }),
+  src: z.object({ large2x: z.url(), small: z.url() }),
 })
 
-const onPexels = (link: string) =>
-  (PEXELS_FILE_HOSTS as readonly string[]).includes(new URL(link).host)
+const onPexels = (link: string) => onHosts(link, PEXELS_FILE_HOSTS)
 
 function bestFile(files: readonly unknown[]) {
   const mp4 = files
@@ -99,6 +98,7 @@ function parsePhoto(raw: unknown): StockPhoto[] {
       id: String(parsed.data.id),
       pageUrl: parsed.data.url,
       fileUrl: parsed.data.src.large2x,
+      previewUrl: parsed.data.src.small,
       width: parsed.data.width,
       height: parsed.data.height,
       author: parsed.data.photographer,
@@ -130,6 +130,7 @@ function failure(response: Response) {
 
 export class PexelsLibrary implements StockLibrary {
   readonly id = "pexels"
+  readonly licence = "pexels"
 
   constructor(
     private readonly apiKey: string,

@@ -44,7 +44,7 @@ export const sourceStep: JobHandler = async ({
     })
   }
   await relayRepository(db).deleteForJob(job.id)
-  const stock = getStockLibrary()
+  const stock = getStockLibrary(db)
   const sourced = await sourceFootage({
     project,
     scenes: script.scenes,
@@ -85,8 +85,7 @@ export const sourceStep: JobHandler = async ({
       byTier: sourced.byTier,
       youtubePending: sourced.shots.filter((shot) => shot.youtubePending)
         .length,
-      stockFiles: sourced.assets.filter((a) => a.origin.licence === "pexels")
-        .length,
+      stockFiles: sourced.assets.filter((a) => a.origin.tier === 4).length,
       stills: sourced.assets.filter((a) => a.origin.licence === "generated")
         .length,
       visionCalls: sourced.visionCalls,

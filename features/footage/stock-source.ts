@@ -19,10 +19,13 @@ const PHOTO_SCORE = Number((FOOTAGE.stockScore - 0.05).toFixed(2))
 type Item =
   { kind: "footage"; video: StockVideo } | { kind: "still"; photo: StockPhoto }
 
-function originOf(item: StockVideo | StockPhoto): FootageOrigin {
+function originOf(
+  library: StockLibrary,
+  item: StockVideo | StockPhoto
+): FootageOrigin {
   return {
     tier: 4,
-    licence: "pexels",
+    licence: library.licence,
     sourceUrl: item.pageUrl,
     title: null,
     channel: item.author,
@@ -31,8 +34,18 @@ function originOf(item: StockVideo | StockPhoto): FootageOrigin {
   }
 }
 
-function videoMatch(video: StockVideo, sceneId: string): Match {
-  const key = `pexels:${video.id}`
+const videoKey = (library: StockLibrary, video: StockVideo) =>
+  `${library.id}:${video.id}`
+
+const photoKey = (library: StockLibrary, photo: StockPhoto) =>
+  `${library.id}-photo:${photo.id}`
+
+function videoMatch(
+  library: StockLibrary,
+  video: StockVideo,
+  sceneId: string
+): Match {
+  const key = videoKey(library, video)
   return {
     key,
     sourceKey: key,
@@ -42,12 +55,16 @@ function videoMatch(video: StockVideo, sceneId: string): Match {
     startMs: 0,
     endMs: video.durationMs,
     score: FOOTAGE.stockScore,
-    origin: originOf(video),
+    origin: originOf(library, video),
   }
 }
 
-function photoMatch(photo: StockPhoto, sceneId: string): Match {
-  const key = `pexels-photo:${photo.id}`
+function photoMatch(
+  library: StockLibrary,
+  photo: StockPhoto,
+  sceneId: string
+): Match {
+  const key = photoKey(library, photo)
   return {
     key,
     sourceKey: key,
@@ -57,7 +74,7 @@ function photoMatch(photo: StockPhoto, sceneId: string): Match {
     startMs: 0,
     endMs: FOOTAGE.shotMaxMs,
     score: PHOTO_SCORE,
-    origin: originOf(photo),
+    origin: originOf(library, photo),
   }
 }
 
@@ -95,7 +112,7 @@ export function stockSource(library: StockLibrary): FootageSource {
                   input: file,
                   startMs: 0,
                   endMs: item.video.durationMs,
-                  origin: originOf(item.video),
+                  origin: originOf(library, item.video),
                   scratch,
                   signal,
                 })
@@ -106,7 +123,7 @@ export function stockSource(library: StockLibrary): FootageSource {
                 stageStill({
                   projectId,
                   image: file,
-                  origin: originOf(item.photo),
+                  origin: originOf(library, item.photo),
                   scratch,
                   signal,
                 })
@@ -176,8 +193,8 @@ export function stockSource(library: StockLibrary): FootageSource {
         }
         if (videos.length) {
           for (const video of videos) {
-            items.set(`pexels:${video.id}`, { kind: "footage", video })
-            matches.push(videoMatch(video, scene.id))
+            items.set(videoKey(library, video), { kind: "footage", video })
+            matches.push(videoMatch(library, video, scene.id))
           }
         } else {
           for (const term of terms) {
@@ -185,8 +202,8 @@ export function stockSource(library: StockLibrary): FootageSource {
               library.photos(term, signal)
             )
             for (const photo of photos) {
-              items.set(`pexels-photo:${photo.id}`, { kind: "still", photo })
-              matches.push(photoMatch(photo, scene.id))
+              items.set(photoKey(library, photo), { kind: "still", photo })
+              matches.push(photoMatch(library, photo, scene.id))
             }
             if (photos.length) break
           }

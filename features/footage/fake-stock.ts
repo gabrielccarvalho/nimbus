@@ -13,30 +13,32 @@ const NO_STOCK = "nostock"
 function fakeVideo(n: number): StockVideo {
   return {
     id: `fake-${n}`,
-    pageUrl: `https://www.pexels.com/video/fake-${n}/`,
+    pageUrl: `https://pixabay.com/videos/id-fake-${n}/`,
     durationMs: FAKE_VIDEO_MS,
-    fileUrl: `https://videos.pexels.com/fake-${n}.mp4`,
+    fileUrl: `https://cdn.pixabay.com/video/fake-${n}.mp4`,
     width: 1280,
     height: 720,
     author: "Fake author",
-    authorUrl: "https://www.pexels.com/@fake",
+    authorUrl: "https://pixabay.com/users/fake-1/",
   }
 }
 
 function fakePhoto(n: number): StockPhoto {
   return {
     id: `fake-photo-${n}`,
-    pageUrl: `https://www.pexels.com/photo/fake-photo-${n}/`,
-    fileUrl: `https://images.pexels.com/fake-photo-${n}.jpg`,
+    pageUrl: `https://pixabay.com/photos/fake-photo-${n}/`,
+    fileUrl: `https://pixabay.com/get/fake-photo-${n}.jpg`,
+    previewUrl: `https://cdn.pixabay.com/photo/fake-photo-${n}_150.jpg`,
     width: 1920,
     height: 1080,
     author: "Fake author",
-    authorUrl: "https://www.pexels.com/@fake",
+    authorUrl: "https://pixabay.com/users/fake-1/",
   }
 }
 
 export class FakeStockLibrary implements StockLibrary {
   readonly id = "fake"
+  readonly licence = "pixabay"
 
   constructor(private readonly file: string | undefined) {}
 

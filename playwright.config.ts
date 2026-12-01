@@ -36,6 +36,7 @@ const testEnv = {
   LOG_LEVEL: "warn",
   ANTHROPIC_API_KEY: "",
   ELEVENLABS_API_KEY: "",
+  PIXABAY_API_KEY: "",
   PEXELS_API_KEY: "",
   OPENAI_API_KEY: "",
   BETTER_AUTH_URL: `http://127.0.0.1:${PORT}`,

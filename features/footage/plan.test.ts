@@ -303,4 +303,12 @@ describe("clampPick", () => {
       clampPick({ assetId: "a", startMs: 1_000, endMs: 7_000 }, 7_000)
     ).toEqual({ assetId: "a", startMs: 1_000, endMs: 7_000 })
   })
+
+  it("drops a pick when the probed file is empty or under half the pick", () => {
+    const pick = { assetId: "a", startMs: 0, endMs: 6_000 }
+    expect(clampPick(pick, 0)).toBeNull()
+    expect(clampPick(pick, -1)).toBeNull()
+    expect(clampPick(pick, 2_999)).toBeNull()
+    expect(clampPick(pick, 3_000)).toEqual({ ...pick, endMs: 3_000 })
+  })
 })

@@ -691,6 +691,17 @@ export const relayTasks = pgTable(
   ]
 )
 
+export const providerCache = pgTable(
+  "provider_cache",
+  {
+    key: text("key").primaryKey(),
+    provider: text("provider").notNull(),
+    body: jsonb("body").$type<unknown>().notNull(),
+    expiresAt: timestamptz("expires_at").notNull(),
+  },
+  (t) => [index("provider_cache_expires_idx").on(t.expiresAt)]
+)
+
 export const settings = pgTable("settings", {
   key: text("key").primaryKey(),
   value: jsonb("value").$type<unknown>().notNull(),

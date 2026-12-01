@@ -45,7 +45,10 @@ const pexelsPhoto = {
   height: 3000,
   photographer: "Bo",
   photographer_url: "https://www.pexels.com/@bo",
-  src: { large2x: "https://images.pexels.com/9-large2x.jpg" },
+  src: {
+    large2x: "https://images.pexels.com/9-large2x.jpg",
+    small: "https://images.pexels.com/9-small.jpg",
+  },
 }
 
 beforeAll(() => server.listen({ onUnhandledFrame: "error" }))
@@ -124,6 +127,7 @@ describe("PexelsLibrary.videos", () => {
               ...pexelsVideo,
               video_files: [
                 file(1280, "https://player.vimeo.com/1280.mp4"),
+                file(1920, "http://videos.pexels.com/1920.mp4"),
                 file(640, "https://videos.pexels.com/640.mp4"),
               ],
             },
@@ -140,7 +144,10 @@ describe("PexelsLibrary.videos", () => {
           photos: [
             {
               ...pexelsPhoto,
-              src: { large2x: "https://evil.example/9.jpg" },
+              src: {
+                ...pexelsPhoto.src,
+                large2x: "https://evil.example/9.jpg",
+              },
             },
             pexelsPhoto,
           ],
@@ -254,6 +261,7 @@ describe("PexelsLibrary.photos", () => {
         id: "9",
         pageUrl: "https://www.pexels.com/photo/9/",
         fileUrl: "https://images.pexels.com/9-large2x.jpg",
+        previewUrl: "https://images.pexels.com/9-small.jpg",
         width: 4000,
         height: 3000,
         author: "Bo",
