@@ -7,6 +7,14 @@ export type PlanInput = {
   hasWebcam: boolean
   signals: SignalsData
   beats: readonly Beat[]
+  zoomScale?: number
+}
+
+export const NO_SIGNALS: SignalsData = {
+  silences: [],
+  loudness: [],
+  loudnessIntervalMs: 250,
+  speechDensity: [],
 }
 
 export const PLANNER = {
@@ -50,12 +58,12 @@ function focusAround(ms: number): FocusEffect {
   }
 }
 
-function zoomAround(ms: number, x = 0.5, y = 0.5): Effect {
+function zoomAround(ms: number, scale = 1.4, x = 0.5, y = 0.5): Effect {
   return {
     kind: "zoom",
     startMs: ms - PLANNER.zoomMs / 2,
     endMs: ms + PLANNER.zoomMs / 2,
-    scale: 1.4,
+    scale,
     focus: { x, y },
   }
 }
@@ -120,7 +128,7 @@ function beatCandidates(input: PlanInput): Candidate[] {
         {
           anchorMs: ms,
           exempt: true,
-          events: [zoomAround(ms, beat.x, beat.y)],
+          events: [zoomAround(ms, input.zoomScale, beat.x, beat.y)],
         },
       ]
     })
@@ -200,7 +208,11 @@ function jumpCandidates(input: PlanInput): Candidate[] {
     .toSorted((a, b) => b.jump - a.jump)
     .map(({ index }) => {
       const centre = index * loudnessIntervalMs + loudnessIntervalMs / 2
-      return { anchorMs: centre, exempt: false, events: [zoomAround(centre)] }
+      return {
+        anchorMs: centre,
+        exempt: false,
+        events: [zoomAround(centre, input.zoomScale)],
+      }
     })
 }
 

@@ -1,6 +1,5 @@
 import "server-only"
 
-import type { SignalsData } from "../analysis/schema"
 import { signalsRepository } from "../analysis/repository"
 import { clipParts, partsRange, partStarts } from "../clips/parts"
 import { clipRepository, type Clip } from "../clips/repository"
@@ -9,15 +8,8 @@ import { assetRepository } from "../projects/repository"
 import type { Db } from "@/lib/db"
 
 import { zoomRegion, type FloatRect } from "./frame"
-import { planEffects } from "./planner"
+import { NO_SIGNALS, planEffects } from "./planner"
 import { normalizeEffects, type Beat, type ClipEffects } from "./schema"
-
-const NO_SIGNALS: SignalsData = {
-  silences: [],
-  loudness: [],
-  loudnessIntervalMs: 250,
-  speechDensity: [],
-}
 
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 

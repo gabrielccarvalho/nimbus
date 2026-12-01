@@ -607,6 +607,22 @@ describe("planEffects", () => {
     ])
   })
 
+  it("zooms to the planned scale", () => {
+    const events = plan({
+      beats: [{ ms: 10_000, kind: "weird" }],
+      zoomScale: 1.15,
+    })
+    expect(events).toEqual([
+      {
+        kind: "zoom",
+        startMs: 9250,
+        endMs: 10_750,
+        scale: 1.15,
+        focus: { x: 0.5, y: 0.5 },
+      },
+    ])
+  })
+
   it("loudness jump after quiet gives a centred zoom only when there are no beats", () => {
     const signals = signalsWith([{ ms: 10_000, lufs: -30 }], -45)
     expect(plan({ signals })).toEqual([
