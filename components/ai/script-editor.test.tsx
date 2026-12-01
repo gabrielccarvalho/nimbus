@@ -1,4 +1,4 @@
-import { act, render, screen, within } from "@testing-library/react"
+import { act, render, screen, waitFor, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -237,8 +237,10 @@ describe("ScriptEditor", () => {
     start.mockRejectedValue(new TypeError("Failed to fetch"))
     render(<ScriptEditor data={awaitingScript} />)
     await user.click(screen.getByRole("button", { name: /Go/ }))
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /Go/ })).toBeEnabled()
+    )
     expect(refresh).not.toHaveBeenCalled()
-    expect(screen.getByRole("button", { name: /Go/ })).toBeEnabled()
   })
 
   it("shows the length against the target", () => {
