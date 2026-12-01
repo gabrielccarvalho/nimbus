@@ -241,6 +241,15 @@ const pipeline: Record<string, string> = {
     "O Pexels não conseguiu enviar este arquivo de banco",
   "Pexels sent a file we can't use":
     "O Pexels enviou um arquivo que não podemos usar",
+  "OpenAI didn't answer. Generated stills are skipped for now.":
+    "A OpenAI não respondeu. As imagens geradas ficam de fora por enquanto.",
+  "Image generation was cancelled": "A geração de imagens foi cancelada",
+  "OpenAI refused the server's key. Generated stills are skipped.":
+    "A OpenAI recusou a chave do servidor. As imagens geradas ficam de fora.",
+  "The image was refused": "A imagem foi recusada",
+  "OpenAI refused the image request": "A OpenAI recusou o pedido de imagem",
+  "OpenAI sent no image": "A OpenAI não enviou nenhuma imagem",
+  "The image generator failed": "O gerador de imagens falhou",
   "That stock footage wasn't searched": "Essa imagem de banco não foi buscada",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',

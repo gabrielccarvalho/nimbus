@@ -28,6 +28,7 @@ import { CAPTION_FONT_IDS, CAPTION_FONTS } from "@/features/captions/styles"
 import { chooseEncoder } from "@/features/render/filtergraph"
 import { installedCaptionFonts } from "@/features/render/fonts"
 import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
+import { OPENAI_URL } from "@/features/footage/openai-images"
 import { PEXELS_URL } from "@/features/footage/pexels"
 import { STOCK_VOICES, VOICE_KEYS } from "@/features/voice/voices"
 import { getEnv } from "@/lib/env"
@@ -125,6 +126,7 @@ async function main() {
 
   await checkVoice(env)
   await checkStock(env)
+  await checkStills(env)
 
   const client = new Client({
     connectionString: env.DATABASE_URL,
@@ -368,6 +370,34 @@ async function checkStock(env: ReturnType<typeof getEnv>) {
     "ok",
     `key configured, ${response.headers.get("x-ratelimit-remaining") ?? "unknown"} requests left this month`
   )
+}
+
+async function checkStills(env: ReturnType<typeof getEnv>) {
+  if (env.IMAGE_GENERATOR === "fake") {
+    add("stills", "ok", "generator fake")
+    return
+  }
+  const apiKey = env.OPENAI_API_KEY
+  if (!apiKey) {
+    add("stills", "warn", "AI video stills need OPENAI_API_KEY")
+    return
+  }
+  const response = await fetch(
+    `${OPENAI_URL}/v1/models/${encodeURIComponent(env.OPENAI_IMAGE_MODEL)}`,
+    {
+      headers: { authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(10_000),
+    }
+  ).catch(() => null)
+  if (response?.status !== 200) {
+    add(
+      "stills",
+      "warn",
+      `key configured, model ${env.OPENAI_IMAGE_MODEL} not confirmed${response ? ` (${response.status})` : ""}`
+    )
+    return
+  }
+  add("stills", "ok", `key configured, model ${env.OPENAI_IMAGE_MODEL}`)
 }
 
 async function checkStorage(env: ReturnType<typeof getEnv>) {

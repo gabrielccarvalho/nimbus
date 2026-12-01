@@ -47,6 +47,7 @@ export async function createTestEnv(
     AI_WRITER: "fake",
     VOICE_SYNTH: "fake",
     STOCK_FOOTAGE: "fake",
+    IMAGE_GENERATOR: "fake",
     ...overrides,
   })
   resetEnvCache()

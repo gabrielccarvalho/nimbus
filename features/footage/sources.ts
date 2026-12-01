@@ -14,7 +14,7 @@ export type MatchInput = {
 export type FetchedWindow = { asset: StagedAsset; offsetMs: number }
 
 export interface FootageSource {
-  readonly id: "own" | "youtube" | "stock"
+  readonly id: "own" | "youtube" | "stock" | "stills"
   matches(input: MatchInput): Promise<{ matches: Match[]; skipped: boolean }>
   /** Resolves null when the candidate can't be staged; the caller drops it and tries the next. */
   fetch(input: {

@@ -4,15 +4,11 @@ import { copyFile, writeFile } from "node:fs/promises"
 
 import { AppError } from "@/lib/errors"
 
+import { fakeJpeg } from "./fake-jpeg"
 import type { StockLibrary, StockPhoto, StockVideo } from "./stock"
 
 const FAKE_VIDEO_MS = 20_000
 const NO_STOCK = "nostock"
-
-const PIXEL_JPEG = Buffer.from(
-  "/9j/4AAQSkZJRgABAgAAAQABAAD//gAPTGF2YzYzLjEuMTAxAP/bAEMACAQEBAQEBQUFBQUFBgYGBgYGBgYGBgYGBgcHBwgICAcHBwYGBwcICAgICQkJCAgICAkJCgoKDAwLCw4ODhERFP/EAE0AAQEAAAAAAAAAAAAAAAAAAAAGAQEBAQAAAAAAAAAAAAAAAAAABQYQAQAAAAAAAAAAAAAAAAAAAAARAQAAAAAAAAAAAAAAAAAAAAD/wAARCAAkAEADASIAAhEAAxEA/9oADAMBAAIRAxEAPwCbAaJBAAAAAAAAAAAAAAAAAAAAAAf/2Q==",
-  "base64"
-)
 
 function fakeVideo(n: number): StockVideo {
   return {
@@ -54,7 +50,7 @@ export class FakeStockLibrary implements StockLibrary {
 
   async download(fileUrl: string, file: string) {
     if (fileUrl.endsWith(".jpg")) {
-      await writeFile(file, PIXEL_JPEG)
+      await writeFile(file, await fakeJpeg(1280, 720))
       return
     }
     if (!this.file) {
