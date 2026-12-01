@@ -1,5 +1,7 @@
 import type { Scene } from "../ai/schema"
 import type { AiProject } from "../ai/service"
+import type { Budget } from "./budget"
+import type { ShotJudge } from "./judge"
 import type { StagedAsset } from "./media"
 import type { Match } from "./plan"
 
@@ -8,6 +10,8 @@ export type MatchInput = {
   scenes: readonly Scene[]
   scratch: string
   signal: AbortSignal
+  judge: ShotJudge | null
+  vision: Budget
   onProgress: (done: number, total: number) => void
 }
 

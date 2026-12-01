@@ -26,6 +26,7 @@ const testEnv = {
   ),
   HIGHLIGHT_SELECTOR: "heuristic",
   AI_WRITER: "fake",
+  SHOT_JUDGE: "fake",
   VOICE_SYNTH: "fake",
   STOCK_FOOTAGE: "fake",
   IMAGE_GENERATOR: "fake",

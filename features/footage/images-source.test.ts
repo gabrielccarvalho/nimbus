@@ -6,6 +6,7 @@ import { AppError } from "@/lib/errors"
 
 import type { Scene } from "../ai/schema"
 import type { AiProject } from "../ai/service"
+import { createBudget } from "./budget"
 import { FOOTAGE } from "./config"
 import type { ImageGenerator } from "./images"
 import { imagesSource } from "./images-source"
@@ -27,6 +28,8 @@ const input = (scenes: Scene[]): MatchInput => ({
   scenes,
   scratch: os.tmpdir(),
   signal,
+  judge: null,
+  vision: createBudget(0),
   onProgress: vi.fn(),
 })
 const generator = (

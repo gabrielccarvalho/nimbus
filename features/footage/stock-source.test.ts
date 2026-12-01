@@ -8,6 +8,7 @@ import { AppError } from "@/lib/errors"
 
 import type { AiProject } from "../ai/service"
 import type { Scene } from "../ai/schema"
+import { createBudget } from "./budget"
 import { FOOTAGE } from "./config"
 import { FakeStockLibrary } from "./fake-stock"
 import type { StagedAsset } from "./media"
@@ -34,6 +35,8 @@ function input(scenes: Scene[]): MatchInput {
     scenes,
     scratch: os.tmpdir(),
     signal,
+    judge: null,
+    vision: createBudget(0),
     onProgress: vi.fn(),
   }
 }
