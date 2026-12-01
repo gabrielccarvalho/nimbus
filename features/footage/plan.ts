@@ -32,6 +32,9 @@ export type Assignment = {
 
 type Range = { startMs: number; endMs: number }
 
+export const sourceShareMs = (totalMs: number) =>
+  Math.floor(FOOTAGE.sourceMaxShare * totalMs + 1e-6)
+
 export function shotSlots(
   scenes: readonly VoicedScene[],
   durationMs: number
@@ -84,7 +87,7 @@ export function assignShots(input: {
   excluded?: ReadonlySet<string>
 }): Assignment[] {
   const { slots, matches, totalMs, excluded } = input
-  const shareMs = Math.floor(FOOTAGE.sourceMaxShare * totalMs + 1e-6)
+  const shareMs = sourceShareMs(totalMs)
   const usedRanges = new Map<string, Range[]>()
   const usedMs = new Map<string, number>()
   const usedStills = new Set<string>()

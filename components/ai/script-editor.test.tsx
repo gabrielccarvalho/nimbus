@@ -1,5 +1,6 @@
 import { act, render, screen, within } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
@@ -9,6 +10,7 @@ import {
 } from "@/features/ai/actions"
 import type { AiProjectPage } from "@/features/ai/queries"
 import type { Scene } from "@/features/ai/schema"
+import { chooseShotAction } from "@/features/footage/actions"
 import type { SourcingDetail } from "@/features/pipeline/detail"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 
@@ -30,6 +32,8 @@ vi.mock("@/features/ai/actions", () => ({
   setVoiceAction: vi.fn(),
   startAiVideoAction: vi.fn(),
 }))
+vi.mock("@/features/footage/actions", () => ({ chooseShotAction: vi.fn() }))
+vi.mock("sonner", () => ({ toast: { error: vi.fn() } }))
 vi.mock("@/features/projects/actions", () => ({
   cancelProjectAction: vi.fn(),
   deleteProjectAction: vi.fn(),
@@ -60,6 +64,8 @@ function page(
     jobs?: ProjectSnapshot["jobs"]
     voiceAvailable?: boolean
     voiceover?: AiProjectPage["voiceover"]
+    shots?: AiProjectPage["shots"]
+    shotsEditable?: boolean
   } = {}
 ): AiProjectPage {
   const snapshot: ProjectSnapshot = {
@@ -102,6 +108,8 @@ function page(
     freeRerunsLeft: 2,
     voiceAvailable: overrides.voiceAvailable ?? true,
     voiceover: overrides.voiceover ?? null,
+    shots: overrides.shots ?? null,
+    shotsEditable: overrides.shotsEditable ?? false,
   } as unknown as AiProjectPage
 }
 
@@ -552,5 +560,80 @@ describe("ScriptEditor", () => {
     await user.click(within(dock).getByRole("button", { name: /Scene 2/ }))
     const rows = within(screen.getByRole("list", { name: "Scenes" }))
     expect(rows.getAllByRole("listitem")[1]).toHaveAttribute("data-selected")
+  })
+
+  it("shows the selected scene's footage and puts a refused swap back", async () => {
+    const choose = vi.mocked(chooseShotAction)
+    choose.mockResolvedValue({
+      ok: false,
+      error: {
+        code: "CONFLICT",
+        message: "Footage can only change once it's found",
+      },
+    })
+    const media = (assetId: string, tier: 1 | 4, title: string) => ({
+      assetId,
+      url: `/api/media/${assetId}.mp4`,
+      kind: "footage" as const,
+      startMs: 0,
+      endMs: 6_000,
+      origin: {
+        tier,
+        licence: tier === 1 ? ("own" as const) : ("pexels" as const),
+        sourceUrl: null,
+        title,
+        channel: null,
+        channelUrl: null,
+        sourceStartMs: 0,
+      },
+    })
+    const shot = (id: string, sceneId: string, startMs: number) => ({
+      id,
+      sceneId,
+      slot: 0,
+      startMs,
+      endMs: startMs + 6_000,
+      youtubePending: false,
+      edited: false,
+      chosen: media(`${id}-a`, 4, `Stock ${id}`),
+      alternatives: [media(`${id}-b`, 1, `Mine ${id}`)],
+    })
+    const voiceover = {
+      url: "/api/media/p1/voiceover.m4a",
+      durationMs: 12_000,
+      voice: "darian" as const,
+      scenes: [
+        { sceneId: "s1", startMs: 0, endMs: 6_000 },
+        { sceneId: "s2", startMs: 6_000, endMs: 12_000 },
+      ],
+    }
+    render(
+      <ScriptEditor
+        data={page("failed", {
+          failedStep: "composing",
+          voiceover,
+          shots: [shot("x", "s1", 0), shot("y", "s2", 6_000)],
+          shotsEditable: true,
+        })}
+      />
+    )
+    const footage = screen.getByRole("region", { name: "Footage" })
+    expect(within(footage).getByText("Stock x")).toBeVisible()
+    expect(within(footage).queryByText("Stock y")).toBeNull()
+
+    const dock = screen.getByRole("region", { name: "Voiceover" })
+    await user.click(within(dock).getByRole("button", { name: "Shot 2" }))
+    const chosen = () =>
+      screen
+        .getByRole("region", { name: "Footage" })
+        .querySelector("[data-slot=shot-chosen]")!
+    expect(within(chosen() as HTMLElement).getByText("Stock y")).toBeVisible()
+
+    await user.click(screen.getByRole("button", { name: "Use this" }))
+    expect(choose).toHaveBeenCalledWith("p1", "y", "y-b")
+    expect(toast.error).toHaveBeenCalledWith(
+      "Footage can only change once it's found"
+    )
+    expect(within(chosen() as HTMLElement).getByText("Stock y")).toBeVisible()
   })
 })

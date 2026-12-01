@@ -16,12 +16,14 @@ import {
 } from "@/features/ai/service"
 import { createBudget } from "@/features/footage/budget"
 import { FakeShotJudge } from "@/features/footage/fake-judge"
+import { chooseShotAction } from "@/features/footage/actions"
 import { FakeStockLibrary } from "@/features/footage/fake-stock"
 import type { ShotJudge } from "@/features/footage/judge"
 import { ownMediaSource } from "@/features/footage/own-source"
 import { shotSlots } from "@/features/footage/plan"
 import { footageRepository } from "@/features/footage/repository"
 import type { ShotPick } from "@/features/footage/schema"
+import { chooseShot } from "@/features/footage/service"
 import type { MatchInput } from "@/features/footage/sources"
 import { jobQueue } from "@/features/jobs/queue"
 import {
@@ -35,7 +37,14 @@ import { publishingRepository } from "@/features/publishing/repository"
 import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import type { Db } from "@/lib/db"
-import { account, aiVoiceovers, jobs, projects, user } from "@/lib/db/schema"
+import {
+  account,
+  aiShots,
+  aiVoiceovers,
+  jobs,
+  projects,
+  user,
+} from "@/lib/db/schema"
 import { resetEnvCache } from "@/lib/env"
 import { AppError } from "@/lib/errors"
 import { getStorage, storageKeys } from "@/lib/storage"
@@ -469,7 +478,7 @@ describe("tier 1, the workspace's own recordings", () => {
 })
 
 describe("sourcing an AI video", () => {
-  function useEnv(vars: Record<string, string | undefined>) {
+  function setEnv(vars: Record<string, string | undefined>) {
     for (const [key, value] of Object.entries(vars)) {
       if (value === undefined) delete process.env[key]
       else process.env[key] = value
@@ -507,7 +516,7 @@ describe("sourcing an AI video", () => {
     )
 
   it("fills every slot from stock, stills and title cards, then holds at composing", async () => {
-    useEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
     const { id: scriptId } = await goAndVoice()
     await runJobs(db, ["source", "compose"])
     expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
@@ -550,7 +559,7 @@ describe("sourcing an AI video", () => {
   })
 
   it("ends in title cards when there is no stock and every still fails", async () => {
-    useEnv({ STOCK_FOOTAGE: "pexels", PEXELS_API_KEY: undefined })
+    setEnv({ STOCK_FOOTAGE: "pexels", PEXELS_API_KEY: undefined })
     const { id: scriptId } = await goAndVoice("fail")
     await runJobs(db, ["source"])
     const shots = await footageRepository(db).shotsFor(projectId, scriptId)
@@ -560,7 +569,7 @@ describe("sourcing an AI video", () => {
   })
 
   it("saves nothing and removes its files when cancelled while fetching", async () => {
-    useEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
     const { id: scriptId } = await goAndVoice()
     const download = FakeStockLibrary.prototype.download
     vi.spyOn(FakeStockLibrary.prototype, "download").mockImplementationOnce(
@@ -582,7 +591,7 @@ describe("sourcing an AI video", () => {
   })
 
   it("sourcing again replaces the footage and doesn't voice again", async () => {
-    useEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
     const script = await goAndVoice()
     await runJobs(db, ["source"])
     const first = await footageRepository(db).shotsFor(projectId, script.id)
@@ -609,6 +618,95 @@ describe("sourcing an AI video", () => {
           .map((a) => a.id)
       )
     )
+  })
+
+  async function sourcedToComposingFailure() {
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const script = await goAndVoice()
+    await runJobs(db, ["source", "compose"])
+    return script.id
+  }
+
+  it("swaps a shot for one of its alternatives", async () => {
+    const scriptId = await sourcedToComposingFailure()
+    const [shot] = await footageRepository(db).shotsFor(projectId, scriptId)
+    const alt = shot!.alternatives[0]!
+    await chooseShot(db, projectId, shot!.id, alt.assetId)
+    const after = await footageRepository(db).getShot(projectId, shot!.id)
+    expect(after!.chosen).toEqual(alt)
+    expect(after!.alternatives).toContainEqual(shot!.chosen)
+    expect(after!.alternatives).toHaveLength(shot!.alternatives.length)
+    expect(after!.editedAt).not.toBeNull()
+    await expect(
+      chooseShot(db, projectId, shot!.id, "elsewhere")
+    ).rejects.toMatchObject({ message: "Pick one of this shot's alternatives" })
+    await expect(
+      chooseShot(db, projectId, "elsewhere", alt.assetId)
+    ).rejects.toMatchObject({ code: "NOT_FOUND", message: "Shot not found" })
+  })
+
+  it("refuses a swap that would take more than 15% of the video from one source", async () => {
+    const scriptId = await sourcedToComposingFailure()
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const [shot, ...others] = shots
+    const alt = shot!.alternatives[0]!
+    for (const other of others) {
+      await db
+        .update(aiShots)
+        .set({
+          chosen: {
+            assetId: alt.assetId,
+            startMs: 0,
+            endMs: other.endMs - other.startMs,
+          },
+        })
+        .where(eq(aiShots.id, other.id))
+    }
+    await expect(
+      chooseShot(db, projectId, shot!.id, alt.assetId)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "At most 15% of the video can come from one source",
+    })
+    expect(
+      (await footageRepository(db).getShot(projectId, shot!.id))!.chosen
+    ).toEqual(shot!.chosen)
+  })
+
+  it("refuses a swap while footage is being found", async () => {
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const script = await goAndVoice()
+    await runJobs(db, ["source"])
+    expect(await status()).toBe("composing")
+    const [shot] = await footageRepository(db).shotsFor(projectId, script.id)
+    await expect(
+      chooseShot(db, projectId, shot!.id, shot!.alternatives[0]!.assetId)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "Footage can only change once it's found",
+    })
+  })
+
+  it("answers NOT_FOUND for another workspace's shot through the action", async () => {
+    const scriptId = await sourcedToComposingFailure()
+    const [shot] = await footageRepository(db).shotsFor(projectId, scriptId)
+    const alt = shot!.alternatives[0]!
+    const other = await seed()
+    testViewer.workspaceId = other.workspaceId
+    expect(
+      await chooseShotAction(projectId, shot!.id, alt.assetId)
+    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } })
+    const theirs = await createAiProject(db, brief, other)
+    expect(
+      await chooseShotAction(theirs.projectId, shot!.id, alt.assetId)
+    ).toMatchObject({ ok: false, error: { code: "NOT_FOUND" } })
+    testViewer.workspaceId = workspaceId
+    expect(
+      await chooseShotAction(projectId, shot!.id, alt.assetId)
+    ).toMatchObject({ ok: true })
+    expect(
+      (await footageRepository(db).getShot(projectId, shot!.id))!.chosen
+    ).toEqual(alt)
   })
 
   it("fails without a retry when the latest script has no narration", async () => {

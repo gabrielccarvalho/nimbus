@@ -72,6 +72,68 @@ describe("VoiceoverDock", () => {
     expect(document.querySelector("audio")!.currentTime).toBe(6.3)
   })
 
+  it("draws a Footage lane with a block per shot that selects its scene", async () => {
+    const onSelect = vi.fn()
+    const media = (kind: "footage" | "still", url: string) => ({
+      assetId: url,
+      url,
+      kind,
+      startMs: 4_000,
+      endMs: 10_000,
+      origin: {
+        tier: 4 as const,
+        licence: "pexels" as const,
+        sourceUrl: null,
+        title: null,
+        channel: null,
+        channelUrl: null,
+        sourceStartMs: 0,
+      },
+    })
+    const shot = (
+      id: string,
+      sceneId: string,
+      startMs: number,
+      endMs: number,
+      chosen: ReturnType<typeof media>
+    ) => ({
+      id,
+      sceneId,
+      slot: 0,
+      startMs,
+      endMs,
+      youtubePending: false,
+      edited: false,
+      chosen,
+      alternatives: [],
+    })
+    render(
+      <VoiceoverDock
+        src="/v.m4a"
+        durationMs={12_300}
+        scenes={scenes}
+        shots={[
+          shot("x", "a", 0, 6_300, media("footage", "/a.mp4")),
+          shot("y", "b", 6_300, 9_300, media("still", "/b.jpg")),
+          shot("z", "b", 9_300, 12_300, media("footage", "/c.mp4")),
+        ]}
+        selected={0}
+        onSelect={onSelect}
+      />
+    )
+    const lane = screen.getByRole("group", { name: "Footage" })
+    expect(lane.querySelector("video")).toHaveAttribute("src", "/a.mp4#t=4")
+    expect(lane.querySelector("video")).toHaveProperty("muted", true)
+    expect(lane.querySelector("img")).toHaveAttribute("src", "/b.jpg")
+    expect(screen.getByRole("button", { name: "Shot 1" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    )
+    await userEvent.click(screen.getByRole("button", { name: "Shot 3" }))
+    expect(onSelect).toHaveBeenCalledWith(1)
+    expect(document.querySelector("audio")!.currentTime).toBe(9.3)
+  })
+
   it("plays and pauses with Space outside fields", async () => {
     const play = vi
       .spyOn(HTMLMediaElement.prototype, "play")

@@ -20,6 +20,8 @@ const general: Record<string, string> = {
   "Invalid rule id": "ID da regra inválido",
   "Invalid suggestion id": "ID da sugestão inválido",
   "Invalid track id": "ID da faixa inválido",
+  "Invalid shot id": "ID da imagem inválido",
+  "Invalid asset id": "ID do arquivo inválido",
   "Invalid approval": "Aprovação inválida",
   "Invalid rule": "Regra inválida",
 }
@@ -250,6 +252,11 @@ const pipeline: Record<string, string> = {
   "OpenAI sent no image": "A OpenAI não enviou nenhuma imagem",
   "The image generator failed": "O gerador de imagens falhou",
   "That stock footage wasn't searched": "Essa imagem de banco não foi buscada",
+  "Footage can only change once it's found":
+    "As imagens só podem mudar depois de encontradas",
+  "Shot not found": "Imagem não encontrada",
+  "Pick one of this shot's alternatives":
+    "Escolha uma das alternativas desta imagem",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',
   "That isn't valid JSON": "Isso não é um JSON válido",

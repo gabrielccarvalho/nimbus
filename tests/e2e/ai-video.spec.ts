@@ -82,6 +82,30 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
   await expect(dock.getByText(/^0:0[1-9]/)).toBeVisible({ timeout: 10_000 })
   await page.keyboard.press("Space")
   await expect(dock.getByRole("button", { name: /Play/ })).toBeVisible()
+
+  await dock
+    .getByRole("group", { name: "Footage" })
+    .getByRole("button", { name: "Shot 1", exact: true })
+    .click()
+  const footage = page.getByRole("region", { name: "Footage" })
+  const chosen = footage.locator("[data-slot=shot-chosen]").first()
+  await expect(
+    chosen.getByText(/Pexels licence|Generated illustration/)
+  ).toBeVisible()
+  const shotMedia = chosen.locator("video, img")
+  const before = (await shotMedia.getAttribute("src"))!
+  expect((await page.request.get(before.split("#")[0]!)).ok()).toBe(true)
+  await footage.getByRole("button", { name: "Use this" }).first().click()
+  await expect(shotMedia).not.toHaveAttribute("src", before)
+  const after = await shotMedia.getAttribute("src")
+  await page.reload()
+  await expect(
+    page
+      .getByRole("region", { name: "Footage" })
+      .locator("[data-slot=shot-chosen]")
+      .first()
+      .locator("video, img")
+  ).toHaveAttribute("src", after!)
   await expectNoSeriousA11yViolations(page)
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("1 of 1 left this month")).toBeVisible()

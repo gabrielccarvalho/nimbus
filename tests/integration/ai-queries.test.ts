@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { accountRepository } from "@/features/accounts/repository"
 import { getAiProject } from "@/features/ai/queries"
 import { aiRepository } from "@/features/ai/repository"
+import { footageRepository } from "@/features/footage/repository"
 import {
   assetRepository,
   projectRepository,
@@ -141,6 +142,115 @@ describe("getAiProject", () => {
 
     await ai.addScript(project.id, { angleIndex: 1, origin: "claude", scenes })
     expect((await getAiProject(project.id))?.voiceover).toBeNull()
+  })
+
+  it("loads the shots of the voiced latest script with their media", async () => {
+    const workspaceId = await seedWorkspace()
+    const project = await seedProject(workspaceId)
+    testViewer.workspaceId = workspaceId
+    const ai = aiRepository(db)
+    const assets = assetRepository(db)
+    const script = await ai.addScript(project.id, {
+      angleIndex: 0,
+      origin: "claude",
+      scenes,
+    })
+    const voice = await assets.create({
+      projectId: project.id,
+      kind: "voiceover",
+      storageKey: `${project.id}/voiceover-1.m4a`,
+      mime: "audio/mp4",
+      bytes: 1,
+      durationMs: 6_000,
+    })
+    const origin = {
+      tier: 4 as const,
+      licence: "pexels" as const,
+      sourceUrl: "https://www.pexels.com/video/fake-1/",
+      title: null,
+      channel: "Fake author",
+      channelUrl: "https://www.pexels.com/@fake",
+      sourceStartMs: 0,
+    }
+    const generated = {
+      ...origin,
+      tier: 5 as const,
+      licence: "generated" as const,
+      sourceUrl: null,
+    }
+    const footage = await assets.create({
+      projectId: project.id,
+      kind: "footage",
+      storageKey: `projects/${project.id}/media/a.mp4`,
+      mime: "video/mp4",
+      bytes: 1,
+      durationMs: 20_000,
+      origin,
+    })
+    const still = await assets.create({
+      projectId: project.id,
+      kind: "still",
+      storageKey: `projects/${project.id}/media/b.jpg`,
+      mime: "image/jpeg",
+      bytes: 1,
+      origin: generated,
+    })
+    await footageRepository(db).replaceShots(project.id, script.id, [
+      {
+        sceneId: "s1",
+        slot: 0,
+        startMs: 0,
+        endMs: 6_000,
+        chosen: { assetId: footage.id, startMs: 1_000, endMs: 7_000 },
+        alternatives: [{ assetId: still.id, startMs: 0, endMs: 6_000 }],
+        youtubePending: false,
+      },
+    ])
+    expect((await getAiProject(project.id))?.shots).toBeNull()
+
+    await ai.saveVoiceover({
+      projectId: project.id,
+      scriptId: script.id,
+      assetId: voice.id,
+      voice: "elara",
+      durationMs: 6_000,
+      characters: 40,
+      scenes: [{ sceneId: "s1", startMs: 0, endMs: 6_000 }],
+    })
+    const page = await getAiProject(project.id)
+    expect(page?.shotsEditable).toBe(false)
+    expect(page?.shots).toEqual([
+      {
+        id: expect.any(String),
+        sceneId: "s1",
+        slot: 0,
+        startMs: 0,
+        endMs: 6_000,
+        youtubePending: false,
+        edited: false,
+        chosen: {
+          assetId: footage.id,
+          url: mediaUrl(footage.storageKey),
+          kind: "footage",
+          startMs: 1_000,
+          endMs: 7_000,
+          origin,
+        },
+        alternatives: [
+          {
+            assetId: still.id,
+            url: mediaUrl(still.storageKey),
+            kind: "still",
+            startMs: 0,
+            endMs: 6_000,
+            origin: generated,
+          },
+        ],
+      },
+    ])
+
+    await ai.addScript(project.id, { angleIndex: 1, origin: "claude", scenes })
+    expect((await getAiProject(project.id))?.shots).toBeNull()
   })
 
   it("hides another workspace's AI video", async () => {

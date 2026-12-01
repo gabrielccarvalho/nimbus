@@ -9,8 +9,18 @@ import { getLocale } from "@/lib/i18n/server"
 
 import { planFor } from "../accounts/schema"
 import { getSession, requireViewer } from "../accounts/session"
+import { footageRepository } from "../footage/repository"
+import {
+  shotsEditable,
+  type FootageOrigin,
+  type ShotPick,
+} from "../footage/schema"
 import { getProjectSnapshot } from "../pipeline/snapshot"
-import { assetRepository, projectRepository } from "../projects/repository"
+import {
+  assetRepository,
+  projectRepository,
+  type Asset,
+} from "../projects/repository"
 import { publishingRepository } from "../publishing/repository"
 import { getAppSettings } from "../settings/service"
 import { voiceSynthAvailable } from "../voice/synth"
@@ -20,6 +30,43 @@ import { briefLanguage } from "./schema"
 import { goMaxMinutes } from "./script"
 import type { AiProject } from "./service"
 import { aiWriterAvailable } from "./writer"
+
+export type PageShotMedia = {
+  assetId: string
+  url: string
+  kind: "footage" | "still"
+  startMs: number
+  endMs: number
+  origin: FootageOrigin
+}
+
+export type PageShot = {
+  id: string
+  sceneId: string
+  slot: number
+  startMs: number
+  endMs: number
+  youtubePending: boolean
+  edited: boolean
+  chosen: PageShotMedia
+  alternatives: PageShotMedia[]
+}
+
+function shotMedia(
+  pick: ShotPick,
+  assets: ReadonlyMap<string, Asset>
+): PageShotMedia | null {
+  const asset = assets.get(pick.assetId)
+  if (!asset?.origin || (asset.kind !== "footage" && asset.kind !== "still")) {
+    return null
+  }
+  return {
+    ...pick,
+    url: mediaUrl(asset.storageKey),
+    kind: asset.kind,
+    origin: asset.origin,
+  }
+}
 
 export async function getNewAiVideoPage() {
   await connection()
@@ -69,9 +116,33 @@ export const getAiProject = cache(async (id: string) => {
   ])
   if (!snapshot) return undefined
   const voiced = script ? await ai.voiceoverFor(id, script.id) : undefined
-  const asset = voiced
-    ? await assetRepository(db).get(voiced.assetId)
-    : undefined
+  const [rows, assets] = voiced
+    ? await Promise.all([
+        footageRepository(db).shotsFor(id, voiced.scriptId),
+        assetRepository(db).listForProject(id),
+      ])
+    : []
+  const byId = new Map(assets?.map((each) => [each.id, each]))
+  const asset = voiced && byId.get(voiced.assetId)
+  const shots = (rows ?? []).flatMap((row): PageShot[] => {
+    const chosen = shotMedia(row.chosen, byId)
+    if (!chosen) return []
+    return [
+      {
+        id: row.id,
+        sceneId: row.sceneId,
+        slot: row.slot,
+        startMs: row.startMs,
+        endMs: row.endMs,
+        youtubePending: row.youtubePending,
+        edited: row.editedAt !== null,
+        chosen,
+        alternatives: row.alternatives.flatMap(
+          (pick) => shotMedia(pick, byId) ?? []
+        ),
+      },
+    ]
+  })
   const aiProject: AiProject = { ...project, kind: "ai", brief: project.brief }
   return {
     project: aiProject,
@@ -96,6 +167,8 @@ export const getAiProject = cache(async (id: string) => {
             scenes: voiced.scenes,
           }
         : null,
+    shots: shots.length > 0 ? shots : null,
+    shotsEditable: shotsEditable(project),
   }
 })
 

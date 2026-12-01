@@ -48,6 +48,7 @@ import { formatDuration } from "@/lib/format"
 
 import { AiProgress } from "./ai-progress"
 import { AiProjectHeader } from "./ai-project-header"
+import { FootageInspector, useShotChoice } from "./footage-inspector"
 import { aiVideo } from "./messages"
 import { useScriptEdit, type ScenePatch } from "./use-script-edit"
 import { VoicePicker } from "./voice-picker"
@@ -152,6 +153,7 @@ function ScriptWorkspace({
       (status === "failed" && snapshot.failedStep === "voicing")) &&
     !pending
   const { voiceover } = data
+  const [shots, chooseShot] = useShotChoice(project.id, data.shots)
   const narrations = React.useRef(new Map<string, HTMLTextAreaElement>())
   const [caret, setCaret] = React.useState<{ id: string; at: number } | null>(
     null
@@ -171,6 +173,7 @@ function ScriptWorkspace({
     !pending
 
   const current = scenes[selected]
+  const sceneShots = shots?.filter((shot) => shot.sceneId === current?.id) ?? []
   const caretAt = current && caret?.id === current.id ? caret.at : null
   const canSplit =
     editable &&
@@ -319,6 +322,13 @@ function ScriptWorkspace({
           />
           <p className="text-[13px] text-tertiary">{t.voiceHint}</p>
         </section>
+        {sceneShots.length > 0 && (
+          <FootageInspector
+            shots={sceneShots}
+            editable={data.shotsEditable && !pending}
+            onChoose={(shotId, assetId) => void chooseShot(shotId, assetId)}
+          />
+        )}
         <section aria-labelledby="script-length" className="grid gap-2">
           <h2 id="script-length" className="mono-label">
             {t.length}
@@ -539,6 +549,7 @@ function ScriptWorkspace({
           src={voiceover.url}
           durationMs={voiceover.durationMs}
           scenes={voiceover.scenes}
+          shots={shots ?? undefined}
           selected={selected}
           onSelect={selectFromDock}
         />

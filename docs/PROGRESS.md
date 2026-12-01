@@ -641,6 +641,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 ### Phase 57: AI video footage, part 1 (ADR-0108 to ADR-0112)
 
 - [x] The source job: each shot slot takes the first tier with a good match, stills then title cards fill the rest, and the video holds at composing (ADR-0110)
+- [x] Footage on the script page: a Footage lane in the dock, the selected scene's shots with their source, tier and licence in the inspector, and a swap for an alternative that re-checks the 15% share
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
 
 ### Phase 50: Link previews (ADR-0091)

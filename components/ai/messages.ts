@@ -1,3 +1,4 @@
+import type { FootageLicence, FootageTier } from "@/features/footage/schema"
 import type { SourcingDetail } from "@/features/pipeline/detail"
 import type { AiPipelineStep } from "@/features/pipeline/state-machine"
 import type { VoiceKey } from "@/features/voice/voices"
@@ -153,6 +154,30 @@ export const aiVideo = defineMessages({
       legend: "Scenes",
       play: "Play",
       pause: "Pause",
+    },
+    footage: {
+      title: "Footage",
+      lane: "Footage",
+      tier: {
+        1: "Your video",
+        2: "Creative Commons",
+        3: "Official channel",
+        4: "Stock",
+        5: "AI still",
+      } satisfies Record<FootageTier, string>,
+      titleCard: "Title card",
+      licence: {
+        own: "Yours",
+        cc_by: "CC BY: credited in the description",
+        official: "Press-kit use from the publisher's channel",
+        pexels: "Pexels licence: free to use",
+        generated: "Generated illustration",
+        title_card: "No footage matched. Replace it before you approve.",
+      } satisfies Record<FootageLicence, string>,
+      alternatives: "Alternatives",
+      use: "Use this",
+      locked: "Footage can change once it's found.",
+      shot: (n: number) => `Shot ${n}`,
     },
     notFound: {
       title: "AI video not found",
@@ -311,6 +336,30 @@ export const aiVideo = defineMessages({
       legend: "Cenas",
       play: "Reproduzir",
       pause: "Pausar",
+    },
+    footage: {
+      title: "Imagens",
+      lane: "Imagens",
+      tier: {
+        1: "Seu vídeo",
+        2: "Creative Commons",
+        3: "Canal oficial",
+        4: "Banco de imagens",
+        5: "Imagem gerada por IA",
+      },
+      titleCard: "Cartela de texto",
+      licence: {
+        own: "Seu",
+        cc_by: "CC BY: crédito na descrição",
+        official: "Uso de divulgação do canal da publisher",
+        pexels: "Licença Pexels: uso gratuito",
+        generated: "Ilustração gerada",
+        title_card: "Nenhuma imagem combinou. Troque antes de aprovar.",
+      },
+      alternatives: "Alternativas",
+      use: "Usar esta",
+      locked: "As imagens podem mudar depois de encontradas.",
+      shot: (n: number) => `Imagem ${n}`,
     },
     notFound: {
       title: "Vídeo com IA não encontrado",

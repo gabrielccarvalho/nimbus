@@ -103,6 +103,10 @@ function zodBound(origin: string, bound: string, value: string, unit = "") {
 
 const patternsPtBR: [RegExp, Build][] = [
   [
+    /^At most (\d+)% of the video can come from one source$/,
+    (share) => `No máximo ${share}% do vídeo pode vir de uma mesma fonte`,
+  ],
+  [
     /^This file isn't the (\S+) its name says it is$/,
     (format) => `Este arquivo não é o ${format} que o nome diz`,
   ],

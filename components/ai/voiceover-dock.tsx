@@ -1,17 +1,21 @@
 "use client"
 
 import { PauseIcon, PlayIcon } from "@phosphor-icons/react"
+import { cn } from "cn"
 import * as React from "react"
 
+import { visibleShots } from "@/components/projects/shot-thumbs"
 import { useClipHotkeys } from "@/components/projects/use-clip-hotkeys"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Timeline, TimelinePlayhead } from "@/components/ui/timeline"
 import { TimelineBlock, TimelineTrack } from "@/components/ui/timeline-track"
+import type { PageShot } from "@/features/ai/queries"
 import type { VoicedScene } from "@/features/ai/schema"
 import { formatDuration } from "@/lib/format"
 import { useMessages } from "@/lib/i18n/client"
 
+import { isTitleCard, ShotThumb } from "./footage-inspector"
 import { aiVideo } from "./messages"
 
 const sceneAt = (scenes: VoicedScene[], ms: number) =>
@@ -21,12 +25,14 @@ export function VoiceoverDock({
   src,
   durationMs,
   scenes,
+  shots,
   selected,
   onSelect,
 }: {
   src: string
   durationMs: number
   scenes: VoicedScene[]
+  shots?: readonly PageShot[]
   selected: number
   onSelect: (index: number) => void
 }) {
@@ -44,11 +50,10 @@ export function VoiceoverDock({
     audio.currentTime = ms / 1000
     setCurrentMs(ms)
   }
-  const pick = (index: number) => {
-    const scene = scenes[index]
-    if (!scene) return
+  const pick = (index: number, atMs = scenes[index]?.startMs) => {
+    if (atMs === undefined) return
     reported.current = index
-    seek(scene.startMs)
+    seek(atMs)
     onSelect(index)
   }
   const toggle = () => {
@@ -67,6 +72,16 @@ export function VoiceoverDock({
     if (scene && audioRef.current?.paused !== false) seek(scene.startMs)
   })
   React.useEffect(() => follow(selected), [selected])
+
+  const selectedScene = scenes[selected]?.sceneId
+  const thumbs = shots
+    ? visibleShots(
+        shots.map((shot) => shot.startMs),
+        shots.map((shot) => shot.endMs - shot.startMs),
+        { startMs: 0, endMs: durationMs }
+      )
+    : new Set<number>()
+  const cards = shots?.some((shot) => isTitleCard(shot.chosen)) ?? false
 
   return (
     <section
@@ -112,7 +127,14 @@ export function VoiceoverDock({
         </span>
       </div>
       <div className="flex items-end gap-4 px-3.5 py-3">
-        <span className="w-20 shrink-0 pb-2 mono-label">{t.label}</span>
+        <div className="flex w-20 shrink-0 flex-col gap-1.5">
+          {shots && (
+            <span className="flex h-12 items-center mono-label">
+              {messages.footage.lane}
+            </span>
+          )}
+          <span className="flex h-8 items-center mono-label">{t.label}</span>
+        </div>
         <div className="relative min-w-0 flex-1">
           <Timeline
             aria-label={t.region}
@@ -133,8 +155,54 @@ export function VoiceoverDock({
             >
               {formatDuration(durationMs)}
             </span>
-            <TimelinePlayhead className="-bottom-8 z-10 bg-amber" />
+            <TimelinePlayhead
+              className={cn(
+                "z-10 bg-amber",
+                shots ? "-bottom-[86px]" : "-bottom-8"
+              )}
+            />
           </Timeline>
+          {shots && (
+            <TimelineTrack
+              aria-label={messages.footage.lane}
+              durationMs={durationMs}
+              className="mb-1.5 h-12"
+            >
+              {shots.map((shot, index) => {
+                const scene = scenes.findIndex(
+                  (each) => each.sceneId === shot.sceneId
+                )
+                const card = isTitleCard(shot.chosen)
+                return (
+                  <TimelineBlock
+                    key={shot.id}
+                    aria-label={messages.footage.shot(index + 1)}
+                    variant={card ? "tone" : "muted"}
+                    tone={card ? "pink" : undefined}
+                    resizable={false}
+                    className="cursor-pointer active:cursor-pointer"
+                    startMs={shot.startMs}
+                    endMs={shot.endMs}
+                    selected={shot.sceneId === selectedScene}
+                    onSelect={() => {
+                      if (scene >= 0) pick(scene, shot.startMs)
+                    }}
+                    onChange={() => {}}
+                  >
+                    {!card && thumbs.has(index) && (
+                      <ShotThumb
+                        media={shot.chosen}
+                        className="absolute top-0.5 left-0.5 size-[calc(100%-4px)] rounded-[5px] object-cover opacity-55"
+                      />
+                    )}
+                    <span className="pointer-events-none relative">
+                      {index + 1}
+                    </span>
+                  </TimelineBlock>
+                )
+              })}
+            </TimelineTrack>
+          )}
           <TimelineTrack aria-label={t.label} durationMs={durationMs}>
             {scenes.map((scene, index) => (
               <TimelineBlock
@@ -154,13 +222,28 @@ export function VoiceoverDock({
             ))}
           </TimelineTrack>
         </div>
-        <span className="flex shrink-0 items-center gap-1.5 pb-2 text-xs text-muted-foreground">
-          <i
-            aria-hidden
-            className="size-2.5 rounded-[3px] bg-white/5 inset-ring-1 inset-ring-hair"
-          />
-          {t.legend}
-        </span>
+        <div className="flex shrink-0 flex-col gap-1.5 text-xs text-muted-foreground">
+          {shots && (
+            <span className="flex h-12 items-center gap-1.5">
+              {cards && (
+                <>
+                  <i
+                    aria-hidden
+                    className="size-2.5 rounded-[3px] bg-pink/16 inset-ring-1 inset-ring-pink/55"
+                  />
+                  {messages.footage.titleCard}
+                </>
+              )}
+            </span>
+          )}
+          <span className="flex h-8 items-center gap-1.5">
+            <i
+              aria-hidden
+              className="size-2.5 rounded-[3px] bg-white/5 inset-ring-1 inset-ring-hair"
+            />
+            {t.legend}
+          </span>
+        </div>
       </div>
     </section>
   )
