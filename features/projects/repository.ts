@@ -281,6 +281,13 @@ export function projectRepository(db: Db) {
       await db.update(projects).set({ brief }).where(eq(projects.id, id))
     },
 
+    async countGo(id: string): Promise<void> {
+      await db
+        .update(projects)
+        .set({ aiGoes: sql`${projects.aiGoes} + 1` })
+        .where(eq(projects.id, id))
+    },
+
     transition(id: string, to: ProjectStatus): Promise<Project> {
       return withTransaction(db, async (tx) => {
         const [current] = await tx

@@ -10,6 +10,7 @@ import {
   chooseAngle,
   createAiProject,
   saveScript,
+  GO_CAP_MESSAGE,
   setVoice,
   startAiVideo,
 } from "@/features/ai/service"
@@ -401,5 +402,89 @@ describe("AI video voice", () => {
       message: "The narration is missing for this script",
     })
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("counts a resumed Go towards the cap when the voice keeps changing", async () => {
+    const script = await voiceToSourcing()
+    for (const voice of ["elara", "darian"] as const) {
+      await cancelProject(db, projectId)
+      await setVoice(db, projectId, voice)
+      await startAiVideo(db, projectId, script.version)
+      await runJobs(db, ["voice"])
+    }
+    await cancelProject(db, projectId)
+    await setVoice(db, projectId, "elara")
+    await expect(
+      startAiVideo(db, projectId, script.version)
+    ).rejects.toMatchObject({ code: "CONFLICT", message: GO_CAP_MESSAGE })
+    expect(await status()).toBe("awaiting_script")
+  })
+
+  it("counts a Go cancelled mid-voicing towards the cap", async () => {
+    const script = await writeScript()
+    for (let take = 0; take < 3; take++) {
+      await startAiVideo(db, projectId, script.version)
+      await cancelProject(db, projectId)
+    }
+    await expect(
+      startAiVideo(db, projectId, script.version)
+    ).rejects.toMatchObject({ code: "CONFLICT", message: GO_CAP_MESSAGE })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
+  })
+
+  it("counts a refunded Go towards the cap", async () => {
+    await writeScript()
+    vi.spyOn(FakeVoiceSynth.prototype, "synthesize").mockRejectedValue(
+      new AppError("EXTERNAL", "down", { retryable: false })
+    )
+    for (let take = 0; take < 3; take++) {
+      await startAiVideo(db, projectId, (await latestScript()).version)
+      await runJobs(db, ["voice"])
+      await backToAngles(db, projectId)
+      await chooseAngle(db, projectId, 0)
+      await runJobs(db, ["write_script"])
+      await saveScript(
+        db,
+        projectId,
+        scenesOf(twelveScenes()),
+        (await latestScript()).version
+      )
+    }
+    await expect(
+      startAiVideo(db, projectId, (await latestScript()).version)
+    ).rejects.toMatchObject({ code: "CONFLICT", message: GO_CAP_MESSAGE })
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+  })
+
+  it("keeps an old voicing from landing after a cancel and a new Go", async () => {
+    const real = FakeVoiceSynth.prototype.synthesize
+    let raced = false
+    vi.spyOn(FakeVoiceSynth.prototype, "synthesize").mockImplementation(
+      async function (this: FakeVoiceSynth, request) {
+        if (!raced && request.nextText === undefined) {
+          raced = true
+          await cancelProject(db, projectId)
+          await saveScript(
+            db,
+            projectId,
+            scenesOf(lettered(12)),
+            (await latestScript()).version
+          )
+          await startAiVideo(db, projectId, (await latestScript()).version)
+        }
+        return real.call(this, request)
+      }
+    )
+    const first = await go()
+    await runJobs(db, ["voice"])
+    const second = await latestScript()
+    expect(second.id).not.toBe(first.id)
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, first.id)
+    ).toBeUndefined()
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, second.id)
+    ).toBeDefined()
+    expect(await status()).toBe("sourcing")
   })
 })

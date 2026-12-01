@@ -1,0 +1,1 @@
+ALTER TABLE "projects" ADD COLUMN "ai_goes" integer DEFAULT 0 NOT NULL;

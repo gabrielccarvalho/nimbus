@@ -42,6 +42,8 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   sourcing: ["awaiting_script"],
 }
 
+const BACK_TO_SCRIPT: readonly ProjectStatus[] = ["voicing", "sourcing"]
+
 export function isRunning(status: ProjectStatus): status is RunningStatus {
   return (RUNNING_STATUSES as readonly ProjectStatus[]).includes(status)
 }
@@ -94,7 +96,10 @@ export function allowedTransitions(
   const own = KIND_STATUSES[kind]
   if (!own.includes(from)) return []
   const targets = [...forward[from]]
-  if (isRunning(from)) targets.push("failed", "cancelled")
+  if (isRunning(from)) targets.push("failed")
+  if (isRunning(from) && !BACK_TO_SCRIPT.includes(from)) {
+    targets.push("cancelled")
+  }
   if (RERUN[kind].from.includes(from)) targets.push(...RERUN[kind].to)
   return targets.filter((to) => own.includes(to))
 }
@@ -131,7 +136,7 @@ export function cancelTarget(
   }
   if (status === "scripting") return "awaiting_angle"
   if (status === "researching" && hasAngles) return "awaiting_angle"
-  if (status === "voicing" || status === "sourcing") return "awaiting_script"
+  if (BACK_TO_SCRIPT.includes(status)) return "awaiting_script"
   return "cancelled"
 }
 

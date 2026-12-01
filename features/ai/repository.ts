@@ -155,19 +155,6 @@ export function aiRepository(db: Db) {
       return row?.usageEventId ? row : undefined
     },
 
-    async countApproved(projectId: string) {
-      const [row] = await db
-        .select({ count: sql<number>`count(*)::int` })
-        .from(aiScripts)
-        .where(
-          and(
-            eq(aiScripts.projectId, projectId),
-            isNotNull(aiScripts.approvedAt)
-          )
-        )
-      return row?.count ?? 0
-    },
-
     async moveCharge(fromScriptId: string, toScriptId: string) {
       const [from] = await db
         .select({ usageEventId: aiScripts.usageEventId })

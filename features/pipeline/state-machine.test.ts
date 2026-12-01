@@ -31,10 +31,13 @@ const exits = (
   statuses: readonly ProjectStatus[]
 ): Array<[ProjectStatus, ProjectStatus]> =>
   RUNNING_STATUSES.filter((s) => statuses.includes(s)).flatMap(
-    (s): Array<[ProjectStatus, ProjectStatus]> => [
-      [s, "failed"],
-      [s, "cancelled"],
-    ]
+    (s): Array<[ProjectStatus, ProjectStatus]> =>
+      s === "voicing" || s === "sourcing"
+        ? [[s, "failed"]]
+        : [
+            [s, "failed"],
+            [s, "cancelled"],
+          ]
   )
 
 const streamForward: Array<[ProjectStatus, ProjectStatus]> = [
@@ -120,14 +123,15 @@ describe("pipeline state machine", () => {
     }
   })
 
-  it("only lets running states fail or be cancelled", () => {
+  it("only lets running states fail or be cancelled, and steps after Go cancel to the script", () => {
     for (const kind of projectKinds) {
       for (const status of projectStatuses) {
         const targets = allowedTransitions(status, kind)
         const running =
           isRunning(status) && KIND_STATUSES[kind].includes(status)
+        const afterGo = status === "voicing" || status === "sourcing"
         expect(targets.includes("failed")).toBe(running)
-        expect(targets.includes("cancelled")).toBe(running)
+        expect(targets.includes("cancelled")).toBe(running && !afterGo)
       }
     }
   })
@@ -240,6 +244,7 @@ describe("pipeline state machine", () => {
         "awaiting_script"
       )
       expect(canTransition(step, "awaiting_script", "ai")).toBe(true)
+      expect(canTransition(step, "cancelled", "ai")).toBe(false)
     }
   })
 

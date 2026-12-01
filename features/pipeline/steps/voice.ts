@@ -51,6 +51,7 @@ export const voiceStep: JobHandler = async ({
   })
   throwIfAborted(signal)
   await storeNarration(db, {
+    jobId: job.id,
     project,
     scriptId: script.id,
     voice,

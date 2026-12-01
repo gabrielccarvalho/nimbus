@@ -7,6 +7,7 @@ import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logger"
 import { getStorage, storageKeys } from "@/lib/storage"
 
+import { jobQueue } from "../jobs/queue"
 import { completeStep, produceFile } from "../pipeline/steps/common"
 import { assetRepository } from "../projects/repository"
 import { runFfmpeg } from "../render/ffmpeg-runner"
@@ -139,6 +140,7 @@ export async function voiceScript({
 export async function storeNarration(
   db: Db,
   {
+    jobId,
     project,
     scriptId,
     voice,
@@ -147,6 +149,7 @@ export async function storeNarration(
     signal,
     narration,
   }: {
+    jobId: string
     project: AiProject
     scriptId: string
     voice: VoiceKey
@@ -185,6 +188,9 @@ export async function storeNarration(
   let previousKey: string | undefined
   try {
     previousKey = await withTransaction(db, async (tx) => {
+      if (!(await jobQueue(tx).lockRunning(jobId))) {
+        throw new AppError("CANCELLED", "Job was cancelled")
+      }
       const assets = assetRepository(tx)
       const asset = await assets.create({
         projectId: project.id,

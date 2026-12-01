@@ -309,6 +309,15 @@ export function jobQueue(db: Db) {
       return { requeued, failed }
     },
 
+    async lockRunning(id: string): Promise<boolean> {
+      const [row] = await db
+        .select({ status: jobs.status })
+        .from(jobs)
+        .where(eq(jobs.id, id))
+        .for("update")
+      return row?.status === "running"
+    },
+
     async get(id: string): Promise<Job | undefined> {
       const [row] = await db.select().from(jobs).where(eq(jobs.id, id))
       return row

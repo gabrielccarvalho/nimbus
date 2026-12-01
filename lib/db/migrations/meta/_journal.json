@@ -253,6 +253,13 @@
       "when": 1796080402946,
       "tag": "0035_unique_micromacro",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1796083275741,
+      "tag": "0036_true_manta",
+      "breakpoints": true
     }
   ]
 }

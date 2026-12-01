@@ -130,7 +130,7 @@ describe.runIf(reachable)("saving AI scripts on Postgres", () => {
     }
   }, 30_000)
 
-  it("a Go waiting on another one after a cancel moves the charge once", async () => {
+  it("a Go waiting on another one after a cancel moves the charge and counts the Go once", async () => {
     const { db, pool } = connect(url)
     try {
       const project = await seedProject(db, "awaiting_script")
@@ -150,6 +150,9 @@ describe.runIf(reachable)("saving AI scripts on Postgres", () => {
 
       expect(await overlapping).toMatchObject({ code: "INVALID_TRANSITION" })
       expect(await aiVideosLeft(db, project.workspaceId!)).toBe(0)
+      expect((await projectRepository(db).getOrThrow(project.id)).aiGoes).toBe(
+        1
+      )
       expect((await ai.chargedScript(project.id))!.version).toBe(edited.version)
       expect((await ai.getScript(project.id, first.id))!.usageEventId).toBe(
         null

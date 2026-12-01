@@ -340,13 +340,11 @@ export async function startAiVideo(
     const ai = aiRepository(tx)
     const latest = assertLatest(await ai.latestScript(projectId), version)
     await assertGoes(tx, project, brief, latest.scenes)
-    if (
-      !latest.approvedAt &&
-      (await ai.countApproved(projectId)) >= AI_GOES_PER_VIDEO
-    ) {
+    if (project.aiGoes >= AI_GOES_PER_VIDEO) {
       throw new AppError("CONFLICT", GO_CAP_MESSAGE)
     }
     await chargeAiVideo(tx, project, latest.id)
+    await projects.countGo(projectId)
     await projects.transition(projectId, "voicing")
     await jobQueue(tx).enqueue({ type: "voice", projectId })
   })
