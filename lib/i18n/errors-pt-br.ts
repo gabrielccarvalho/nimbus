@@ -239,14 +239,12 @@ const pipeline: Record<string, string> = {
   "Pexels refused the server's key. Stock footage is skipped.":
     "O Pexels recusou a chave do servidor. As imagens de banco ficam de fora.",
   "Pexels refused the search": "O Pexels recusou a busca",
-  "This stock video is too large to use":
-    "Este vídeo de banco é grande demais para usar",
-  "Pexels sent a file link we won't open":
-    "O Pexels enviou um link de arquivo que não vamos abrir",
-  "Pexels couldn't send this stock file":
-    "O Pexels não conseguiu enviar este arquivo de banco",
-  "Pexels sent a file we can't use":
-    "O Pexels enviou um arquivo que não podemos usar",
+  "This file link points somewhere we won't open":
+    "Este link de arquivo aponta para um lugar que não vamos abrir",
+  "The file isn't the kind we asked for": "O arquivo não é do tipo que pedimos",
+  "This file is too large to use": "Este arquivo é grande demais para usar",
+  "The download was cancelled": "O download foi cancelado",
+  "This file couldn't be downloaded": "Não foi possível baixar este arquivo",
   "OpenAI didn't answer. Generated stills are skipped for now.":
     "A OpenAI não respondeu. As imagens geradas ficam de fora por enquanto.",
   "Image generation was cancelled": "A geração de imagens foi cancelada",

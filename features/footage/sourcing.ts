@@ -20,6 +20,7 @@ import type { ShotJudge } from "./judge"
 import { removeStaged, stageTitleCard, type StagedAsset } from "./media"
 import {
   assignShots,
+  clampPick,
   shotSlots,
   type Assignment,
   type Match,
@@ -214,11 +215,15 @@ export async function sourceFootage(input: {
       )
     )
 
-    const toPick = (pick: Pick, window: FetchedWindow): ShotPick => ({
-      assetId: window.asset.id,
-      startMs: pick.startMs - window.offsetMs,
-      endMs: pick.endMs - window.offsetMs,
-    })
+    const toPick = (pick: Pick, window: FetchedWindow): ShotPick =>
+      clampPick(
+        {
+          assetId: window.asset.id,
+          startMs: pick.startMs - window.offsetMs,
+          endMs: pick.endMs - window.offsetMs,
+        },
+        window.asset.durationMs
+      )
     const picked = new Map<
       number,
       { chosen: ShotPick; alternatives: ShotPick[] }

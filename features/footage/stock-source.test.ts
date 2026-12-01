@@ -252,10 +252,10 @@ describe("stockSource.fetch", () => {
     const download = vi
       .spyOn(library, "download")
       .mockRejectedValueOnce(
-        new AppError("EXTERNAL", "Pexels couldn't send this stock file")
+        new AppError("EXTERNAL", "This file couldn't be downloaded")
       )
       .mockRejectedValueOnce(
-        new AppError("TOO_LARGE", "This stock video is too large to use")
+        new AppError("TOO_LARGE", "This file is too large to use")
       )
     const { source, matches } = await matched(library)
     const windows = [{ startMs: 0, endMs: 1_000 }]

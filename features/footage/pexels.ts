@@ -1,10 +1,5 @@
 import "server-only"
 
-import { createWriteStream } from "node:fs"
-import { rm } from "node:fs/promises"
-import { Readable, Transform } from "node:stream"
-import { pipeline } from "node:stream/promises"
-import type { ReadableStream as WebReadableStream } from "node:stream/web"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { z } from "zod"
@@ -13,12 +8,16 @@ import { AppError } from "@/lib/errors"
 import { retryAfterMs } from "@/lib/retry-after"
 
 import { FOOTAGE } from "./config"
+import { downloadFile } from "./download"
 import type { StockLibrary, StockPhoto, StockVideo } from "./stock"
 
 export const PEXELS_URL = "https://api.pexels.com"
+export const PEXELS_FILE_HOSTS = [
+  "videos.pexels.com",
+  "images.pexels.com",
+] as const
 
 const SEARCH_TIMEOUT_MS = 15_000
-const DOWNLOAD_TIMEOUT_MS = 120_000
 const RATE_LIMIT_WAIT_MS = 1_000
 const MAX_RETRY_AFTER_MS = 10_000
 const MIN_VIDEO_WIDTH = 1280
@@ -59,11 +58,14 @@ const photo = z.object({
   src: z.object({ large2x: z.url() }),
 })
 
+const onPexels = (link: string) =>
+  (PEXELS_FILE_HOSTS as readonly string[]).includes(new URL(link).host)
+
 function bestFile(files: readonly unknown[]) {
   const mp4 = files
     .map((file) => videoFile.safeParse(file))
     .flatMap((parsed) => (parsed.success ? [parsed.data] : []))
-    .filter((file) => file.file_type === "video/mp4")
+    .filter((file) => file.file_type === "video/mp4" && onPexels(file.link))
   const wide = mp4
     .filter((file) => file.width >= MIN_VIDEO_WIDTH)
     .sort((a, b) => a.width - b.width)
@@ -91,7 +93,7 @@ function parseVideo(raw: unknown): StockVideo[] {
 
 function parsePhoto(raw: unknown): StockPhoto[] {
   const parsed = photo.safeParse(raw)
-  if (!parsed.success) return []
+  if (!parsed.success || !onPexels(parsed.data.src.large2x)) return []
   return [
     {
       id: String(parsed.data.id),
@@ -123,22 +125,6 @@ function failure(response: Response) {
   return new AppError("EXTERNAL", "Pexels refused the search", {
     details,
     retryable: false,
-  })
-}
-
-function limited(max: number) {
-  let seen = 0
-  return new Transform({
-    transform(chunk: Buffer, _encoding, callback) {
-      seen += chunk.length
-      if (seen > max) {
-        callback(
-          new AppError("TOO_LARGE", "This stock video is too large to use")
-        )
-        return
-      }
-      callback(null, chunk)
-    },
   })
 }
 
@@ -177,53 +163,16 @@ export class PexelsLibrary implements StockLibrary {
     kind: "video" | "image",
     signal?: AbortSignal
   ) {
-    if (!fileUrl.startsWith("https://")) {
-      throw new AppError("EXTERNAL", "Pexels sent a file link we won't open", {
-        retryable: false,
-      })
-    }
-    const response = await this.send(
-      new URL(fileUrl),
-      false,
+    await downloadFile({
+      url: fileUrl,
+      hosts: PEXELS_FILE_HOSTS,
+      file,
+      accept: kind,
+      maxBytes:
+        kind === "video" ? FOOTAGE.stockMaxBytes : FOOTAGE.photoMaxBytes,
       signal,
-      DOWNLOAD_TIMEOUT_MS
-    )
-    const details = { status: response.status, stock: "pexels" }
-    if (!response.ok || !response.body) {
-      await response.body?.cancel()
-      throw new AppError("EXTERNAL", "Pexels couldn't send this stock file", {
-        details,
-        retryable: false,
-      })
-    }
-    if (!response.headers.get("content-type")?.startsWith(`${kind}/`)) {
-      await response.body.cancel()
-      throw new AppError("EXTERNAL", "Pexels sent a file we can't use", {
-        details,
-        retryable: false,
-      })
-    }
-    const length = Number(response.headers.get("content-length"))
-    if (length > FOOTAGE.stockMaxBytes) {
-      await response.body.cancel()
-      throw new AppError("TOO_LARGE", "This stock video is too large to use")
-    }
-    try {
-      await pipeline(
-        Readable.fromWeb(response.body as WebReadableStream),
-        limited(FOOTAGE.stockMaxBytes),
-        createWriteStream(file),
-        ...(signal ? [{ signal }] : [])
-      )
-    } catch (cause) {
-      await rm(file, { force: true })
-      if (cause instanceof AppError) throw cause
-      if (signal?.aborted) throw new AppError("CANCELLED", CANCELLED_MESSAGE)
-      throw new AppError("EXTERNAL", UNAVAILABLE_MESSAGE, {
-        cause,
-        details: { stock: "pexels" },
-      })
-    }
+      provider: "pexels",
+    })
   }
 
   private async search(
@@ -236,7 +185,7 @@ export class PexelsLibrary implements StockLibrary {
     for (const [name, value] of Object.entries(params)) {
       endpoint.searchParams.set(name, value)
     }
-    let response = await this.send(endpoint, true, signal, SEARCH_TIMEOUT_MS)
+    let response = await this.send(endpoint, signal)
     if (response.status === 429) {
       await response.body?.cancel()
       try {
@@ -250,7 +199,7 @@ export class PexelsLibrary implements StockLibrary {
         }
         throw cause
       }
-      response = await this.send(endpoint, true, signal, SEARCH_TIMEOUT_MS)
+      response = await this.send(endpoint, signal)
     }
     if (!response.ok) throw failure(response)
     const result = (await response.json().catch(() => null)) as Record<
@@ -267,16 +216,11 @@ export class PexelsLibrary implements StockLibrary {
     return list
   }
 
-  private async send(
-    endpoint: URL,
-    authorize: boolean,
-    signal: AbortSignal | undefined,
-    timeoutMs: number
-  ) {
-    const timeout = AbortSignal.timeout(timeoutMs)
+  private async send(endpoint: URL, signal: AbortSignal | undefined) {
+    const timeout = AbortSignal.timeout(SEARCH_TIMEOUT_MS)
     try {
       return await fetch(endpoint, {
-        headers: authorize ? { authorization: this.apiKey } : undefined,
+        headers: { authorization: this.apiKey },
         signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       })
     } catch (cause) {

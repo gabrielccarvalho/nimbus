@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import { FOOTAGE } from "./config"
-import { assignShots, shotSlots, type Match, type ShotSlot } from "./plan"
+import {
+  assignShots,
+  clampPick,
+  shotSlots,
+  type Match,
+  type ShotSlot,
+} from "./plan"
 
 function slot(
   sceneId: string,
@@ -271,5 +277,30 @@ describe("assignShots", () => {
     })
     expect(forward).toEqual(backward)
     expect(forward[0]!.chosen!.matchKey).toBe("a")
+  })
+})
+
+describe("clampPick", () => {
+  it("clamps a pick that runs past the probed file", () => {
+    expect(
+      clampPick({ assetId: "a", startMs: 14_000, endMs: 20_000 }, 19_500)
+    ).toEqual({ assetId: "a", startMs: 13_500, endMs: 19_500 })
+    expect(
+      clampPick({ assetId: "a", startMs: 0, endMs: 6_000 }, 4_000)
+    ).toEqual({
+      assetId: "a",
+      startMs: 0,
+      endMs: 4_000,
+    })
+    expect(clampPick({ assetId: "a", startMs: 0, endMs: 6_000 }, null)).toEqual(
+      {
+        assetId: "a",
+        startMs: 0,
+        endMs: 6_000,
+      }
+    )
+    expect(
+      clampPick({ assetId: "a", startMs: 1_000, endMs: 7_000 }, 7_000)
+    ).toEqual({ assetId: "a", startMs: 1_000, endMs: 7_000 })
   })
 })

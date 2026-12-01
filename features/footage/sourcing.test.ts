@@ -40,6 +40,7 @@ const staged = (id: string, from: FootageOrigin): StagedAsset =>
     id,
     kind: "footage",
     storageKey: `media/${id}`,
+    durationMs: null,
     origin: from,
   }) as StagedAsset
 
@@ -200,6 +201,25 @@ describe("sourceFootage", () => {
     expect(own.fetch).toHaveBeenCalledTimes(1)
     expect(sourced.shots[0]!.chosen.assetId).toBe("pexels:1@0")
     expect(sourced.shots[0]!.alternatives).toEqual([])
+  })
+
+  it("clamps a stock pick to the staged file's length", async () => {
+    const stock = source(
+      "stock",
+      [match("pexels:1", "s1", { tier: 4, startMs: 14_000, endMs: 60_000 })],
+      async (match) => [
+        {
+          asset: { ...staged(match.key, match.origin), durationMs: 19_500 },
+          offsetMs: 0,
+        },
+      ]
+    )
+    const sourced = await run([stock])
+    expect(sourced.shots[0]!.chosen).toEqual({
+      assetId: "pexels:1",
+      startMs: 13_500,
+      endMs: 19_500,
+    })
   })
 
   it("drops an alternative that can't be fetched without searching again", async () => {

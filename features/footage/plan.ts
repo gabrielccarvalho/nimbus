@@ -1,6 +1,6 @@
 import type { VoicedScene } from "../ai/schema"
 import { FOOTAGE } from "./config"
-import type { FootageOrigin, FootageTier } from "./schema"
+import type { FootageOrigin, FootageTier, ShotPick } from "./schema"
 
 export type ShotSlot = {
   sceneId: string
@@ -54,6 +54,15 @@ export function shotSlots(
       endMs: edge(n + 1),
     }))
   })
+}
+
+export function clampPick(pick: ShotPick, durationMs: number | null): ShotPick {
+  if (durationMs === null || pick.endMs <= durationMs) return pick
+  return {
+    ...pick,
+    startMs: Math.max(0, durationMs - (pick.endMs - pick.startMs)),
+    endMs: durationMs,
+  }
 }
 
 function windowFor(

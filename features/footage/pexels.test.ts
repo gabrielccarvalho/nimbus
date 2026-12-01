@@ -99,8 +99,8 @@ describe("PexelsLibrary.videos", () => {
             {
               ...pexelsVideo,
               video_files: [
-                file(640, "https://v.pexels.com/a.mp4"),
-                file(960, "https://v.pexels.com/b.mp4"),
+                file(640, "https://videos.pexels.com/a.mp4"),
+                file(960, "https://videos.pexels.com/b.mp4"),
               ],
             },
             { ...pexelsVideo, id: 2, video_files: [] },
@@ -110,7 +110,49 @@ describe("PexelsLibrary.videos", () => {
       )
     )
     const videos = await library().videos("x")
-    expect(videos.map((v) => v.fileUrl)).toEqual(["https://v.pexels.com/b.mp4"])
+    expect(videos.map((v) => v.fileUrl)).toEqual([
+      "https://videos.pexels.com/b.mp4",
+    ])
+  })
+
+  it("skips video files and photos hosted off Pexels", async () => {
+    server.use(
+      http.get(videosUrl, () =>
+        HttpResponse.json({
+          videos: [
+            {
+              ...pexelsVideo,
+              video_files: [
+                file(1280, "https://player.vimeo.com/1280.mp4"),
+                file(640, "https://videos.pexels.com/640.mp4"),
+              ],
+            },
+            {
+              ...pexelsVideo,
+              id: 2,
+              video_files: [file(1920, "https://player.vimeo.com/1920.mp4")],
+            },
+          ],
+        })
+      ),
+      http.get(photosUrl, () =>
+        HttpResponse.json({
+          photos: [
+            {
+              ...pexelsPhoto,
+              src: { large2x: "https://evil.example/9.jpg" },
+            },
+            pexelsPhoto,
+          ],
+        })
+      )
+    )
+    expect((await library().videos("x")).map((v) => v.fileUrl)).toEqual([
+      "https://videos.pexels.com/640.mp4",
+    ])
+    expect((await library().photos("x")).map((p) => p.fileUrl)).toEqual([
+      "https://images.pexels.com/9-large2x.jpg",
+    ])
   })
 
   it("answers a 429 as EXTERNAL after one bounded retry", async () => {
@@ -289,6 +331,36 @@ describe("PexelsLibrary.download", () => {
     expect(
       await failure(library().download(fileUrl, await target(), "image"))
     ).toMatchObject({ code: "EXTERNAL" })
+  })
+
+  it("downloads only from Pexels hosts", async () => {
+    expect(
+      await failure(
+        library().download(
+          "https://evil.example/a.mp4",
+          await target(),
+          "video"
+        )
+      )
+    ).toMatchObject({ code: "EXTERNAL", details: { host: "evil.example" } })
+    server.use(
+      http.get(
+        fileUrl,
+        () =>
+          new HttpResponse(null, {
+            status: 302,
+            headers: { location: "https://player.vimeo.com/a.mp4" },
+          })
+      )
+    )
+    const out = await target()
+    expect(
+      await failure(library().download(fileUrl, out, "video"))
+    ).toMatchObject({
+      code: "EXTERNAL",
+      details: { provider: "pexels", host: "player.vimeo.com" },
+    })
+    await expect(stat(out)).rejects.toThrow()
   })
 
   it("answers a failed download as EXTERNAL", async () => {
