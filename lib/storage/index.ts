@@ -67,8 +67,10 @@ export const storageKeys = {
     `projects/${projectId}/renders/${clipId}-${stamp}.mp4`,
   edit: (projectId: string, stamp: number) =>
     `projects/${projectId}/renders/edit-${stamp}.mp4`,
+  media: (projectId: string, name: string) =>
+    `projects/${projectId}/media/${name}`,
   voiceover: (projectId: string, stamp: number) =>
-    `projects/${projectId}/voiceover-${stamp}.m4a`,
+    storageKeys.media(projectId, `voiceover-${stamp}.m4a`),
   avatar: (owner: AvatarOwner, id: string, stamp: number, ext: string) =>
     `avatars/${owner}/${id}/${stamp}.${ext}`,
   avatarPrefix: (owner: AvatarOwner, id: string) => `avatars/${owner}/${id}`,
@@ -81,7 +83,7 @@ export const storageKeys = {
 }
 
 const SERVABLE_KEY =
-  /^projects\/[\w-]+\/(?:renders\/)?[\w.-]+\.(?:mp4|mov|mkv|webm|wav|m4a|jpg)$/
+  /^projects\/[\w-]+\/(?:renders\/|media\/)?[\w.-]+\.(?:mp4|mov|mkv|webm|wav|m4a|jpg)$/
 
 export function isServableKey(key: string) {
   return SERVABLE_KEY.test(key) && !key.includes("..")

@@ -631,7 +631,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] The dock should match rows by scene id
 - [x] Cancel after Go should land somewhere resumable, back at the script, or refund (step 4, ADR-0108 supersedes ADR-0107)
 - [ ] Cap ElevenLabs requests across jobs before a real run: two voice jobs make 6 at once; check the plan's concurrency limit (B5)
-- [ ] Voiceover files under `projects/<id>/` aren't swept; move them under `renders/` or teach the sweep about them
+- [x] Voiceover files under `projects/<id>/` aren't swept; move them under `renders/` or teach the sweep about them
 - [ ] Steps 4 and 5 must match the voiced transcript to `ai_voiceovers.scriptId`, not to the latest script
 - [ ] `characters` counts UTF-16 units; settle code points or units before step 5's 50% re-voice cap
 - [ ] `setVoice` should read the brief from the locked row

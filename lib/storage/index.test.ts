@@ -35,8 +35,17 @@ describe("getStorage", () => {
 
 describe("isServableKey", () => {
   it("serves a project's media and its voiceover", () => {
-    expect(storageKeys.voiceover("p1", 1)).toBe("projects/p1/voiceover-1.m4a")
+    expect(storageKeys.voiceover("p1", 1)).toBe(
+      "projects/p1/media/voiceover-1.m4a"
+    )
+    expect(storageKeys.media("p1", "footage-x.mp4")).toBe(
+      "projects/p1/media/footage-x.mp4"
+    )
     expect(isServableKey("projects/p1/voiceover-1.m4a")).toBe(true)
+    expect(isServableKey("projects/p1/media/voiceover-1.m4a")).toBe(true)
+    expect(isServableKey("projects/p1/media/footage-x.mp4")).toBe(true)
+    expect(isServableKey("projects/p1/media/still-x.jpg")).toBe(true)
+    expect(isServableKey("projects/p1/media/../source.mp4")).toBe(false)
     expect(isServableKey("projects/p1/renders/edit-1.mp4")).toBe(true)
     expect(isServableKey("projects/p1/../p2/voiceover-1.m4a")).toBe(false)
     expect(isServableKey("music/w1/t1.m4a")).toBe(false)

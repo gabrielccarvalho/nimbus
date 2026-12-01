@@ -53,7 +53,10 @@ export function planSweep({
       }
       if (busyProjectIds.has(projectId)) return false
       if (parts[2] === "work") return stale(file, SWEEP_MIN_AGE_MS.work)
-      if (parts[2] === "renders") {
+      const aiMedia =
+        parts[2] === "media" ||
+        (parts.length === 3 && /^voiceover-\d+\.m4a$/.test(parts[2]!))
+      if (parts[2] === "renders" || aiMedia) {
         return (
           !referencedKeys.has(file.key) && stale(file, SWEEP_MIN_AGE_MS.orphan)
         )

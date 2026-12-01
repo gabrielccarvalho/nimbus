@@ -1,0 +1,27 @@
+import { z } from "zod"
+
+export const FOOTAGE_TIERS = [1, 2, 3, 4, 5] as const
+export type FootageTier = (typeof FOOTAGE_TIERS)[number]
+
+export const footageLicences = [
+  "own",
+  "cc_by",
+  "official",
+  "pexels",
+  "generated",
+  "title_card",
+] as const
+export type FootageLicence = (typeof footageLicences)[number]
+
+export const footageOriginSchema = z.object({
+  tier: z.literal(FOOTAGE_TIERS),
+  licence: z.enum(footageLicences),
+  sourceUrl: z.url().nullable(),
+  title: z.string().max(300).nullable(),
+  channel: z.string().max(200).nullable(),
+  channelUrl: z.url().nullable(),
+  // Where the asset starts in its source, for credits and for trimming later.
+  sourceStartMs: z.number().int().nonnegative().nullable(),
+  prompt: z.string().max(1000).optional(),
+})
+export type FootageOrigin = z.infer<typeof footageOriginSchema>

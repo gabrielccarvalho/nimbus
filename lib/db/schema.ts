@@ -31,6 +31,7 @@ import type {
   ClipStatus,
 } from "@/features/clips/schema"
 import type { Beat, ClipEffects } from "@/features/effects/schema"
+import type { FootageOrigin } from "@/features/footage/schema"
 import type { JobStatus, JobType } from "@/features/jobs/schema"
 import type {
   RelayRequest,
@@ -273,6 +274,7 @@ export const assets = pgTable(
     fps: doublePrecision("fps"),
     codec: text("codec"),
     audioTracks: jsonb("audio_tracks").$type<AudioTrack[]>(),
+    origin: jsonb("origin").$type<FootageOrigin>(),
     ...timestamps,
   },
   (t) => [index("assets_project_kind_idx").on(t.projectId, t.kind)]

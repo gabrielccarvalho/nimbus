@@ -45,6 +45,34 @@ describe("planSweep", () => {
     ])
   })
 
+  it("sweeps AI media no asset points at, and old top-level voiceovers", () => {
+    expect(
+      planSweep({
+        files: [
+          { key: "projects/p1/media/footage-a.mp4", mtimeMs: hourOld },
+          { key: "projects/p1/media/still-b.jpg", mtimeMs: hourOld },
+          { key: "projects/p1/media/footage-new.mp4", mtimeMs: fresh },
+          { key: "projects/p1/voiceover-1.m4a", mtimeMs: hourOld },
+          { key: "projects/p1/voiceover-2.m4a", mtimeMs: hourOld },
+          { key: "projects/p1/voiceover-3.m4a", mtimeMs: fresh },
+          { key: "projects/busy/media/footage-a.mp4", mtimeMs: hourOld },
+          { key: "projects/busy/voiceover-1.m4a", mtimeMs: hourOld },
+        ],
+        projectIds: new Set(["p1", "busy"]),
+        trackIds: new Set(),
+        busyProjectIds: new Set(["busy"]),
+        referencedKeys: new Set([
+          "projects/p1/media/still-b.jpg",
+          "projects/p1/voiceover-2.m4a",
+        ]),
+        nowMs: NOW,
+      })
+    ).toEqual([
+      "projects/p1/media/footage-a.mp4",
+      "projects/p1/voiceover-1.m4a",
+    ])
+  })
+
   it("gives an upload at its final key until the completion deadline", () => {
     expect(
       plan([

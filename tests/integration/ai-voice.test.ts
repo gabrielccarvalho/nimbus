@@ -193,6 +193,9 @@ describe("AI video voice", () => {
       durationMs: 75_300,
       id: voiceover.assetId,
     })
+    expect(asset!.storageKey).toMatch(
+      /^projects\/[\w-]+\/media\/voiceover-\d+\.m4a$/
+    )
     expect(await getStorage().stat(asset!.storageKey)).not.toBeNull()
     const transcript = (await transcriptRepository(db).get(projectId))!
     expect(transcript.words).toHaveLength(180)
