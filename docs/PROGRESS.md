@@ -665,6 +665,17 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] The stills phase label shows when only title cards are made
 - [ ] The first moments before scene 1 have no shot (compose, step 5)
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
+- [ ] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds (with Pixabay)
+- [ ] Pin Pexels file links to Pexels hosts (with Pixabay)
+- [ ] Hide or refuse "research again" once an AI video has used its 3 Gos, so nobody pays research and a script for a Go that will be refused
+- [ ] A failed swap should roll back only its own shot, not a later swap that saved
+- [ ] An optimistic swap is lost on a very fast reload, and the e2e's wait for the swap is broad
+- [ ] `lockRunning` ignores the lease owner, so a duplicate run of one job wastes work before the guard rolls it back
+- [ ] The voice skip path doesn't check the job is still running (a late finish after a cancel is a no-op today)
+- [ ] Test the `ai_shots` unique index and cascade, and refuse a `ShotPick` whose end isn't after its start
+- [ ] `shotSlots` should break ties between scenes with the same start
+- [ ] A bad image or a local ffmpeg fault should drop that one still, not the whole stills tier (with the Pixabay and Commons stills)
+- [ ] Source job tests: a pruned round-1 pick, a deterministic `lockRunning` refusal, a non-`AppError` from `matches`
 
 ### Phase 58: AI video footage, part 2 (ADR-0113)
 
@@ -674,6 +685,9 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Fetch YouTube matches from the editor (step 5)
 - [ ] Real storyboards, CC search and section downloads through the relay
 - [ ] Check the official channel handles
+- [ ] `downloads/` shouldn't import `footage/config`; pass the byte caps and format as options
+- [ ] A failed YouTube download still uses one of the 15 download slots
+- [ ] Clamp the listing limit at the downloader port, and narrow the topic seed words
 
 ### Phase 50: Link previews (ADR-0091)
 
