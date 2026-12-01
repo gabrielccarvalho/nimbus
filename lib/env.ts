@@ -63,6 +63,8 @@ const envFields = z.object({
   VOICE_SYNTH: z.enum(["elevenlabs", "fake"]).default("elevenlabs"),
   ELEVENLABS_API_KEY: z.string().min(1).optional(),
   ELEVENLABS_MODEL: z.string().min(1).default("eleven_multilingual_v2"),
+  STOCK_FOOTAGE: z.enum(["pexels", "fake"]).default("pexels"),
+  PEXELS_API_KEY: z.string().min(1).optional(),
   MAX_UPLOAD_BYTES: z.coerce
     .number()
     .int()

@@ -29,6 +29,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started. Resume from the fi
 - ~~B3, no Anthropic credentials~~ Resolved 2026-11-22: `ANTHROPIC_API_KEY` set in `.env.local`.
 - B4, Google OAuth verification and YouTube API audit not started (needed before public launch).
 - B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), the stock voice ids (the doctor's `voice` row looks each one up), and the concurrency limit of the ElevenLabs plan.
+- B6, no Pexels or OpenAI key: `PEXELS_API_KEY` and `OPENAI_API_KEY` are unset, so stock footage and generated stills run on fakes and the adapters are tested against MSW only. `pnpm run doctor` warns until they are set. Verify before the first real run: Pexels' response fields and limits (video `video_files`, photo `photographer` and `src.large2x`, 200 requests an hour and 20,000 a month, the `X-Ratelimit-Remaining` header), OpenAI's image model id, sizes and moderation error.
 
 ## Phases
 

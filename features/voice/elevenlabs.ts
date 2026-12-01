@@ -3,6 +3,7 @@ import "server-only"
 import { setTimeout as sleep } from "node:timers/promises"
 
 import { AppError } from "@/lib/errors"
+import { retryAfterMs } from "@/lib/retry-after"
 
 import type { VoiceRequest, VoiceSynth } from "./synth"
 import { type CharAlignment, VOICE_SAMPLE_RATE } from "./timeline"
@@ -29,18 +30,6 @@ const MAX_RETRY_AFTER_MS = 30_000
 type Wait = (ms: number, signal?: AbortSignal) => Promise<unknown>
 
 const defaultWait: Wait = (ms, signal) => sleep(ms, undefined, { signal })
-
-function retryAfterMs(response: Response, fallback: number) {
-  const header = response.headers.get("retry-after")
-  if (!header) return fallback
-  const seconds = Number(header)
-  const ms = Number.isFinite(seconds)
-    ? seconds * 1000
-    : Date.parse(header) - Date.now()
-  return Number.isNaN(ms)
-    ? fallback
-    : Math.min(Math.max(ms, 0), MAX_RETRY_AFTER_MS)
-}
 
 async function read(response: Response) {
   const result = (await response
@@ -134,7 +123,10 @@ export class ElevenLabsSynth implements VoiceSynth {
       if (response.status !== 429) break
       await response.body?.cancel()
       try {
-        await this.wait(retryAfterMs(response, fallback), signal)
+        await this.wait(
+          retryAfterMs(response, fallback, MAX_RETRY_AFTER_MS),
+          signal
+        )
       } catch (cause) {
         if (signal?.aborted) {
           throw new AppError("CANCELLED", "Voicing was cancelled")

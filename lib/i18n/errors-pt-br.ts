@@ -226,6 +226,20 @@ const pipeline: Record<string, string> = {
     "A voz só pode mudar antes de gerar o vídeo ou depois de uma falha na narração",
   "Voicing isn't available on this server yet":
     "A narração ainda não está disponível neste servidor",
+  "Pexels didn't answer. Stock footage is skipped for now.":
+    "O Pexels não respondeu. As imagens de banco ficam de fora por enquanto.",
+  "Stock footage search was cancelled":
+    "A busca de imagens de banco foi cancelada",
+  "Pexels refused the server's key. Stock footage is skipped.":
+    "O Pexels recusou a chave do servidor. As imagens de banco ficam de fora.",
+  "Pexels refused the search": "O Pexels recusou a busca",
+  "This stock video is too large to use":
+    "Este vídeo de banco é grande demais para usar",
+  "Pexels sent a file link we won't open":
+    "O Pexels enviou um link de arquivo que não vamos abrir",
+  "This AI video reached its stock footage download limit":
+    "Este vídeo com IA atingiu o limite de downloads de imagens de banco",
+  "That stock footage wasn't searched": "Essa imagem de banco não foi buscada",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',
   "That isn't valid JSON": "Isso não é um JSON válido",

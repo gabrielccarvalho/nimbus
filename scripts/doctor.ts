@@ -28,6 +28,7 @@ import { CAPTION_FONT_IDS, CAPTION_FONTS } from "@/features/captions/styles"
 import { chooseEncoder } from "@/features/render/filtergraph"
 import { installedCaptionFonts } from "@/features/render/fonts"
 import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
+import { PEXELS_URL } from "@/features/footage/pexels"
 import { STOCK_VOICES, VOICE_KEYS } from "@/features/voice/voices"
 import { getEnv } from "@/lib/env"
 import { getFfmpegCapabilities } from "@/lib/media/capabilities"
@@ -123,6 +124,7 @@ async function main() {
   )
 
   await checkVoice(env)
+  await checkStock(env)
 
   const client = new Client({
     connectionString: env.DATABASE_URL,
@@ -336,6 +338,35 @@ async function checkVoice(env: ReturnType<typeof getEnv>) {
     missing.length
       ? `key configured, model ${env.ELEVENLABS_MODEL}, ${found} voices found; missing ${missing.join(", ")}`
       : `key configured, model ${env.ELEVENLABS_MODEL}, ${found} voices found`
+  )
+}
+
+async function checkStock(env: ReturnType<typeof getEnv>) {
+  if (env.STOCK_FOOTAGE === "fake") {
+    add("stock", "ok", "library fake")
+    return
+  }
+  const apiKey = env.PEXELS_API_KEY
+  if (!apiKey) {
+    add("stock", "warn", "AI video stock footage needs PEXELS_API_KEY")
+    return
+  }
+  const response = await fetch(
+    `${PEXELS_URL}/v1/videos/search?query=nature&per_page=1`,
+    { headers: { authorization: apiKey }, signal: AbortSignal.timeout(10_000) }
+  ).catch(() => null)
+  if (!response?.ok) {
+    add(
+      "stock",
+      "warn",
+      `key configured, search failed${response ? ` (${response.status})` : ""}`
+    )
+    return
+  }
+  add(
+    "stock",
+    "ok",
+    `key configured, ${response.headers.get("x-ratelimit-remaining") ?? "unknown"} requests left this month`
   )
 }
 

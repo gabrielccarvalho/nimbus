@@ -201,6 +201,7 @@ const allowed: Record<string, string> = {
   "Render job is missing its clip": "job payload invariant",
   "Job has no project": "job payload invariant",
   "Fake YouTube upload failure": "test double",
+  "Set FAKE_DOWNLOAD_FILE to use the fake stock library": "test double",
   "Set FAKE_DOWNLOAD_FILE to use the fake downloader": "test double",
   "Invalid storage key": "storage driver invariant",
   "The local driver has no multipart uploads": "storage driver invariant",

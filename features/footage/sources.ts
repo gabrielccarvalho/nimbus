@@ -1,0 +1,26 @@
+import type { Scene } from "../ai/schema"
+import type { AiProject } from "../ai/service"
+import type { StagedAsset } from "./media"
+import type { Match } from "./plan"
+
+export type MatchInput = {
+  project: AiProject
+  scenes: readonly Scene[]
+  scratch: string
+  signal: AbortSignal
+  onProgress: (done: number, total: number) => void
+}
+
+export type FetchedWindow = { asset: StagedAsset; offsetMs: number }
+
+export interface FootageSource {
+  readonly id: "own" | "youtube" | "stock"
+  matches(input: MatchInput): Promise<{ matches: Match[]; skipped: boolean }>
+  fetch(input: {
+    match: Match
+    windows: readonly { startMs: number; endMs: number }[]
+    projectId: string
+    scratch: string
+    signal: AbortSignal
+  }): Promise<FetchedWindow[]>
+}
