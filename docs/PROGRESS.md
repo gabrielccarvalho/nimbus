@@ -708,6 +708,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Credit a CC BY Commons image with no Artist (its channel is null), with the step 6 credits
 - [ ] Send `maxlag` in the doctor's Commons probe
 - [ ] Dock thumbnails for designed cards
+- [ ] Fit plain title card text by the font's advance widths, as designed cards do (long all-caps narration can clip)
 
 ### Phase 50: Link previews (ADR-0091)
 
