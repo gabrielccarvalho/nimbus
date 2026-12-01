@@ -1,6 +1,7 @@
 import { z } from "zod"
 
-import { CARD_GLYPH_RANGES } from "./card-glyphs"
+import { SCRIPT_FONTS } from "../captions/styles"
+import { CARD_FONT_METRICS } from "./card-glyphs"
 
 export const CARD_ICONS = [
   "trophy",
@@ -39,7 +40,7 @@ export const CARD_ICON_CODEPOINTS: Record<CardIcon, string> = {
   globe: "\ue288",
 }
 
-// Oxanium has Latin only, so cards are designed for Latin-script briefs.
+// Oxanium has no Cyrillic and Russian has no script font of its own.
 export const CARD_LANGUAGES: readonly string[] = [
   "en",
   "pt",
@@ -47,7 +48,22 @@ export const CARD_LANGUAGES: readonly string[] = [
   "fr",
   "de",
   "it",
+  "ja",
+  "ko",
+  "zh",
 ]
+
+export type CardFontSet = "latin" | keyof typeof SCRIPT_FONTS
+
+export function cardFontSet(language: string): CardFontSet {
+  const prefix = language.split(/[-_]/)[0]!.toLowerCase()
+  return Object.hasOwn(SCRIPT_FONTS, prefix)
+    ? (prefix as keyof typeof SCRIPT_FONTS)
+    : "latin"
+}
+
+// The first code point card-glyphs.ts measures by its set's `wide` advance.
+export const CARD_WIDE_FROM = 0x2e80
 
 export const cardText = (value: string) =>
   value
@@ -117,13 +133,27 @@ export function cardFields(layout: CardLayout): Record<string, string | null> {
   }
 }
 
-const drawable = (char: string) => {
-  const code = char.codePointAt(0)!
-  return CARD_GLYPH_RANGES.some(([start, end]) => code >= start && code <= end)
+export function cardDraws(set: CardFontSet, code: number) {
+  const { ranges } = CARD_FONT_METRICS[set]
+  let low = 0
+  let high = ranges.length - 1
+  while (low <= high) {
+    const mid = (low + high) >> 1
+    const [start, end] = ranges[mid]!
+    if (code < start) high = mid - 1
+    else if (code > end) low = mid + 1
+    else return true
+  }
+  return false
 }
 
-export const cardFontsRender = (layout: CardLayout) =>
+export const cardFontsRender = (
+  layout: CardLayout,
+  set: CardFontSet = "latin"
+) =>
   Object.entries(cardFields(layout)).every(
     ([key, value]) =>
-      key === "icon" || !value || [...value].every((char) => drawable(char))
+      key === "icon" ||
+      !value ||
+      [...value].every((char) => cardDraws(set, char.codePointAt(0)!))
   )

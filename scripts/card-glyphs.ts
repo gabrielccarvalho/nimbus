@@ -1,13 +1,29 @@
-import { readFileSync, writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 import prettier from "prettier"
 
+import { SCRIPT_FONTS } from "../features/captions/styles"
+import * as generated from "../features/footage/card-glyphs"
+import { CARD_WIDE_FROM, type CardFontSet } from "../features/footage/cards"
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
-const CARD_FONT_FILES = {
-  display: "assets/fonts/Oxanium-ExtraBold.ttf",
-  body: "assets/fonts/NunitoSans-ExtraBold.ttf",
+const script = (set: keyof typeof SCRIPT_FONTS) => {
+  const file = `assets/fonts/${SCRIPT_FONTS[set].file}`
+  return { display: file, body: file }
+}
+export const CARD_FONT_FILES: Record<
+  CardFontSet,
+  Record<"display" | "body", string>
+> = {
+  latin: {
+    display: "assets/fonts/Oxanium-ExtraBold.ttf",
+    body: "assets/fonts/NunitoSans-ExtraBold.ttf",
+  },
+  ja: script("ja"),
+  ko: script("ko"),
+  zh: script("zh"),
 }
 const OUTPUT = "features/footage/card-glyphs.ts"
 
@@ -86,47 +102,73 @@ function glyphAdvances(font: Buffer) {
     )
 }
 
-const cardFonts = () =>
-  Object.fromEntries(
-    Object.entries(CARD_FONT_FILES).map(([name, file]) => {
-      const font = readFileSync(path.join(ROOT, file))
-      return [name, { glyphs: fontGlyphs(font), advance: glyphAdvances(font) }]
-    })
-  ) as Record<
-    keyof typeof CARD_FONT_FILES,
-    { glyphs: Map<number, number>; advance: (glyph: number) => number }
-  >
+type CardFontMetrics = {
+  ranges: [number, number][]
+  advances: Record<"display" | "body", number[]>
+  wide: number
+}
 
-/** The printable codepoints every card font draws, as inclusive ranges. */
-export function cardGlyphRanges() {
-  const [first, ...rest] = Object.values(cardFonts()).map(({ glyphs }) =>
-    glyphs.keys()
+/**
+ * The printable code points every font of the set draws, as inclusive ranges;
+ * each font's advance for those below CARD_WIDE_FROM, in order; and the
+ * widest advance from CARD_WIDE_FROM up, in em, which stands for all of them
+ * (a code point there wider than 1 em is left out). Null when a font file is
+ * missing.
+ */
+export function cardFontMetrics(set: CardFontSet): CardFontMetrics | null {
+  const files = CARD_FONT_FILES[set]
+  if (
+    !Object.values(files).every((file) => existsSync(path.join(ROOT, file)))
+  ) {
+    return null
+  }
+  const fonts = new Map(
+    [...new Set(Object.values(files))].map((file) => {
+      const font = readFileSync(path.join(ROOT, file))
+      return [file, { glyphs: fontGlyphs(font), advance: glyphAdvances(font) }]
+    })
   )
-  const others = rest.map((codes) => new Set(codes))
-  const shared = [...first!]
-    .filter((code) => code >= 0x20 && others.every((font) => font.has(code)))
+  const advanceIn = (file: string) => (code: number) => {
+    const { glyphs, advance } = fonts.get(file)!
+    return advance(glyphs.get(code)!)
+  }
+  const widest = (code: number) =>
+    Math.max(...[...fonts.keys()].map((file) => advanceIn(file)(code)))
+  const codes = [...fonts.get(files.display)!.glyphs.keys()]
+    .filter(
+      (code) =>
+        code >= 0x20 &&
+        [...fonts.values()].every(({ glyphs }) => glyphs.has(code)) &&
+        (code < CARD_WIDE_FROM || widest(code) <= 1000)
+    )
     .sort((a, b) => a - b)
   const ranges: [number, number][] = []
-  for (const code of shared) {
+  for (const code of codes) {
     const last = ranges.at(-1)
     if (last && last[1] === code - 1) last[1] = code
     else ranges.push([code, code])
   }
-  return ranges
+  const narrow = codes.filter((code) => code < CARD_WIDE_FROM)
+  return {
+    ranges,
+    advances: {
+      display: narrow.map(advanceIn(files.display)),
+      body: narrow.map(advanceIn(files.body)),
+    },
+    wide:
+      codes
+        .filter((code) => code >= CARD_WIDE_FROM)
+        .reduce((max, code) => Math.max(max, widest(code)), 0) / 1000,
+  }
 }
 
-/** Each card font's advance for every codepoint of cardGlyphRanges, in order. */
-export function cardAdvances() {
-  const codes = cardGlyphRanges().flatMap(([start, end]) =>
-    Array.from({ length: end - start + 1 }, (_, i) => start + i)
-  )
-  const fonts = cardFonts()
-  return Object.fromEntries(
-    Object.entries(fonts).map(([name, { glyphs, advance }]) => [
-      name,
-      codes.map((code) => advance(glyphs.get(code)!)),
-    ])
-  ) as Record<keyof typeof CARD_FONT_FILES, number[]>
+const packed = (items: string[]) => {
+  const lines = [""]
+  for (const item of items) {
+    if (lines.at(-1)!.length + item.length > 76) lines.push("")
+    lines[lines.length - 1] += `${item}, `
+  }
+  return `[\n  ${lines.map((line) => line.trimEnd()).join("\n  ")}\n]`
 }
 
 if (
@@ -134,21 +176,60 @@ if (
   path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
 ) {
   const hex = (code: number) => `0x${code.toString(16).padStart(4, "0")}`
-  const ranges = cardGlyphRanges()
-    .map(([start, end]) => `[${hex(start)}, ${hex(end)}]`)
-    .join(", ")
-  const advances = Object.entries(cardAdvances())
-    .map(([name, widths]) => `${name}: [${widths.join(", ")}]`)
-    .join(", ")
+  const arrays = new Map<string, string>()
+  const name = (body: string, declaration: string) => {
+    if (!arrays.has(body)) arrays.set(body, declaration)
+    return arrays.get(body)!.split(":")[0]!
+  }
+  const sets = (Object.keys(CARD_FONT_FILES) as CardFontSet[]).map((set) => {
+    const metrics = cardFontMetrics(set) ?? generated.CARD_FONT_METRICS?.[set]
+    if (!metrics) {
+      throw new Error(`${set} fonts are missing; run pnpm fonts:cjk first`)
+    }
+    const ranges = name(
+      packed(
+        metrics.ranges.map(([start, end]) => `[${hex(start)}, ${hex(end)}]`)
+      ),
+      `${set.toUpperCase()}_RANGES: (readonly [number, number])[]`
+    )
+    const advances = (["display", "body"] as const).map(
+      (font) =>
+        `${font}: ${name(
+          packed(metrics.advances[font].map(String)),
+          `${set.toUpperCase()}_${font.toUpperCase()}: number[]`
+        )}`
+    )
+    return `${set}: { ranges: ${ranges}, advances: { ${advances.join(", ")} }, wide: ${metrics.wide} }`
+  })
+  const consts = [...arrays]
+    .map(
+      ([body, declaration]) =>
+        `// prettier-ignore\nconst ${declaration} = ${body}`
+    )
+    .join("\n\n")
+  const sources = [
+    ...new Set(Object.values(CARD_FONT_FILES).flatMap(Object.values)),
+  ]
   const file = path.join(ROOT, OUTPUT)
   writeFileSync(
     file,
     await prettier.format(
-      `// Generated by \`pnpm cards:glyphs\` from ${Object.values(CARD_FONT_FILES).join(" and ")}.
-export const CARD_GLYPH_RANGES: readonly (readonly [number, number])[] = [${ranges}]
+      `// Generated by \`pnpm cards:glyphs\` from ${sources.join(", ")}.
+// A missing CJK file keeps its set as it was.
+import type { CardFontSet } from "./cards"
 
-// Advance widths in thousandths of an em, one per codepoint of CARD_GLYPH_RANGES.
-export const CARD_ADVANCES: Record<"display" | "body", readonly number[]> = {${advances}}
+${consts}
+
+// Advances in thousandths of an em, one per code point of the ranges below
+// CARD_WIDE_FROM; \`wide\`, in em, for every code point from there up.
+export const CARD_FONT_METRICS: Record<
+  CardFontSet,
+  {
+    ranges: readonly (readonly [number, number])[]
+    advances: Record<"display" | "body", readonly number[]>
+    wide: number
+  }
+> = {${sets.join(", ")}}
 `,
       { ...(await prettier.resolveConfig(file)), filepath: file }
     )

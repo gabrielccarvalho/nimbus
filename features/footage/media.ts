@@ -13,16 +13,21 @@ import { produceFile } from "../pipeline/steps/common"
 import { parseStagedProbe } from "../pipeline/steps/probe-parse"
 import type { AudioTrack } from "../projects/schema"
 import { runFfmpeg, runFfprobe } from "../render/ffmpeg-runner"
-import { captionFontPath, ICON_FONT_PATH } from "../render/fonts"
-import type { CardLayout } from "./cards"
+import {
+  captionFontPath,
+  ICON_FONT_PATH,
+  scriptFontInstalled,
+  scriptFontPath,
+} from "../render/fonts"
+import { cardFontSet, type CardLayout } from "./cards"
 import {
   cardArgs,
   cardTexts,
   cutArgs,
+  fitTitleCard,
   heldStillArgs,
   kenBurnsArgs,
   titleCardArgs,
-  wrapCardLines,
 } from "./media-args"
 import { type FootageOrigin, storableOrigin } from "./schema"
 import { photoSheetArgs } from "./sheets"
@@ -217,50 +222,62 @@ export function stageHeldStill({
   })
 }
 
+// Without its script font a ja, ko or zh card is drawn in the Latin fonts.
+function cardFaces(language: string) {
+  const set = cardFontSet(language)
+  const script = scriptFontPath(language)
+  if (set !== "latin" && script && scriptFontInstalled(language)) {
+    return { set, display: script, body: script }
+  }
+  return {
+    set: "latin" as const,
+    display: captionFontPath("oxanium"),
+    body: captionFontPath("nunito"),
+  }
+}
+
 export function stageTitleCard({
   projectId,
   text,
+  language,
   scratch,
   signal,
 }: {
   projectId: string
   text: string
+  language: string
   scratch: string
   signal: AbortSignal
 }) {
-  return withScratchFile(
-    scratch,
-    "card.txt",
-    wrapCardLines(text).join("\n"),
-    (textFile) =>
-      stage({
-        projectId,
-        kind: "still",
-        origin: TITLE_CARD_ORIGIN,
-        scratch,
-        signal,
-        args: (output) =>
-          titleCardArgs({
-            textFile,
-            font: captionFontPath("nunito"),
-            output,
-          }),
-      })
+  const { set, body } = cardFaces(language)
+  const { lines, size } = fitTitleCard(text, set)
+  return withScratchFile(scratch, "card.txt", lines.join("\n"), (textFile) =>
+    stage({
+      projectId,
+      kind: "still",
+      origin: TITLE_CARD_ORIGIN,
+      scratch,
+      signal,
+      args: (output) => titleCardArgs({ textFile, font: body, size, output }),
+    })
   )
 }
 
 export async function stageCard({
   projectId,
   layout,
+  language,
   scratch,
   signal,
 }: {
   projectId: string
   layout: CardLayout
+  language: string
   scratch: string
   signal: AbortSignal
 }) {
-  const fitted = cardTexts(layout)
+  const { set, display, body } = cardFaces(language)
+  const fitted = cardTexts(layout, set)
   if (!fitted) throw new Error(`Card text doesn't fit: ${layout.kind}`)
   const dir = await mkdtemp(path.join(scratch, "card-"))
   try {
@@ -284,11 +301,7 @@ export async function stageCard({
         cardArgs({
           layout,
           texts,
-          fonts: {
-            display: captionFontPath("oxanium"),
-            body: captionFontPath("nunito"),
-            icons: ICON_FONT_PATH,
-          },
+          fonts: { display, body, icons: ICON_FONT_PATH },
           output,
         }),
     })

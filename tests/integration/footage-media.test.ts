@@ -11,7 +11,11 @@ import {
   type CardLayout,
 } from "@/features/footage/cards"
 import type { FootageOrigin } from "@/features/footage/schema"
-import { cardArgs, cardTexts } from "@/features/footage/media-args"
+import {
+  cardArgs,
+  cardTexts,
+  fitTitleCard,
+} from "@/features/footage/media-args"
 import {
   removeStaged,
   stageCard,
@@ -26,7 +30,11 @@ import {
   projectRepository,
 } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
-import { captionFontPath, ICON_FONT_PATH } from "@/features/render/fonts"
+import {
+  captionFontPath,
+  ICON_FONT_PATH,
+  scriptFontInstalled,
+} from "@/features/render/fonts"
 import { segmentArgs } from "@/features/render/segments"
 import { runFfmpeg, runFfprobe } from "@/features/render/ffmpeg-runner"
 import { getEnv } from "@/lib/env"
@@ -34,6 +42,14 @@ import { getStorage } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
+
+const fonts = vi.hoisted(() => ({ installed: vi.fn() }))
+vi.mock("@/features/render/fonts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/features/render/fonts")>()
+  fonts.installed.mockImplementation(actual.scriptFontInstalled)
+  return { ...actual, scriptFontInstalled: fonts.installed }
+})
 
 let env: TestEnv
 let scratch: string
@@ -148,6 +164,7 @@ it("makes a 1920×1080 title card", async () => {
   const card = await stageTitleCard({
     projectId,
     text: "Scene one",
+    language: "en",
     scratch,
     signal,
   })
@@ -185,7 +202,13 @@ it("removes an upload the storage can't find again", async () => {
   const storage = getStorage()
   vi.spyOn(storage, "stat").mockResolvedValueOnce(null)
   await expect(
-    stageTitleCard({ projectId, text: "Scene one", scratch, signal })
+    stageTitleCard({
+      projectId,
+      text: "Scene one",
+      language: "en",
+      scratch,
+      signal,
+    })
   ).rejects.toThrow("Stored file not found")
   expect(await storage.list(`projects/${projectId}/media/`)).toEqual([])
 })
@@ -406,7 +429,13 @@ const md5 = async (file: string) =>
 
 it("renders each layout to a 1920×1080 jpeg", async () => {
   for (const layout of layouts) {
-    const card = await stageCard({ projectId, layout, scratch, signal })
+    const card = await stageCard({
+      projectId,
+      layout,
+      language: "en",
+      scratch,
+      signal,
+    })
     expect(card).toMatchObject({
       kind: "still",
       mime: "image/jpeg",
@@ -487,7 +516,13 @@ it("keeps the widest all-caps text of every layout inside its box", async () => 
     ],
   ]
   for (const [layout, gaps] of layouts) {
-    const card = await stageCard({ projectId, layout, scratch, signal })
+    const card = await stageCard({
+      projectId,
+      layout,
+      language: "en",
+      scratch,
+      signal,
+    })
     const file = path.join(env.dataDir, card.storageKey)
     for (const crop of ["40:1080:0:0", "40:1080:1880:0", ...gaps]) {
       const strip = framePixels(file, 0, crop, "gray")
@@ -509,8 +544,134 @@ it("renders a quote holding %, :, \\ and ' literally", async () => {
   const card = await stageCard({
     projectId,
     layout: { kind: "quote", text: "100% a:b\\c 'x' %{n}", source: "a;b,c" },
+    language: "en",
     scratch,
     signal,
   })
   expect(card).toMatchObject({ width: 1920, height: 1080 })
 })
+
+const blankEdges = (file: string, gaps: readonly string[] = []) => {
+  for (const crop of ["40:1080:0:0", "40:1080:1880:0", ...gaps]) {
+    const strip = framePixels(file, 0, crop, "gray")
+    expect(Math.max(...strip) - Math.min(...strip)).toBeLessThan(10)
+  }
+}
+
+const drawnMiddle = (file: string) => {
+  const middle = framePixels(file, 0, "1600:200:160:440", "gray")
+  expect(
+    middle.reduce((a, b) => Math.max(a, b)) -
+      middle.reduce((a, b) => Math.min(a, b))
+  ).toBeGreaterThan(100)
+}
+
+it("keeps long all-caps narration inside a title card", async () => {
+  const text = "WWWWWWWWWW ".repeat(30).trim()
+  const card = await stageTitleCard({
+    projectId,
+    text,
+    language: "en",
+    scratch,
+    signal,
+  })
+  const file = path.join(env.dataDir, card.storageKey)
+  blankEdges(file)
+  drawnMiddle(file)
+})
+
+const SCRIPTS = [
+  {
+    language: "ja",
+    char: "結",
+    text: "東京ゲームショウで新作が発表されました。",
+  },
+  {
+    language: "ko",
+    char: "뷁",
+    text: "올해 가장 기대되는 게임이 공개됐습니다. ",
+  },
+  {
+    language: "zh",
+    char: "龘",
+    text: "东京电玩展上公布了新作，玩家都很期待。",
+  },
+] as const
+
+for (const { language, char, text } of SCRIPTS) {
+  it.skipIf(!scriptFontInstalled(language))(
+    `keeps the widest ${language} cards and title cards inside the frame`,
+    async () => {
+      const wide = (length: number) => char.repeat(length)
+      const side = { label: wide(24), value: wide(12) }
+      const layouts: [CardLayout, string[]][] = [
+        [{ kind: "quote", text: wide(140), source: wide(40) }, []],
+        [{ kind: "number", value: wide(9), label: wide(60) }, []],
+        [
+          { kind: "icon", icon: "star", title: wide(48), subtitle: wide(80) },
+          [],
+        ],
+        [
+          { kind: "comparison", title: wide(48), left: side, right: side },
+          ["40:700:940:380"],
+        ],
+      ]
+      for (const [layout, gaps] of layouts) {
+        expect(cardTexts(layout, language)).not.toBeNull()
+        const card = await stageCard({
+          projectId,
+          layout,
+          language,
+          scratch,
+          signal,
+        })
+        const file = path.join(env.dataDir, card.storageKey)
+        blankEdges(file, gaps)
+        drawnMiddle(file)
+      }
+
+      const narration = text.repeat(12)
+      expect(fitTitleCard(narration, language).size).toBe(43)
+      const title = await stageTitleCard({
+        projectId,
+        text: narration,
+        language,
+        scratch,
+        signal,
+      })
+      const file = path.join(env.dataDir, title.storageKey)
+      blankEdges(file)
+      drawnMiddle(file)
+    }
+  )
+}
+
+it.skipIf(!scriptFontInstalled("ja"))(
+  "draws a Japanese title card in Nunito Sans when the Japanese font is missing",
+  async () => {
+    const draw = async () => {
+      const card = await stageTitleCard({
+        projectId,
+        text: "東京ゲームショウ",
+        language: "ja",
+        scratch,
+        signal,
+      })
+      return md5(path.join(env.dataDir, card.storageKey))
+    }
+    const withFont = await draw()
+    fonts.installed.mockReturnValueOnce(false)
+    const without = await draw()
+    expect(without).not.toBe(withFont)
+    fonts.installed.mockReturnValueOnce(false)
+    await expect(
+      stageCard({
+        projectId,
+        layout: { kind: "quote", text: "東京", source: null },
+        language: "ja",
+        scratch,
+        signal,
+      })
+    ).rejects.toThrow("Card text doesn't fit")
+  }
+)

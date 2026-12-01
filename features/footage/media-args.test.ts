@@ -7,11 +7,10 @@ import {
   cardTexts,
   cardTextWidth,
   cutArgs,
+  fitTitleCard,
   heldStillArgs,
   kenBurnsArgs,
-  textColumns,
   titleCardArgs,
-  wrapCardLines,
 } from "./media-args"
 
 const hex = (token: string) =>
@@ -65,58 +64,94 @@ describe("cutArgs", () => {
   })
 })
 
-describe("wrapCardLines", () => {
-  it("wraps a narration line into at most 4 lines with an ellipsis", () => {
-    expect(
-      wrapCardLines(
-        "GTA 6 ends with a twist nobody saw coming, and here is why it matters so much for the series",
-        34
-      )
-    ).toEqual([
-      "GTA 6 ends with a twist nobody saw",
-      "coming, and here is why it matters",
-      "so much for the series",
-    ])
-    expect(wrapCardLines("word ".repeat(60)).length).toBe(4)
-    expect(wrapCardLines("word ".repeat(60)).at(-1)).toMatch(/…$/)
+describe("fitTitleCard", () => {
+  const fits = ({ lines, size }: { lines: string[]; size: number }) =>
+    lines.every((line) => cardTextWidth("body", line, "ja") * size <= 1760)
+
+  it("keeps a short narration at full size", () => {
+    expect(fitTitleCard("Scene one", "latin")).toEqual({
+      lines: ["Scene one"],
+      size: 72,
+    })
   })
 
-  it("keeps the ellipsis line within the width", () => {
-    for (const line of wrapCardLines("word ".repeat(60))) {
-      expect(line.length).toBeLessThanOrEqual(34)
+  it("fits long all-caps narration by width instead of columns", () => {
+    const fitted = fitTitleCard("WWWWWWWWWW ".repeat(12).trim(), "latin")
+    expect(
+      fitted.lines.every(
+        (line) => cardTextWidth("body", line) * fitted.size <= 1760
+      )
+    ).toBe(true)
+  })
+
+  it("breaks Japanese narration between characters", () => {
+    expect(
+      fitTitleCard("東京ゲームショウで新作が発表されました".repeat(3), "ja")
+        .lines.length
+    ).toBeGreaterThan(1)
+  })
+
+  it("shrinks in 10% steps until the text takes at most 4 lines", () => {
+    const fitted = fitTitleCard("結".repeat(100), "ja")
+    expect(fitted.size).toBe(65)
+    expect(fitted.lines.map((line) => [...line].length)).toEqual([
+      27, 27, 27, 19,
+    ])
+    expect(fits(fitted)).toBe(true)
+  })
+
+  it("cuts with an ellipsis only at 60%", () => {
+    const latin = fitTitleCard("word ".repeat(200), "latin")
+    expect(latin.size).toBe(43)
+    expect(latin.lines).toHaveLength(4)
+    expect(latin.lines.at(-1)).toMatch(/…$/)
+    for (const line of latin.lines) {
+      expect(cardTextWidth("body", line) * 43).toBeLessThanOrEqual(1760)
+    }
+    const ja = fitTitleCard("結".repeat(200), "ja")
+    expect(ja.size).toBe(43)
+    expect(ja.lines.at(-1)).toMatch(/結…$/)
+    expect(fits(ja)).toBe(true)
+    expect(fitTitleCard("結".repeat(100), "ja").lines.join("")).not.toContain(
+      "…"
+    )
+  })
+
+  it("never starts a line with closing punctuation or ends one with an opening bracket", () => {
+    const closing = fitTitleCard(`${"結".repeat(24)}。${"結".repeat(10)}`, "ja")
+    expect(closing.lines).toEqual(["結".repeat(23), `結。${"結".repeat(10)}`])
+    const opening = fitTitleCard(`${"結".repeat(23)}「結結」`, "ja")
+    expect(opening.lines).toEqual(["結".repeat(23), "「結結」"])
+  })
+
+  it("carries on a line after a Latin word instead of starting a new one", () => {
+    const text =
+      "GTA 6 の結末は誰も予想できなかった展開で、シリーズにとって大きな意味を持つ"
+    const fitted = fitTitleCard(text, "ja")
+    expect(fitted.lines[0]).toMatch(/^GTA 6 の結末/)
+    expect(fitted.lines.join("").replaceAll(" ", "")).toBe(
+      text.replaceAll(" ", "")
+    )
+    expect(fits(fitted)).toBe(true)
+  })
+
+  it("wraps Korean at its spaces", () => {
+    const words =
+      "올해 가장 기대되는 게임이 드디어 발매일을 공개했습니다".split(" ")
+    const fitted = fitTitleCard(Array(3).fill(words.join(" ")).join(" "), "ko")
+    expect(fitted.lines.length).toBeGreaterThan(1)
+    for (const line of fitted.lines) {
+      for (const word of line.split(" ")) expect(words).toContain(word)
     }
   })
 
-  it("breaks unspaced CJK text by character, counting each as two columns", () => {
-    const lines = wrapCardLines("結".repeat(100))
-    expect(lines).toHaveLength(4)
-    expect(lines.slice(0, 3)).toEqual(Array(3).fill("結".repeat(17)))
-    expect(lines.at(-1)).toBe(`${"結".repeat(16)}…`)
-    for (const line of lines) expect(textColumns(line)).toBeLessThanOrEqual(34)
-  })
-
-  it("hard-breaks a token longer than a line", () => {
-    const url = `https://example.com/${"a".repeat(40)}`
-    expect(wrapCardLines(`see ${url} now`)).toEqual([
-      "see",
-      url.slice(0, 34),
-      `${url.slice(34)} now`,
-    ])
-  })
-
-  it("wraps mixed Latin and CJK text within the width", () => {
-    const text =
-      "GTA 6 の結末は誰も予想できなかった展開で、シリーズにとって大きな意味を持つ"
-    const lines = wrapCardLines(text)
-    for (const line of lines) expect(textColumns(line)).toBeLessThanOrEqual(34)
-    expect(lines.join("").replaceAll(" ", "")).toBe(text.replaceAll(" ", ""))
-  })
-
-  it("counts emoji as one code point", () => {
-    expect(wrapCardLines("😀".repeat(40))).toEqual([
-      "😀".repeat(34),
-      "😀".repeat(6),
-    ])
+  it("counts a character the font lacks as 1 em", () => {
+    expect(fitTitleCard("😀".repeat(40), "latin")).toEqual({
+      lines: ["😀".repeat(24), "😀".repeat(16)],
+      size: 72,
+    })
+    const fallback = fitTitleCard("結".repeat(100), "latin")
+    expect(fallback.size).toBe(65)
   })
 })
 
@@ -125,8 +160,10 @@ describe("titleCardArgs", () => {
     const args = titleCardArgs({
       textFile: "t.txt",
       font: "f.ttf",
+      size: 58,
       output: "c.jpg",
     })
+    expect(args.join(" ")).toContain(":fontsize=58:")
     expect(args.join(" ")).toContain("color=c=0x")
     expect(args.join(" ")).toContain(":s=1920x1080")
     expect(args.join(" ")).toContain("drawtext=fontfile=f.ttf:textfile=t.txt")
@@ -308,6 +345,24 @@ describe("cardTexts", () => {
     expect(
       cardTexts({ kind: "quote", text: "ゲーム", source: null })
     ).toBeNull()
+  })
+
+  it("fits a CJK card by its script font's widths", () => {
+    expect(
+      cardTexts({ kind: "quote", text: "ゲーム", source: null }, "ja")
+    ).toEqual({ text: { text: "ゲーム", size: 72 } })
+    expect(cardTextWidth("body", "게임", "ko")).toBe(2)
+    expect(cardTextWidth("display", "GTA", "zh")).toBe(
+      cardTextWidth("body", "GTA", "zh")
+    )
+    const label = cardTexts(
+      { kind: "number", value: "1位", label: "結".repeat(60) },
+      "ja"
+    )!.label!
+    expect(label.size).toBe(43)
+    for (const line of label.text.split("\n")) {
+      expect(cardTextWidth("body", line, "ja") * 43).toBeLessThanOrEqual(1400)
+    }
   })
 
   it("never cuts a quote or a subtitle at its cap", () => {

@@ -3,6 +3,7 @@ import os from "node:os"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppError } from "@/lib/errors"
+import { logger } from "@/lib/logger"
 
 import type { AiVoiceover } from "../ai/repository"
 import type { Scene } from "../ai/schema"
@@ -24,6 +25,8 @@ const media = vi.hoisted(() => ({
   designed: vi.fn(),
   remove: vi.fn(),
 }))
+const fonts = vi.hoisted(() => ({ installed: vi.fn() }))
+vi.mock("../render/fonts", () => ({ scriptFontInstalled: fonts.installed }))
 vi.mock("./media", () => ({
   stageKenBurns: media.kenBurns,
   photoSheet: media.sheet,
@@ -162,6 +165,8 @@ function run(
 
 beforeEach(() => {
   let n = 0
+  fonts.installed.mockReset()
+  fonts.installed.mockReturnValue(true)
   media.kenBurns.mockReset()
   media.kenBurns.mockImplementation(async ({ origin }) =>
     staged(`photo-${++n}`, origin)
@@ -475,7 +480,11 @@ describe("sourceFootage", () => {
     })
     expect(empty.byTier).toMatchObject({ 5: 6, titleCard: 1 })
     expect(media.card).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: "p1", text: "narration s1" })
+      expect.objectContaining({
+        projectId: "p1",
+        text: "narration s1",
+        language: "en",
+      })
     )
 
     const none = await run([], { stills: [], judge })
@@ -506,7 +515,7 @@ describe("sourceFootage", () => {
       ],
     })
     expect(media.designed).toHaveBeenCalledWith(
-      expect.objectContaining({ projectId: "p1", layout: fact })
+      expect.objectContaining({ projectId: "p1", layout: fact, language: "en" })
     )
     expect(sourced.byTier).toMatchObject({ card: 7, titleCard: 0 })
     expect(sourced.assets[0]!.origin).toMatchObject({
@@ -557,11 +566,55 @@ describe("sourceFootage", () => {
       cards,
       project: {
         id: "p1",
-        brief: { topic: "GTA 6", language: "ja" },
+        brief: { topic: "GTA 6", language: "ru" },
       } as AiProject,
     })
     expect(cards.design).not.toHaveBeenCalled()
     expect(sourced.byTier.titleCard).toBe(7)
+  })
+
+  const japanese = {
+    id: "p1",
+    brief: { topic: "GTA 6", language: "ja" },
+  } as AiProject
+  const release: CardLayout = {
+    kind: "number",
+    value: "2026年",
+    label: "発売日",
+  }
+
+  it("sends a Japanese brief to the card designer", async () => {
+    const cards = designer(
+      async ({ scenes }) =>
+        new Map(scenes.map((scene) => [scene.sceneId, release]))
+    )
+    const sourced = await run([], { stills: [], cards, project: japanese })
+    expect(vi.mocked(cards.design).mock.calls[0]![0].language).toBe("ja")
+    expect(media.designed).toHaveBeenCalledWith(
+      expect.objectContaining({ layout: release, language: "ja" })
+    )
+    expect(sourced.byTier).toMatchObject({ card: 7, titleCard: 0 })
+  })
+
+  it("falls back to Latin title cards when the Japanese font is missing", async () => {
+    fonts.installed.mockReturnValue(false)
+    const warn = vi.spyOn(logger, "warn")
+    const cards = designer()
+    const sourced = await run([], { stills: [], cards, project: japanese })
+    expect(fonts.installed).toHaveBeenCalledWith("ja")
+    expect(cards.design).not.toHaveBeenCalled()
+    expect(media.designed).not.toHaveBeenCalled()
+    expect(media.card).toHaveBeenCalledTimes(2)
+    expect(media.card).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "narration s1", language: "ja" })
+    )
+    expect(sourced.byTier).toMatchObject({ card: 0, titleCard: 7 })
+    expect(
+      warn.mock.calls.filter(([, message]) =>
+        String(message).includes("CJK font missing")
+      )
+    ).toHaveLength(1)
+    warn.mockRestore()
   })
 
   it("designs at most 40 cards, 20 scenes a call", async () => {

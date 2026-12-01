@@ -12,9 +12,15 @@ import { jobQueue } from "../jobs/queue"
 import type { SourcingDetail } from "../pipeline/detail"
 import { completeStep, throwIfAborted } from "../pipeline/steps/common"
 import { assetRepository } from "../projects/repository"
+import { scriptFontInstalled } from "../render/fonts"
 import { createBudget } from "./budget"
 import type { CardDesigner } from "./card-designer"
-import { CARD_LANGUAGES, cardFontsRender, type CardLayout } from "./cards"
+import {
+  CARD_LANGUAGES,
+  cardFontSet,
+  cardFontsRender,
+  type CardLayout,
+} from "./cards"
 import { FOOTAGE } from "./config"
 import type { ShotJudge } from "./judge"
 import {
@@ -330,6 +336,7 @@ export async function sourceFootage(input: {
         (await stageCard({
           projectId: project.id,
           layout,
+          language: project.brief.language,
           scratch,
           signal,
         }).catch(designFailed({ sceneId: scene.id })))
@@ -338,6 +345,7 @@ export async function sourceFootage(input: {
         (await stageTitleCard({
           projectId: project.id,
           text: scene.narration,
+          language: project.brief.language,
           scratch,
           signal,
         }))
@@ -431,9 +439,17 @@ async function designCards({
   signal: AbortSignal
 }) {
   const layouts = new Map<string, CardLayout>()
-  if (!designer || !CARD_LANGUAGES.includes(project.brief.language)) {
+  const { language } = project.brief
+  if (!scenes.length || !CARD_LANGUAGES.includes(language)) return layouts
+  const set = cardFontSet(language)
+  if (set !== "latin" && !scriptFontInstalled(language)) {
+    logger.warn(
+      { projectId: project.id, language },
+      "CJK font missing, cards fall back to Latin title cards"
+    )
     return layouts
   }
+  if (!designer) return layouts
   const calls = createBudget(FOOTAGE.cardCalls)
   const wanted = scenes.slice(0, FOOTAGE.cards)
   for (let at = 0; at < wanted.length; at += FOOTAGE.cardScenesPerCall) {
@@ -443,7 +459,7 @@ async function designCards({
       .design(
         {
           topic: project.brief.topic,
-          language: project.brief.language,
+          language,
           scenes: batch.map((scene) => ({
             sceneId: scene.id,
             narration: scene.narration,
@@ -455,7 +471,7 @@ async function designCards({
       )
       .catch(designFailed({ scenes: batch.length }))
     for (const [sceneId, layout] of designed ?? []) {
-      if (cardFontsRender(layout) && cardTexts(layout)) {
+      if (cardFontsRender(layout, set) && cardTexts(layout, set)) {
         layouts.set(sceneId, layout)
       }
     }

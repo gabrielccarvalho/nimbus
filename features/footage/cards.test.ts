@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import {
   CARD_ICON_CODEPOINTS,
   CARD_ICONS,
+  CARD_LANGUAGES,
+  cardFontSet,
   cardFontsRender,
   cardLayoutSchema,
   cardText,
@@ -130,5 +132,42 @@ describe("cardFontsRender", () => {
         })
       )
     ).toBe(true)
+  })
+
+  it("accepts a Japanese card the Japanese font draws", () => {
+    const layout = cardLayoutSchema.parse({
+      kind: "number",
+      value: "2026年",
+      label: "GTA 6 の発売日",
+    })
+    expect(cardFontsRender(layout, "ja")).toBe(true)
+    expect(cardFontsRender(layout, "latin")).toBe(false)
+  })
+
+  it("checks each script against its own font", () => {
+    const quote = (text: string) =>
+      cardLayoutSchema.parse({ kind: "quote", text, source: null })
+    expect(cardFontsRender(quote("올해의 게임"), "ko")).toBe(true)
+    expect(cardFontsRender(quote("올해의 게임"), "ja")).toBe(false)
+    expect(cardFontsRender(quote("年度最佳游戏，发售日！"), "zh")).toBe(true)
+    expect(cardFontsRender(quote("Game of the year 🏆"), "ja")).toBe(false)
+  })
+})
+
+describe("cardFontSet", () => {
+  it("gives ja, ko and zh their script font and every other language Latin", () => {
+    expect(cardFontSet("ja")).toBe("ja")
+    expect(cardFontSet("ko")).toBe("ko")
+    expect(cardFontSet("zh")).toBe("zh")
+    expect(cardFontSet("zh-TW")).toBe("zh")
+    expect(cardFontSet("pt")).toBe("latin")
+    expect(cardFontSet("ru")).toBe("latin")
+  })
+
+  it("designs cards in every brief language but Russian", () => {
+    expect(CARD_LANGUAGES).toEqual(
+      expect.arrayContaining(["en", "pt", "ja", "ko", "zh"])
+    )
+    expect(CARD_LANGUAGES).not.toContain("ru")
   })
 })

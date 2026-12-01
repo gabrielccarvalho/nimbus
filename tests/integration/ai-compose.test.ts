@@ -195,6 +195,7 @@ async function seedComposing({ withShots = true } = {}) {
   const card = await stageTitleCard({
     projectId,
     text: "Here is why.",
+    language: "en",
     scratch,
     signal,
   })

@@ -666,7 +666,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] The stills phase label shows when only title cards are made
 - [ ] The first moments before scene 1 have no shot (compose, step 5)
 - [x] ja/ko/zh captions and on-screen text burn in Noto Sans CJK, fetched by `pnpm fonts:cjk` and pinned (ADR-0120)
-- [ ] ja/ko/zh title cards need the CJK font too; Hangul advances 0.92 em in Noto Sans KR, not 1 em
+- [x] ja/ko/zh title cards need the CJK font too; Hangul advances 0.92 em in Noto Sans KR, not 1 em (measured as 1 em, the set's widest)
 - [x] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds; an empty file or a pick under half its slot is dropped
 - [x] Pin stock file links to the provider's hosts (https, no userinfo, no port)
 - [ ] Hide or refuse "research again" once an AI video has used its 3 Gos, so nobody pays research and a script for a Go that will be refused
@@ -702,14 +702,14 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Credits and cards on the script page: Commons author and licence links, designed and title cards flagged pink, docs and the end-to-end run
 - [ ] A first real run: Pixabay, Commons, cards, still judging cost (B6, B7)
 - [ ] Whether CC BY-SA images can come back: does ShareAlike reach a published video that uses one, and how the description carries the notice (ADR-0116; credits, step 6)
-- [ ] Card fonts for ja/ko/zh (shared with captions, step 5)
+- [x] Card fonts for ja/ko/zh (shared with captions, step 5)
 - [ ] Stop the Commons source after its first `away` from `fileUrl`, so sustained maxlag doesn't cost 5 s a candidate
 - [ ] Report an abort during a Pixabay or Commons body read as a cancel, not EXTERNAL (it logs one misleading warning)
 - [ ] Tell a Pixabay 400 apart from a refused key in the log
 - [ ] Credit a CC BY Commons image with no Artist (its channel is null), with the step 6 credits
 - [ ] Send `maxlag` in the doctor's Commons probe
 - [ ] Dock thumbnails for designed cards
-- [ ] Fit plain title card text by the font's advance widths, as designed cards do (long all-caps narration can clip)
+- [x] Fit plain title card text by the font's advance widths, as designed cards do (long all-caps narration can clip)
 
 ### Phase 50: Link previews (ADR-0091)
 

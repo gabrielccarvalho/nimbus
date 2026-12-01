@@ -4,8 +4,14 @@ import {
   type CaptionColorToken,
 } from "../captions/styles"
 import { escapeFilterPath, seconds } from "../render/filtergraph"
-import { CARD_ADVANCES, CARD_GLYPH_RANGES } from "./card-glyphs"
-import { cardFields, type CardLayout } from "./cards"
+import { CARD_FONT_METRICS } from "./card-glyphs"
+import {
+  CARD_WIDE_FROM,
+  cardDraws,
+  cardFields,
+  type CardFontSet,
+  type CardLayout,
+} from "./cards"
 import { FOOTAGE } from "./config"
 
 const CAP_WIDTH = "scale='min(1920,iw)':-2"
@@ -157,20 +163,33 @@ export function heldStillArgs({
   ]
 }
 
-const WIDE =
-  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}　-〿！-｠]/u
-
-// CJK glyphs take about two Latin columns.
-export const textColumns = (text: string) =>
-  [...text].reduce((sum, char) => sum + (WIDE.test(char) ? 2 : 1), 0)
-
 type Measure = (text: string) => number
+
+// Kinsoku basics: these never start a line, and an opening bracket never ends one.
+const NO_LINE_START =
+  /[、。，．,.:;!?！？：；）〕］｝〉》」』】〙〗’”・ーゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々〻‐゠–〜…‥)\]}]/u
+const NO_LINE_END = /[（〔［｛〈《「『【〘〖‘“([{]/u
+
+// Japanese and Chinese don't space their words.
+const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 
 function hardBreak(word: string, measure: Measure, max: number) {
   const pieces = [""]
   for (const char of word) {
     const piece = pieces.at(-1)!
-    if (piece && measure(piece + char) > max) pieces.push("")
+    if (piece && measure(piece + char) > max) {
+      const chars = [...piece]
+      let cut = chars.length
+      while (
+        cut > 1 &&
+        (NO_LINE_START.test(chars[cut] ?? char) ||
+          NO_LINE_END.test(chars[cut - 1]!))
+      ) {
+        cut--
+      }
+      pieces[pieces.length - 1] = chars.slice(0, cut).join("").trimEnd()
+      pieces.push(chars.slice(cut).join("").trimStart())
+    }
     pieces[pieces.length - 1] += char
   }
   return pieces
@@ -182,6 +201,8 @@ function breakLines(text: string, measure: Measure, max: number) {
     const last = lines.at(-1)
     if (last !== undefined && measure(`${last} ${word}`) <= max) {
       lines[lines.length - 1] = `${last} ${word}`
+    } else if (last !== undefined && UNSPACED.test(word)) {
+      lines.splice(-1, 1, ...hardBreak(`${last} ${word}`, measure, max))
     } else {
       lines.push(...hardBreak(word, measure, max))
     }
@@ -189,36 +210,25 @@ function breakLines(text: string, measure: Measure, max: number) {
   return lines
 }
 
-export function wrapCardLines(text: string, maxChars = 34, maxLines = 4) {
-  const lines = breakLines(text, textColumns, maxChars)
-  if (lines.length <= maxLines) return lines
-  const kept = lines.slice(0, maxLines)
-  let tail = kept[maxLines - 1]!
-  while (tail && textColumns(`${tail}…`) > maxChars) {
-    const space = tail.lastIndexOf(" ")
-    tail = space > 0 ? tail.slice(0, space) : [...tail].slice(0, -1).join("")
-  }
-  kept[maxLines - 1] = `${tail}…`
-  return kept
-}
-
 // expansion=none: narration may hold a "%", which drawtext would read as a
 // placeholder.
 export function titleCardArgs({
   textFile,
   font,
+  size,
   output,
 }: {
   textFile: string
   font: string
+  size: number
   output: string
 }): string[] {
   const drawtext = [
     `drawtext=fontfile=${escapeFilterPath(font)}`,
     `textfile=${escapeFilterPath(textFile)}`,
     `fontcolor=0x${hexColor(CAPTION_TOKENS.background)}`,
-    "fontsize=72",
-    "line_spacing=18",
+    `fontsize=${size}`,
+    `line_spacing=${Math.round(size / 4)}`,
     "x=(w-text_w)/2",
     "y=(h-text_h)/2",
     "expansion=none",
@@ -376,30 +386,53 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
 
 const CARD_SHRINK = [1, 0.9, 0.8, 0.7, 0.6]
 
-const ADVANCE_INDEX = new Map<number, number>()
-for (const [start, end] of CARD_GLYPH_RANGES) {
-  for (let code = start; code <= end; code++) {
-    ADVANCE_INDEX.set(code, ADVANCE_INDEX.size)
+const ADVANCE_INDEX = Object.fromEntries(
+  Object.entries(CARD_FONT_METRICS).map(([set, { ranges }]) => {
+    const index = new Map<number, number>()
+    for (const [start, end] of ranges) {
+      for (
+        let code = start;
+        code <= Math.min(end, CARD_WIDE_FROM - 1);
+        code++
+      ) {
+        index.set(code, index.size)
+      }
+    }
+    return [set, index]
+  })
+) as Record<CardFontSet, Map<number, number>>
+
+function advance(font: "display" | "body", code: number, set: CardFontSet) {
+  if (code >= CARD_WIDE_FROM) {
+    return cardDraws(set, code) ? CARD_FONT_METRICS[set].wide : undefined
   }
+  const at = ADVANCE_INDEX[set].get(code)
+  return at === undefined
+    ? undefined
+    : CARD_FONT_METRICS[set].advances[font][at]! / 1000
 }
 
 // Without kerning, so a line measures a little wider than drawtext sets it.
-export function cardTextWidth(font: "display" | "body", text: string) {
+export function cardTextWidth(
+  font: "display" | "body",
+  text: string,
+  set: CardFontSet = "latin"
+) {
   let width = 0
   for (const char of text) {
-    const at = ADVANCE_INDEX.get(char.codePointAt(0)!)
-    if (at === undefined) return Infinity
-    width += CARD_ADVANCES[font][at]!
+    const em = advance(font, char.codePointAt(0)!, set)
+    if (em === undefined) return Infinity
+    width += em
   }
-  return width / 1000
+  return width
 }
 
-function fitCardText(value: string, element: CardElement) {
+function fitCardText(value: string, element: CardElement, set: CardFontSet) {
   const { font, box } = element
   if (font === "icons" || !box) return { text: value, size: element.size }
   for (const scale of CARD_SHRINK) {
     const size = Math.round(element.size * scale)
-    const measure = (line: string) => cardTextWidth(font, line) * size
+    const measure = (line: string) => cardTextWidth(font, line, set) * size
     const lines = breakLines(value, measure, box.width)
     if (
       lines.length <= box.lines &&
@@ -411,15 +444,50 @@ function fitCardText(value: string, element: CardElement) {
   return null
 }
 
+const TITLE_CARD = { size: 72, width: FULL, lines: 4 }
+
+// Narration isn't checked against the font, so a character it lacks counts as
+// 1 em.
+export function fitTitleCard(text: string, set: CardFontSet) {
+  const lineWidth = (line: string) =>
+    [...line].reduce(
+      (sum, char) => sum + (advance("body", char.codePointAt(0)!, set) ?? 1),
+      0
+    )
+  let size = TITLE_CARD.size
+  let measure: Measure = () => 0
+  let lines: string[] = []
+  for (const scale of CARD_SHRINK) {
+    size = Math.round(TITLE_CARD.size * scale)
+    measure = (line) => lineWidth(line) * size
+    lines = breakLines(text, measure, TITLE_CARD.width)
+    if (lines.length <= TITLE_CARD.lines) return { lines, size }
+  }
+  const kept = lines.slice(0, TITLE_CARD.lines)
+  let tail = kept.at(-1)!
+  while (tail && measure(`${tail}…`) > TITLE_CARD.width) {
+    const space = tail.lastIndexOf(" ")
+    tail =
+      space > 0 && !UNSPACED.test(tail.slice(space + 1))
+        ? tail.slice(0, space)
+        : [...tail].slice(0, -1).join("")
+  }
+  kept[kept.length - 1] = `${tail}…`
+  return { lines: kept, size }
+}
+
 export type CardText = { text: string; size: number }
 
-export function cardTexts(layout: CardLayout): Record<string, CardText> | null {
+export function cardTexts(
+  layout: CardLayout,
+  set: CardFontSet = "latin"
+): Record<string, CardText> | null {
   const fields = cardFields(layout)
   const texts: Record<string, CardText> = {}
   for (const element of CARD_ELEMENTS[layout.kind]) {
     const value = fields[element.key]
     if (!value) continue
-    const fitted = fitCardText(value, element)
+    const fitted = fitCardText(value, element, set)
     if (!fitted) return null
     texts[element.key] = fitted
   }
