@@ -28,6 +28,7 @@ import { CAPTION_FONT_IDS, CAPTION_FONTS } from "@/features/captions/styles"
 import { chooseEncoder } from "@/features/render/filtergraph"
 import { installedCaptionFonts } from "@/features/render/fonts"
 import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
+import { COMMONS_API, commonsUserAgent } from "@/features/footage/commons"
 import { PEXELS_URL } from "@/features/footage/pexels"
 import { PIXABAY_URL } from "@/features/footage/pixabay"
 import { STOCK_VOICES, VOICE_KEYS } from "@/features/voice/voices"
@@ -126,6 +127,7 @@ async function main() {
 
   await checkVoice(env)
   await checkStock(env)
+  await checkCommons(env)
 
   const client = new Client({
     connectionString: env.DATABASE_URL,
@@ -402,6 +404,40 @@ async function checkPixabay(apiKey: string | undefined) {
     "ok",
     `key configured, ${response.headers.get("x-ratelimit-remaining") ?? "unknown"} requests left this minute`
   )
+}
+
+async function checkCommons(env: ReturnType<typeof getEnv>) {
+  if (env.COMMONS_LIBRARY !== "wikimedia") {
+    add("commons", "ok", `library ${env.COMMONS_LIBRARY}`)
+    return
+  }
+  const url = new URL(COMMONS_API)
+  url.search = new URLSearchParams({
+    action: "query",
+    meta: "siteinfo",
+    format: "json",
+  }).toString()
+  const response = await fetch(url, {
+    headers: { "user-agent": commonsUserAgent(env.COMMONS_CONTACT) },
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null)
+  await response?.body?.cancel()
+  if (!response?.ok) {
+    add(
+      "commons",
+      "warn",
+      `Wikimedia Commons didn't answer${response ? ` (${response.status})` : ""}`
+    )
+    return
+  }
+  add("commons", "ok", "reachable")
+  if (!env.COMMONS_CONTACT) {
+    add(
+      "commons",
+      "warn",
+      "set COMMONS_CONTACT so Wikimedia can reach the operator"
+    )
+  }
 }
 
 async function checkStorage(env: ReturnType<typeof getEnv>) {

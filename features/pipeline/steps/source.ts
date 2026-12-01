@@ -5,6 +5,7 @@ import { AppError } from "@/lib/errors"
 import { aiRepository } from "../../ai/repository"
 import { aiProjectOrThrow, NARRATION_MISSING_MESSAGE } from "../../ai/service"
 import { getDownloader } from "../../downloads"
+import { commonsSource } from "../../footage/commons-source"
 import { FOOTAGE } from "../../footage/config"
 import { getShotJudge } from "../../footage/judge"
 import { ownMediaSource } from "../../footage/own-source"
@@ -14,6 +15,7 @@ import {
   saveFootage,
   sourceFootage,
 } from "../../footage/sourcing"
+import { getCommonsLibrary } from "../../footage/still-sources"
 import { getStockLibrary } from "../../footage/stock"
 import { stockSource } from "../../footage/stock-source"
 import { youtubeSource } from "../../footage/youtube-source"
@@ -45,6 +47,7 @@ export const sourceStep: JobHandler = async ({
   }
   await relayRepository(db).deleteForJob(job.id)
   const stock = getStockLibrary(db)
+  const commons = getCommonsLibrary()
   const sourced = await sourceFootage({
     project,
     scenes: script.scenes,
@@ -62,7 +65,10 @@ export const sourceStep: JobHandler = async ({
       ),
       ...(stock ? [stockSource(stock)] : []),
     ],
-    stills: [...(stock ? [photosSource(stock)] : [])],
+    stills: [
+      ...(stock ? [photosSource(stock)] : []),
+      ...(commons ? [commonsSource(commons)] : []),
+    ],
     judge: getShotJudge(),
     scratch,
     signal,

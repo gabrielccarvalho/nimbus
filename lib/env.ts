@@ -67,6 +67,8 @@ const envFields = z.object({
   STOCK_FOOTAGE: z.enum(["pixabay", "pexels", "fake"]).default("pixabay"),
   PIXABAY_API_KEY: z.string().min(1).optional(),
   PEXELS_API_KEY: z.string().min(1).optional(),
+  COMMONS_LIBRARY: z.enum(["wikimedia", "fake", "off"]).default("wikimedia"),
+  COMMONS_CONTACT: z.url().optional(),
   MAX_UPLOAD_BYTES: z.coerce
     .number()
     .int()

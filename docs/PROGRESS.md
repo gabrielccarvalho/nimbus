@@ -30,6 +30,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started. Resume from the fi
 - B4, Google OAuth verification and YouTube API audit not started (needed before public launch).
 - B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), the stock voice ids (the doctor's `voice` row looks each one up), and the concurrency limit of the ElevenLabs plan.
 - B6, no Pixabay key: `PIXABAY_API_KEY` is unset, so stock footage and stock photos run on fakes (`STOCK_FOOTAGE=fake`) and the Pixabay and Pexels adapters are tested against MSW (Pixabay's shapes were also checked by hand, below). `pnpm run doctor` warns until the key is set; tier 4 is skipped without it and a run never waits on it. Verified on a real Pixabay key on 2026-12-01: the videos endpoint accepts `min_width` and `safesearch`; `duration` is whole seconds; `X-RateLimit-Limit` is 100 and `X-RateLimit-Reset` is in seconds (60); a bad key answers HTTP 400; video files come from `cdn.pixabay.com` (200 `video/mp4`, no redirect) in `large`, `medium`, `small` and `tiny` renditions with `width`, `height` and `size`; photo `largeImageURL` and `webformatURL` are served directly from `https://pixabay.com/get/…` (200 `image/jpeg`, no redirect). Still to verify: how long `pixabay.com/get/` links stay valid (a search cached for 24 h may hand out links that have expired), how good `lang=en` results are for non-English terms, and whether our database cache satisfies Pixabay's caching rule. A photo's size is estimated before download from the providers' documented resize rules: Pixabay's `largeImageURL` has a long side of 1280 px (seen on the real key), Pexels' `large2x` fits a 1880×1300 box (from docs, unverified). Pexels: file hosts `videos.pexels.com` and `images.pexels.com`, `src.small`, the `large2x` box.
+- B7, Wikimedia Commons runs without a key; set `COMMONS_CONTACT` before the hosted app searches it (`pnpm run doctor` warns until then). Verify: request rates under `maxlag=5`, how `iiextmetadatalanguage` changes `LicenseShortName`, the full set of `License` codes for public domain. Seen on the live API on 2026-12-01: a `maxlag` error answers HTTP 200 with `Retry-After: 5`; `imageinfo` thumbnails come from `thumb.wikimedia.org`, originals from `upload.wikimedia.org`; most landscape hits are CC BY-SA, which is refused (ADR-0116), so few searches find a usable file.
 
 ## Phases
 
@@ -695,7 +696,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Pixabay as the default stock library (ADR-0115)
 - [x] Photos staged as Ken Burns clips and judged on photo sheets
 - [x] Tier 5 rebuilt: judged stock photos first, one bad image drops only that candidate, OpenAI Images removed (ADR-0116)
-- [ ] Wikimedia Commons images
+- [x] Wikimedia Commons images (B7)
 - [ ] Cards Claude designs
 - [ ] Credits and cards on the script page, docs and the end-to-end run
 

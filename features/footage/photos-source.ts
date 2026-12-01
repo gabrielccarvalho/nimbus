@@ -1,17 +1,10 @@
 import "server-only"
 
 import { FOOTAGE } from "./config"
+import { cropsClean } from "./media-args"
 import { firstTerms } from "./sources"
 import type { StillCandidate, StillSource } from "./still-sources"
 import type { StockLibrary, StockPhoto } from "./stock"
-
-// Narrower than this, a 16:9 crop is upscaled past what still looks sharp.
-// The slack covers sizes the providers round when they resize (6000×3370 → 1280×719).
-const ROUNDING_PX = 2
-
-const cropsClean = (photo: StockPhoto) =>
-  Math.min(photo.width, (photo.height * 16) / 9) + ROUNDING_PX >=
-  FOOTAGE.photoMinCropWidth
 
 const landscape = (photo: StockPhoto) => (photo.width > photo.height ? 0 : 1)
 
@@ -26,7 +19,7 @@ export function photosSource(library: StockLibrary): StillSource {
     if (searches >= FOOTAGE.photoSearches) return []
     searches++
     const found = (await library.photos(term, signal))
-      .filter(cropsClean)
+      .filter((photo) => cropsClean(photo.width, photo.height))
       .sort((a, b) => landscape(a) - landscape(b))
     searched.set(term, found)
     return found

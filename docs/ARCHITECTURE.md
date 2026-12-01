@@ -274,6 +274,13 @@ interface StillSource {
   ): Promise<void>
 }
 
+// wikimedia | fake | off (COMMONS_LIBRARY), behind commonsSource
+interface CommonsLibrary {
+  search(term: string, signal?: AbortSignal): Promise<CommonsFile[]> // reusable licences only
+  fileUrl(title: string, signal?: AbortSignal): Promise<string> // ≤ 1920 px
+  download(fileUrl: string, file: string, signal?: AbortSignal): Promise<void>
+}
+
 interface ShotJudge {
   readonly id: "anthropic" | "fake" // SHOT_JUDGE
   judge(

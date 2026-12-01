@@ -54,6 +54,13 @@ export function cutArgs({
 
 export const KEN_BURNS_MIN_MS = 500
 
+// Narrower than this, a 16:9 crop is upscaled past what still looks sharp.
+// The slack covers sizes the providers round when they resize (6000×3370 → 1280×719).
+const ROUNDING_PX = 2
+
+export const cropsClean = (width: number, height: number) =>
+  Math.min(width, (height * 16) / 9) + ROUNDING_PX >= FOOTAGE.photoMinCropWidth
+
 export function kenBurnsArgs({
   input,
   durationMs,

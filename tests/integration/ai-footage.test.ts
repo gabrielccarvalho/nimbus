@@ -873,7 +873,9 @@ describe("sourcing an AI video", () => {
     expect(footage[0]).toMatchObject({ mime: "video/mp4" })
     expect(footage.some((asset) => asset.audioTracks?.length)).toBe(true)
     for (const asset of footage) {
-      expect(asset.origin?.sourceKey).toMatch(/^(fake:|fake-photo:|yt-)/)
+      expect(asset.origin?.sourceKey).toMatch(
+        /^(fake:|fake-photo:|commons:|yt-)/
+      )
     }
     expect((await mediaFiles()).sort()).toEqual(
       [...assets.values()]
@@ -894,7 +896,7 @@ describe("sourcing an AI video", () => {
       .map((shot) => assets.find((a) => a.id === shot.chosen.assetId)!)
       .filter(
         (asset) =>
-          asset.origin?.tier === 5 && asset.origin.licence !== "title_card"
+          asset.origin?.tier === 5 && asset.origin.licence === "pixabay"
       )
     expect(photos.length).toBeGreaterThan(0)
     for (const photo of photos) {
@@ -949,8 +951,41 @@ describe("sourcing an AI video", () => {
     )
   })
 
-  it("ends in title cards without a stock library", async () => {
-    setEnv({ STOCK_FOOTAGE: "pixabay", PIXABAY_API_KEY: undefined })
+  it("falls to Commons when no stock photo fits", async () => {
+    const { id: scriptId } = await goAndVoice("nostock nophoto")
+    await runJobs(db, ["source"])
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const assets = await assetRepository(db).listForProject(projectId)
+    const images = shots
+      .map((shot) => assets.find((a) => a.id === shot.chosen.assetId)!)
+      .filter((asset) => asset.origin?.licence === "commons")
+    expect(images.length).toBeGreaterThan(0)
+    for (const image of images) {
+      expect(image).toMatchObject({
+        mime: "video/mp4",
+        origin: {
+          tier: 5,
+          licence: "commons",
+          sourceUrl: expect.stringMatching(
+            /^https:\/\/commons\.wikimedia\.org\/wiki\/File:/
+          ),
+          title: expect.stringMatching(/^Fake lighthouse \d\.jpg$/),
+          channel: "Fake author",
+          channelUrl: "https://commons.wikimedia.org/wiki/User:Fake_author",
+          sourceKey: expect.stringMatching(/^commons:\d+$/),
+          licenceName: "CC BY 4.0",
+          licenceUrl: "https://creativecommons.org/licenses/by/4.0",
+        },
+      })
+    }
+  })
+
+  it("ends in title cards without a stock library or Commons", async () => {
+    setEnv({
+      STOCK_FOOTAGE: "pixabay",
+      PIXABAY_API_KEY: undefined,
+      COMMONS_LIBRARY: "off",
+    })
     const { id: scriptId } = await goAndVoice()
     await runJobs(db, ["source"])
     const shots = await footageRepository(db).shotsFor(projectId, scriptId)
