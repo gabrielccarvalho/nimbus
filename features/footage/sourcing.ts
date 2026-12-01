@@ -12,7 +12,6 @@ import { jobQueue } from "../jobs/queue"
 import type { SourcingDetail } from "../pipeline/detail"
 import { completeStep, throwIfAborted } from "../pipeline/steps/common"
 import { assetRepository } from "../projects/repository"
-import { scriptFontInstalled } from "../render/fonts"
 import { createBudget } from "./budget"
 import type { CardDesigner } from "./card-designer"
 import {
@@ -440,16 +439,8 @@ async function designCards({
 }) {
   const layouts = new Map<string, CardLayout>()
   const { language } = project.brief
-  if (!scenes.length || !CARD_LANGUAGES.includes(language)) return layouts
+  if (!designer || !CARD_LANGUAGES.includes(language)) return layouts
   const set = cardFontSet(language)
-  if (set !== "latin" && !scriptFontInstalled(language)) {
-    logger.warn(
-      { projectId: project.id, language },
-      "CJK font missing, cards fall back to Latin title cards"
-    )
-    return layouts
-  }
-  if (!designer) return layouts
   const calls = createBudget(FOOTAGE.cardCalls)
   const wanted = scenes.slice(0, FOOTAGE.cards)
   for (let at = 0; at < wanted.length; at += FOOTAGE.cardScenesPerCall) {

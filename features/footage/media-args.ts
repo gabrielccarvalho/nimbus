@@ -4,11 +4,15 @@ import {
   type CaptionColorToken,
 } from "../captions/styles"
 import { escapeFilterPath, seconds } from "../render/filtergraph"
-import { CARD_FONT_METRICS } from "./card-glyphs"
+import {
+  CARD_FONT_METRICS,
+  type CardFontMetrics,
+  TITLE_CARD_METRICS,
+} from "./card-glyphs"
 import {
   CARD_WIDE_FROM,
-  cardDraws,
   cardFields,
+  inRanges,
   type CardFontSet,
   type CardLayout,
 } from "./cards"
@@ -167,32 +171,38 @@ type Measure = (text: string) => number
 
 // Kinsoku basics: these never start a line, and an opening bracket never ends one.
 const NO_LINE_START =
-  /[、。，．,.:;!?！？：；）〕］｝〉》」』】〙〗’”・ーゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々〻‐゠–〜…‥)\]}]/u
-const NO_LINE_END = /[（〔［｛〈《「『【〘〖‘“([{]/u
+  /^[、。，．,.:;!?！？：；）〕］｝〉》」』】〙〗’”・ーゝゞヽヾぁぃぅぇぉっゃゅょゎゕゖァィゥェォッャュョヮヵヶ々〻‐゠–〜…‥)\]}]/u
+const NO_LINE_END = /[（〔［｛〈《「『【〘〖‘“([{]$/u
 
 // Japanese and Chinese don't space their words.
 const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u
 
+// A line may break after any CJK character or full-width form; a run of
+// anything else stays whole unless it alone is wider than the line.
+const BREAK_UNITS =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fc\uff01-\uff60]|[^\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\u30fc\uff01-\uff60]+/gu
+
 function hardBreak(word: string, measure: Measure, max: number) {
-  const pieces = [""]
-  for (const char of word) {
-    const piece = pieces.at(-1)!
-    if (piece && measure(piece + char) > max) {
-      const chars = [...piece]
-      let cut = chars.length
+  const units = (word.match(BREAK_UNITS) ?? []).flatMap((unit) =>
+    measure(unit) > max ? [...unit] : [unit]
+  )
+  const lines: string[][] = [[]]
+  for (const unit of units) {
+    const line = lines.at(-1)!
+    if (line.length && measure(line.join("") + unit) > max) {
+      let cut = line.length
       while (
         cut > 1 &&
-        (NO_LINE_START.test(chars[cut] ?? char) ||
-          NO_LINE_END.test(chars[cut - 1]!))
+        (NO_LINE_START.test(line[cut] ?? unit) ||
+          NO_LINE_END.test(line[cut - 1]!))
       ) {
         cut--
       }
-      pieces[pieces.length - 1] = chars.slice(0, cut).join("").trimEnd()
-      pieces.push(chars.slice(cut).join("").trimStart())
+      lines.splice(-1, 1, line.slice(0, cut), line.slice(cut))
     }
-    pieces[pieces.length - 1] += char
+    lines.at(-1)!.push(unit)
   }
-  return pieces
+  return lines.map((line) => line.join("").trim())
 }
 
 function breakLines(text: string, measure: Measure, max: number) {
@@ -386,31 +396,29 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
 
 const CARD_SHRINK = [1, 0.9, 0.8, 0.7, 0.6]
 
-const ADVANCE_INDEX = Object.fromEntries(
-  Object.entries(CARD_FONT_METRICS).map(([set, { ranges }]) => {
-    const index = new Map<number, number>()
-    for (const [start, end] of ranges) {
-      for (
-        let code = start;
-        code <= Math.min(end, CARD_WIDE_FROM - 1);
-        code++
-      ) {
-        index.set(code, index.size)
-      }
+function advances(metrics: CardFontMetrics) {
+  const index = new Map<number, number>()
+  for (const [start, end] of metrics.ranges) {
+    for (let code = start; code <= Math.min(end, CARD_WIDE_FROM - 1); code++) {
+      index.set(code, index.size)
     }
-    return [set, index]
-  })
-) as Record<CardFontSet, Map<number, number>>
-
-function advance(font: "display" | "body", code: number, set: CardFontSet) {
-  if (code >= CARD_WIDE_FROM) {
-    return cardDraws(set, code) ? CARD_FONT_METRICS[set].wide : undefined
   }
-  const at = ADVANCE_INDEX[set].get(code)
-  return at === undefined
-    ? undefined
-    : CARD_FONT_METRICS[set].advances[font][at]! / 1000
+  return (font: "display" | "body", code: number) => {
+    if (code >= CARD_WIDE_FROM) {
+      return inRanges(metrics.ranges, code) ? metrics.wide : undefined
+    }
+    const at = index.get(code)
+    return at === undefined ? undefined : metrics.advances[font][at]! / 1000
+  }
 }
+
+const CARD_ADVANCE = Object.fromEntries(
+  Object.entries(CARD_FONT_METRICS).map(([set, metrics]) => [
+    set,
+    advances(metrics),
+  ])
+) as Record<CardFontSet, ReturnType<typeof advances>>
+const TITLE_ADVANCE = advances(TITLE_CARD_METRICS)
 
 // Without kerning, so a line measures a little wider than drawtext sets it.
 export function cardTextWidth(
@@ -420,7 +428,7 @@ export function cardTextWidth(
 ) {
   let width = 0
   for (const char of text) {
-    const em = advance(font, char.codePointAt(0)!, set)
+    const em = CARD_ADVANCE[set](font, char.codePointAt(0)!)
     if (em === undefined) return Infinity
     width += em
   }
@@ -447,11 +455,12 @@ function fitCardText(value: string, element: CardElement, set: CardFontSet) {
 const TITLE_CARD = { size: 72, width: FULL, lines: 4 }
 
 // Narration isn't checked against the font, so a character it lacks counts as
-// 1 em.
+// 1 em. A Latin title card is drawn in Nunito Sans alone.
 export function fitTitleCard(text: string, set: CardFontSet) {
+  const advance = set === "latin" ? TITLE_ADVANCE : CARD_ADVANCE[set]
   const lineWidth = (line: string) =>
     [...line].reduce(
-      (sum, char) => sum + (advance("body", char.codePointAt(0)!, set) ?? 1),
+      (sum, char) => sum + (advance("body", char.codePointAt(0)!) ?? 1),
       0
     )
   let size = TITLE_CARD.size

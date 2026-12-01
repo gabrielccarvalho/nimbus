@@ -3,9 +3,16 @@ import path from "node:path"
 
 import { describe, expect, it } from "vitest"
 
-import { CARD_FONT_METRICS } from "@/features/footage/card-glyphs"
+import {
+  CARD_FONT_METRICS,
+  TITLE_CARD_METRICS,
+} from "@/features/footage/card-glyphs"
 
-import { CARD_FONT_FILES, cardFontMetrics } from "./card-glyphs"
+import {
+  CARD_FONT_FILES,
+  cardFontMetrics,
+  titleCardMetrics,
+} from "./card-glyphs"
 
 const installed = (set: keyof typeof CARD_FONT_FILES) =>
   Object.values(CARD_FONT_FILES[set]).every((file) =>
@@ -15,6 +22,7 @@ const installed = (set: keyof typeof CARD_FONT_FILES) =>
 describe("card glyphs", () => {
   it("match the Latin card fonts (run pnpm cards:glyphs after changing a font)", () => {
     expect(CARD_FONT_METRICS.latin).toEqual(cardFontMetrics("latin"))
+    expect(TITLE_CARD_METRICS).toEqual(titleCardMetrics())
   })
 
   for (const set of ["ja", "ko", "zh"] as const) {

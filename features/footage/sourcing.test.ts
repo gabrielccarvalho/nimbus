@@ -3,7 +3,6 @@ import os from "node:os"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { AppError } from "@/lib/errors"
-import { logger } from "@/lib/logger"
 
 import type { AiVoiceover } from "../ai/repository"
 import type { Scene } from "../ai/schema"
@@ -25,8 +24,6 @@ const media = vi.hoisted(() => ({
   designed: vi.fn(),
   remove: vi.fn(),
 }))
-const fonts = vi.hoisted(() => ({ installed: vi.fn() }))
-vi.mock("../render/fonts", () => ({ scriptFontInstalled: fonts.installed }))
 vi.mock("./media", () => ({
   stageKenBurns: media.kenBurns,
   photoSheet: media.sheet,
@@ -165,8 +162,6 @@ function run(
 
 beforeEach(() => {
   let n = 0
-  fonts.installed.mockReset()
-  fonts.installed.mockReturnValue(true)
   media.kenBurns.mockReset()
   media.kenBurns.mockImplementation(async ({ origin }) =>
     staged(`photo-${++n}`, origin)
@@ -594,27 +589,6 @@ describe("sourceFootage", () => {
       expect.objectContaining({ layout: release, language: "ja" })
     )
     expect(sourced.byTier).toMatchObject({ card: 7, titleCard: 0 })
-  })
-
-  it("falls back to Latin title cards when the Japanese font is missing", async () => {
-    fonts.installed.mockReturnValue(false)
-    const warn = vi.spyOn(logger, "warn")
-    const cards = designer()
-    const sourced = await run([], { stills: [], cards, project: japanese })
-    expect(fonts.installed).toHaveBeenCalledWith("ja")
-    expect(cards.design).not.toHaveBeenCalled()
-    expect(media.designed).not.toHaveBeenCalled()
-    expect(media.card).toHaveBeenCalledTimes(2)
-    expect(media.card).toHaveBeenCalledWith(
-      expect.objectContaining({ text: "narration s1", language: "ja" })
-    )
-    expect(sourced.byTier).toMatchObject({ card: 0, titleCard: 7 })
-    expect(
-      warn.mock.calls.filter(([, message]) =>
-        String(message).includes("CJK font missing")
-      )
-    ).toHaveLength(1)
-    warn.mockRestore()
   })
 
   it("designs at most 40 cards, 20 scenes a call", async () => {

@@ -16,6 +16,7 @@ import { runFfmpeg, runFfprobe } from "../render/ffmpeg-runner"
 import {
   captionFontPath,
   ICON_FONT_PATH,
+  SCRIPT_FONT_MISSING_MESSAGE,
   scriptFontInstalled,
   scriptFontPath,
 } from "../render/fonts"
@@ -222,21 +223,25 @@ export function stageHeldStill({
   })
 }
 
-// Without its script font a ja, ko or zh card is drawn in the Latin fonts.
 function cardFaces(language: string) {
   const set = cardFontSet(language)
+  if (set === "latin") {
+    return {
+      set,
+      display: captionFontPath("oxanium"),
+      body: captionFontPath("nunito"),
+    }
+  }
   const script = scriptFontPath(language)
-  if (set !== "latin" && script && scriptFontInstalled(language)) {
-    return { set, display: script, body: script }
+  if (!script || !scriptFontInstalled(language)) {
+    throw new AppError("DEPENDENCY_MISSING", SCRIPT_FONT_MISSING_MESSAGE, {
+      retryable: false,
+    })
   }
-  return {
-    set: "latin" as const,
-    display: captionFontPath("oxanium"),
-    body: captionFontPath("nunito"),
-  }
+  return { set, display: script, body: script }
 }
 
-export function stageTitleCard({
+export async function stageTitleCard({
   projectId,
   text,
   language,

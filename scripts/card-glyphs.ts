@@ -107,6 +107,7 @@ type CardFontMetrics = {
   advances: Record<"display" | "body", number[]>
   wide: number
 }
+type CardFontMetricsLike = (typeof generated.CARD_FONT_METRICS)[CardFontSet]
 
 /**
  * The printable code points every font of the set draws, as inclusive ranges;
@@ -115,8 +116,9 @@ type CardFontMetrics = {
  * (a code point there wider than 1 em is left out). Null when a font file is
  * missing.
  */
-export function cardFontMetrics(set: CardFontSet): CardFontMetrics | null {
-  const files = CARD_FONT_FILES[set]
+function fontMetrics(
+  files: Record<"display" | "body", string>
+): CardFontMetrics | null {
   if (
     !Object.values(files).every((file) => existsSync(path.join(ROOT, file)))
   ) {
@@ -162,6 +164,16 @@ export function cardFontMetrics(set: CardFontSet): CardFontMetrics | null {
   }
 }
 
+export const cardFontMetrics = (set: CardFontSet) =>
+  fontMetrics(CARD_FONT_FILES[set])
+
+// Title cards draw in Nunito Sans alone, so they may use what Oxanium lacks.
+export const titleCardMetrics = () =>
+  fontMetrics({
+    display: CARD_FONT_FILES.latin.body,
+    body: CARD_FONT_FILES.latin.body,
+  })!
+
 const packed = (items: string[]) => {
   const lines = [""]
   for (const item of items) {
@@ -181,26 +193,30 @@ if (
     if (!arrays.has(body)) arrays.set(body, declaration)
     return arrays.get(body)!.split(":")[0]!
   }
-  const sets = (Object.keys(CARD_FONT_FILES) as CardFontSet[]).map((set) => {
-    const metrics = cardFontMetrics(set) ?? generated.CARD_FONT_METRICS?.[set]
-    if (!metrics) {
-      throw new Error(`${set} fonts are missing; run pnpm fonts:cjk first`)
-    }
+  const entry = (prefix: string, metrics: CardFontMetricsLike) => {
     const ranges = name(
       packed(
         metrics.ranges.map(([start, end]) => `[${hex(start)}, ${hex(end)}]`)
       ),
-      `${set.toUpperCase()}_RANGES: (readonly [number, number])[]`
+      `${prefix}_RANGES: (readonly [number, number])[]`
     )
     const advances = (["display", "body"] as const).map(
       (font) =>
         `${font}: ${name(
           packed(metrics.advances[font].map(String)),
-          `${set.toUpperCase()}_${font.toUpperCase()}: number[]`
+          `${prefix}_${font.toUpperCase()}: number[]`
         )}`
     )
-    return `${set}: { ranges: ${ranges}, advances: { ${advances.join(", ")} }, wide: ${metrics.wide} }`
+    return `{ ranges: ${ranges}, advances: { ${advances.join(", ")} }, wide: ${metrics.wide} }`
+  }
+  const sets = (Object.keys(CARD_FONT_FILES) as CardFontSet[]).map((set) => {
+    const metrics = cardFontMetrics(set) ?? generated.CARD_FONT_METRICS?.[set]
+    if (!metrics) {
+      throw new Error(`${set} fonts are missing; run pnpm fonts:cjk first`)
+    }
+    return `${set}: ${entry(set.toUpperCase(), metrics)}`
   })
+  const title = entry("TITLE", titleCardMetrics())
   const consts = [...arrays]
     .map(
       ([body, declaration]) =>
@@ -222,14 +238,15 @@ ${consts}
 
 // Advances in thousandths of an em, one per code point of the ranges below
 // CARD_WIDE_FROM; \`wide\`, in em, for every code point from there up.
-export const CARD_FONT_METRICS: Record<
-  CardFontSet,
-  {
-    ranges: readonly (readonly [number, number])[]
-    advances: Record<"display" | "body", readonly number[]>
-    wide: number
-  }
-> = {${sets.join(", ")}}
+export type CardFontMetrics = {
+  ranges: readonly (readonly [number, number])[]
+  advances: Record<"display" | "body", readonly number[]>
+  wide: number
+}
+
+export const CARD_FONT_METRICS: Record<CardFontSet, CardFontMetrics> = {${sets.join(", ")}}
+
+export const TITLE_CARD_METRICS: CardFontMetrics = ${title}
 `,
       { ...(await prettier.resolveConfig(file)), filepath: file }
     )

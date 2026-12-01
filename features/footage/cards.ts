@@ -133,8 +133,10 @@ export function cardFields(layout: CardLayout): Record<string, string | null> {
   }
 }
 
-export function cardDraws(set: CardFontSet, code: number) {
-  const { ranges } = CARD_FONT_METRICS[set]
+export function inRanges(
+  ranges: readonly (readonly [number, number])[],
+  code: number
+) {
   let low = 0
   let high = ranges.length - 1
   while (low <= high) {
@@ -146,6 +148,9 @@ export function cardDraws(set: CardFontSet, code: number) {
   }
   return false
 }
+
+export const cardDraws = (set: CardFontSet, code: number) =>
+  inRanges(CARD_FONT_METRICS[set].ranges, code)
 
 export const cardFontsRender = (
   layout: CardLayout,

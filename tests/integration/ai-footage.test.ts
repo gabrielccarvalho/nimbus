@@ -73,6 +73,13 @@ import { createTestEnv, type TestEnv } from "../utils/test-env"
 import { testViewer } from "../utils/viewer"
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
+const fonts = vi.hoisted(() => ({ installed: vi.fn() }))
+vi.mock("@/features/render/fonts", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/features/render/fonts")>()
+  fonts.installed.mockImplementation(actual.scriptFontInstalled)
+  return { ...actual, scriptFontInstalled: fonts.installed }
+})
 vi.mock(
   "@/features/accounts/session",
   async () => (await import("../utils/viewer")).sessionMock
@@ -1236,6 +1243,36 @@ describe("sourcing an AI video", () => {
       .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "source")))
     expect(source).toMatchObject({ status: "failed", attempts: 1 })
     expect(await aiVideosThisMonth()).toBe(0)
+  })
+
+  it("fails without a retry and gives the AI video back when a Japanese brief's font is missing", async () => {
+    await goAndVoice()
+    const project = await aiProjectOrThrow(db, projectId)
+    await db
+      .update(projects)
+      .set({ brief: { ...project.brief, language: "ja" } })
+      .where(eq(projects.id, projectId))
+    fonts.installed.mockReturnValueOnce(false)
+    await runJobs(db, ["source"])
+    expect(fonts.installed).toHaveBeenCalledWith("ja")
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "sourcing",
+      error:
+        "This video needs the Japanese, Korean or Chinese caption font. Run pnpm fonts:cjk on the server.",
+    })
+    const [source] = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "source")))
+    expect(source).toMatchObject({ status: "failed", attempts: 1 })
+    expect(await aiVideosThisMonth()).toBe(0)
+    expect(await mediaFiles()).toEqual([])
+    expect(
+      (await assetRepository(db).listForProject(projectId)).filter(
+        (asset) => asset.kind === "footage" || asset.kind === "still"
+      )
+    ).toEqual([])
   })
 
   it("runs once on a local fault, so only a person's retry starts fresh budgets", async () => {

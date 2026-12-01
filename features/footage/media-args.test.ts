@@ -135,6 +135,20 @@ describe("fitTitleCard", () => {
     expect(fits(fitted)).toBe(true)
   })
 
+  it("keeps a Latin run whole inside Japanese text", () => {
+    const fitted = fitTitleCard(`${"結".repeat(20)}PlayStation5で発売`, "ja")
+    expect(fitted.lines).toEqual(["結".repeat(20), "PlayStation5で発売"])
+    const long = fitTitleCard(`結結${"W".repeat(60)}結`, "ja")
+    expect(long.lines.length).toBeGreaterThan(1)
+    expect(fits(long)).toBe(true)
+  })
+
+  it("measures a Latin title card by Nunito Sans alone, Cyrillic included", () => {
+    const russian =
+      "Игра года получила новый трейлер и дату выхода, и фанаты ждут осени."
+    expect(fitTitleCard(`${russian} ${russian}`, "latin").size).toBe(72)
+  })
+
   it("wraps Korean at its spaces", () => {
     const words =
       "올해 가장 기대되는 게임이 드디어 발매일을 공개했습니다".split(" ")

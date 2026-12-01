@@ -7,6 +7,7 @@ import { aiProjectOrThrow, NARRATION_MISSING_MESSAGE } from "../../ai/service"
 import { getDownloader } from "../../downloads"
 import { commonsSource } from "../../footage/commons-source"
 import { getCardDesigner } from "../../footage/card-designer"
+import { cardFontSet } from "../../footage/cards"
 import { FOOTAGE } from "../../footage/config"
 import { getShotJudge } from "../../footage/judge"
 import { ownMediaSource } from "../../footage/own-source"
@@ -23,6 +24,10 @@ import { youtubeSource } from "../../footage/youtube-source"
 import type { JobHandler } from "../../jobs/worker-loop"
 import { relaysYouTube } from "../../relay/enabled"
 import { relayRepository } from "../../relay/repository"
+import {
+  SCRIPT_FONT_MISSING_MESSAGE,
+  scriptFontInstalled,
+} from "../../render/fonts"
 import { beginStep } from "./common"
 
 export const sourceStep: JobHandler = async ({
@@ -43,6 +48,12 @@ export const sourceStep: JobHandler = async ({
   const voiceover = await aiRepository(db).voiceoverFor(id, script.id)
   if (!voiceover) {
     throw new AppError("CONFLICT", NARRATION_MISSING_MESSAGE, {
+      retryable: false,
+    })
+  }
+  const { language } = project.brief
+  if (cardFontSet(language) !== "latin" && !scriptFontInstalled(language)) {
+    throw new AppError("DEPENDENCY_MISSING", SCRIPT_FONT_MISSING_MESSAGE, {
       retryable: false,
     })
   }

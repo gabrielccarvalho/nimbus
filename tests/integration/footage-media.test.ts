@@ -646,32 +646,26 @@ for (const { language, char, text } of SCRIPTS) {
   )
 }
 
-it.skipIf(!scriptFontInstalled("ja"))(
-  "draws a Japanese title card in Nunito Sans when the Japanese font is missing",
-  async () => {
-    const draw = async () => {
-      const card = await stageTitleCard({
-        projectId,
-        text: "東京ゲームショウ",
-        language: "ja",
-        scratch,
-        signal,
-      })
-      return md5(path.join(env.dataDir, card.storageKey))
-    }
-    const withFont = await draw()
-    fonts.installed.mockReturnValueOnce(false)
-    const without = await draw()
-    expect(without).not.toBe(withFont)
-    fonts.installed.mockReturnValueOnce(false)
-    await expect(
-      stageCard({
-        projectId,
-        layout: { kind: "quote", text: "東京", source: null },
-        language: "ja",
-        scratch,
-        signal,
-      })
-    ).rejects.toThrow("Card text doesn't fit")
-  }
-)
+it("refuses to draw a Japanese card or title card without the Japanese font", async () => {
+  fonts.installed.mockReturnValueOnce(false)
+  await expect(
+    stageTitleCard({
+      projectId,
+      text: "東京ゲームショウ",
+      language: "ja",
+      scratch,
+      signal,
+    })
+  ).rejects.toMatchObject({ code: "DEPENDENCY_MISSING" })
+  fonts.installed.mockReturnValueOnce(false)
+  await expect(
+    stageCard({
+      projectId,
+      layout: { kind: "quote", text: "東京", source: null },
+      language: "ja",
+      scratch,
+      signal,
+    })
+  ).rejects.toMatchObject({ code: "DEPENDENCY_MISSING" })
+  expect(await getStorage().list(`projects/${projectId}/media/`)).toEqual([])
+})
