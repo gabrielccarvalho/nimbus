@@ -36,6 +36,16 @@ export function clipRepository(db: Db) {
   return {
     get,
 
+    async lock(id: string): Promise<Clip> {
+      const [row] = await db
+        .select()
+        .from(clips)
+        .where(eq(clips.id, id))
+        .for("update")
+      if (!row) throw new AppError("NOT_FOUND", "Clip not found")
+      return fromRow(row)
+    },
+
     async getOrThrow(id: string): Promise<Clip> {
       const clip = await get(id)
       if (!clip) throw new AppError("NOT_FOUND", "Clip not found")

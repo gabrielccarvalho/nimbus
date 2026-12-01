@@ -152,16 +152,21 @@ test("researches, scripts, voices and sources an AI video", async ({
     .locator("[id]")
     .first()
     .innerText()
+  const [tier, title] = next.split("\n").filter(Boolean)
   await page.keyboard.press("w")
   const saveState = page.getByTestId("save-state")
-  await expect(saveState).toHaveText("Saving…")
+  await expect(shot.locator("[data-slot=shot-current]")).toContainText(
+    title ?? tier!
+  )
   await expect(saveState).toHaveText("Saved", { timeout: 15_000 })
   await page.reload()
-  await page
-    .getByRole("group", { name: "Shots" })
-    .getByRole("button", { name: new RegExp(`^Shot ${position} of`) })
-    .click()
-  const [tier, title] = next.split("\n").filter(Boolean)
+  await expect(async () => {
+    await page
+      .getByRole("group", { name: "Shots" })
+      .getByRole("button", { name: new RegExp(`^Shot ${position} of`) })
+      .click()
+    await expect(shot).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 30_000 })
   await expect(shot.locator("[data-slot=shot-current]")).toContainText(
     title ?? tier!
   )

@@ -37,6 +37,13 @@ export const sourceShareMs = (totalMs: number) =>
 
 export const SOURCE_SHARE_MESSAGE = `At most ${Math.round(FOOTAGE.sourceMaxShare * 100)}% of the video can come from one source`
 
+export const swappedIn = (part: ClipPart, before: readonly ClipPart[]) =>
+  !before.some(
+    (old) => old.shotId === part.shotId && old.assetId === part.assetId
+  )
+
+// A source is held to its share only when a swap brings time to it, so a trim
+// never fails on a share the draft had when composed.
 export function newSourceShareProblem(
   before: readonly ClipPart[],
   after: readonly ClipPart[],
@@ -45,15 +52,16 @@ export function newSourceShareProblem(
 ): string | null {
   const sourceOfPart = (part: ClipPart) =>
     part.assetId === undefined ? null : sourceOf(part.assetId)
-  const had = new Set(before.map(sourceOfPart))
-  const added = new Map<string, number>()
+  const used = new Map<string, number>()
+  const gained = new Set<string>()
   for (const part of after) {
     const source = sourceOfPart(part)
-    if (source === null || had.has(source)) continue
-    added.set(source, (added.get(source) ?? 0) + part.endMs - part.startMs)
+    if (source === null) continue
+    used.set(source, (used.get(source) ?? 0) + part.endMs - part.startMs)
+    if (swappedIn(part, before)) gained.add(source)
   }
   const shareMs = sourceShareMs(totalMs)
-  return [...added.values()].some((ms) => ms > shareMs)
+  return [...gained].some((source) => used.get(source)! > shareMs)
     ? SOURCE_SHARE_MESSAGE
     : null
 }

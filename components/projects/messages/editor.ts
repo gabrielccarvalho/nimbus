@@ -596,7 +596,7 @@ export const editor = defineMessages({
       noRoom: "Sem espaço na agulha. Mova a agulha ou libere uma faixa.",
       noRoomForPart:
         "Sem espaço depois da última parte. Defina os tempos de uma parte.",
-      cantSwap: "Essa imagem não consegue cobrir esta cena.",
+      cantSwap: "Essas imagens não cobrem esta cena.",
     },
   },
 })

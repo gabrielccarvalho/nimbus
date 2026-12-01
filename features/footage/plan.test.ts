@@ -300,61 +300,91 @@ describe("newSourceShareProblem", () => {
     still: null,
   }
   const sourceOf = (assetId: string) => sources[assetId] ?? null
-  const part = (assetId: string, ms: number) => ({
+  const part = (shotId: string, assetId: string, ms: number) => ({
     assetId,
-    shotId: assetId,
+    shotId,
     startMs: 0,
     endMs: ms,
   })
-  const before = [part("a", 16_000), part("b", 84_000)]
+  const before = [part("s1", "a", 16_000), part("s2", "b", 84_000)]
 
-  it("refuses a source the save adds over its share", () => {
+  it("refuses a source a swap adds over its share", () => {
     expect(
       newSourceShareProblem(
         before,
-        [part("a", 16_000), part("b", 68_000), part("c", 16_000)],
+        [
+          part("s1", "a", 16_000),
+          part("s2", "b", 68_000),
+          part("s3", "c", 16_000),
+        ],
         sourceOf,
         100_000
       )
     ).toBe("At most 15% of the video can come from one source")
   })
 
-  it("counts every part of an added source", () => {
+  it("counts every part of a swapped-in source", () => {
     const after = [
-      part("a", 16_000),
-      part("c", 10_000),
-      part("b", 64_000),
-      part("c", 10_000),
+      part("s1", "a", 16_000),
+      part("s2", "c", 10_000),
+      part("s3", "b", 64_000),
+      part("s4", "c", 10_000),
     ]
     expect(newSourceShareProblem(before, after, sourceOf, 100_000)).toMatch(
       /15%/
     )
   })
 
-  it("lets a source already in the clip keep or grow its share", () => {
+  it("refuses a swap into a source already over its share", () => {
     expect(
       newSourceShareProblem(
         before,
-        [part("a", 16_500), part("b", 83_500)],
+        [
+          part("s1", "a", 16_000),
+          part("s2", "a2", 4_000),
+          part("s2", "b", 80_000),
+        ],
         sourceOf,
         100_000
       )
-    ).toBeNull()
+    ).toMatch(/15%/)
+  })
+
+  it("refuses a swap that pushes a source in the clip over its share", () => {
+    expect(
+      newSourceShareProblem(
+        [part("s1", "a", 10_000), part("s2", "b", 90_000)],
+        [
+          part("s1", "a", 10_000),
+          part("s2", "a2", 10_000),
+          part("s3", "b", 80_000),
+        ],
+        sourceOf,
+        100_000
+      )
+    ).toMatch(/15%/)
+  })
+
+  it("never refuses a trim of a part already in the clip", () => {
     expect(
       newSourceShareProblem(
         before,
-        [part("a", 16_000), part("a2", 20_000), part("b", 64_000)],
+        [part("s1", "a", 16_500), part("s2", "b", 83_500)],
         sourceOf,
         100_000
       )
     ).toBeNull()
   })
 
-  it("allows an added source within its share and ignores stills", () => {
+  it("allows a swapped-in source within its share and ignores stills", () => {
     expect(
       newSourceShareProblem(
         before,
-        [part("a", 16_000), part("c", 15_000), part("still", 69_000)],
+        [
+          part("s1", "a", 16_000),
+          part("s2", "c", 15_000),
+          part("s3", "still", 69_000),
+        ],
         sourceOf,
         100_000
       )

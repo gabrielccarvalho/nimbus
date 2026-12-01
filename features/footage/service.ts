@@ -11,8 +11,12 @@ import {
   projectRepository,
   type Asset,
 } from "../projects/repository"
-import { FOOTAGE } from "./config"
-import { SOURCE_SHARE_MESSAGE, sourceShareMs } from "./plan"
+import {
+  newSourceShareProblem,
+  SOURCE_SHARE_MESSAGE,
+  sourceShareMs,
+  swappedIn,
+} from "./plan"
 import { footageRepository } from "./repository"
 import { shotsEditable, type ShotPick } from "./schema"
 
@@ -77,6 +81,8 @@ export async function chooseShot(
   })
 }
 
+// A save that swaps a shot may refit the shots around it, so only a save
+// without a swap marks a shot edited for its range alone.
 export async function syncShotEdits(
   tx: Db,
   projectId: string,
@@ -89,16 +95,41 @@ export async function syncShotEdits(
   if (shots.length !== ids.length) {
     throw new AppError("NOT_FOUND", "Shot not found")
   }
+  const swapped = after.filter((part) => swappedIn(part, before))
+  for (const part of swapped) {
+    const shot = shots.find((each) => each.id === part.shotId)!
+    if (
+      ![shot.chosen, ...shot.alternatives].some(
+        (pick) => pick.assetId === part.assetId
+      )
+    ) {
+      throw new AppError("VALIDATION", "Pick one of this shot's alternatives")
+    }
+  }
+  if (swapped.length > 0) {
+    const [all, assets] = await Promise.all([
+      footage.shotsFor(projectId, shots[0]!.scriptId),
+      assetRepository(tx).listForProject(projectId),
+    ])
+    const byId = new Map(assets.map((asset) => [asset.id, asset]))
+    const share = newSourceShareProblem(
+      before,
+      after,
+      (assetId) => footageSource(byId.get(assetId)),
+      Math.max(...all.map((shot) => shot.endMs))
+    )
+    if (share) throw new AppError("VALIDATION", share)
+  }
   for (const shot of shots) {
-    const old = before.filter((part) => part.shotId === shot.id)
-    const next = after.filter((part) => part.shotId === shot.id)
-    const picked = next.find(
-      (part) =>
-        part.assetId !== shot.chosen.assetId &&
-        !old.some((other) => other.assetId === part.assetId)
+    const picked = swapped.find(
+      (part) => part.shotId === shot.id && part.assetId !== shot.chosen.assetId
     )
     if (!picked?.assetId) {
-      if (!isDeepStrictEqual(old, next)) await footage.markEdited(shot.id)
+      const old = before.filter((part) => part.shotId === shot.id)
+      const next = after.filter((part) => part.shotId === shot.id)
+      if (swapped.length === 0 && !isDeepStrictEqual(old, next)) {
+        await footage.markEdited(shot.id)
+      }
       continue
     }
     const pick: ShotPick = {
@@ -106,19 +137,17 @@ export async function syncShotEdits(
       startMs: picked.startMs,
       endMs: picked.endMs,
     }
-    const listed = shot.alternatives.some((alt) => alt.assetId === pick.assetId)
-    const kept = listed
-      ? shot.alternatives.map((alt) =>
-          alt.assetId === pick.assetId ? shot.chosen : alt
-        )
-      : [shot.chosen, ...shot.alternatives]
-    const alternatives = kept
-      .filter(
+    const kept = shot.alternatives.map((alt) =>
+      alt.assetId === pick.assetId ? shot.chosen : alt
+    )
+    await footage.swap(
+      shot.id,
+      pick,
+      kept.filter(
         (alt, i) =>
           alt.assetId !== pick.assetId &&
           kept.findIndex((other) => other.assetId === alt.assetId) === i
       )
-      .slice(0, FOOTAGE.alternatives + 1)
-    await footage.swap(shot.id, pick, alternatives)
+    )
   }
 }

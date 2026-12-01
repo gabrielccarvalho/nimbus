@@ -10,8 +10,7 @@ import { clipStartLayout } from "../layout/defaults"
 import { captionsInClip } from "../captions/pages"
 import { normalizeEffects, type ClipEffects } from "../effects/schema"
 import { autoEffectsFor } from "../effects/service"
-import { newSourceShareProblem } from "../footage/plan"
-import { footageSource, syncShotEdits } from "../footage/service"
+import { syncShotEdits } from "../footage/service"
 import { postprocessCandidates } from "../highlights/postprocess"
 import { parseCandidatesJson } from "../highlights/prompt"
 import { musicRepository } from "../music/repository"
@@ -269,20 +268,11 @@ export async function updateClip(
   if (music.length === 0 && !ai) return clips.update(clipId, patch)
   const { workspaceId } = project
   return withTransaction(db, async (tx) => {
-    if (ai) {
-      const before = clipParts(clip)
-      await syncShotEdits(tx, projectId, before, parts)
-      const sources = new Map(
-        projectAssets.map((a) => [a.id, footageSource(a)])
-      )
-      const share = newSourceShareProblem(
-        before,
-        parts,
-        (assetId) => sources.get(assetId) ?? null,
-        length
-      )
-      if (share) throw new AppError("VALIDATION", share)
+    const current = await clipRepository(tx).lock(clipId)
+    if (current.status === "rendering") {
+      throw new AppError("CONFLICT", "Wait for this clip to finish rendering")
     }
+    if (ai) await syncShotEdits(tx, projectId, clipParts(current), parts)
     const repo = musicRepository(tx)
     for (const trackId of [...new Set(music.map((m) => m.trackId))].sort()) {
       const track = await repo.lock(trackId, "share")
@@ -312,7 +302,10 @@ export async function updateClip(
         )
       }
     }
-    return clipRepository(tx).update(clipId, patch)
+    return clipRepository(tx).update(clipId, {
+      ...patch,
+      status: current.status === "rendered" ? "approved" : current.status,
+    })
   })
 }
 
