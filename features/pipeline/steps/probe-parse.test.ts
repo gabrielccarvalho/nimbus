@@ -6,6 +6,7 @@ import {
   parseAudioProbe,
   parseProbe,
   parseRate,
+  parseStagedProbe,
 } from "./probe-parse"
 
 const probe = (overrides: {
@@ -183,4 +184,41 @@ describe("parseAudioProbe", () => {
     expect(() => parseAudioProbe(probe({ audio: null }))).toThrow(
       "This file has no audio"
     ))
+})
+
+describe("parseStagedProbe", () => {
+  it("reads footage without an audio track", () =>
+    expect(parseStagedProbe(probe({ audio: null }))).toEqual({
+      durationMs: 20_500,
+      width: 1920,
+      height: 1080,
+      fps: 29.97,
+      codec: "h264",
+      audioTracks: [],
+    }))
+
+  it("reads a still with no duration", () =>
+    expect(
+      parseStagedProbe(
+        JSON.stringify({
+          streams: [
+            {
+              codec_type: "video",
+              codec_name: "mjpeg",
+              width: 1920,
+              height: 1080,
+              avg_frame_rate: "25/1",
+            },
+          ],
+          format: { format_name: "image2" },
+        })
+      )
+    ).toMatchObject({ durationMs: null, codec: "mjpeg", audioTracks: [] }))
+
+  it("rejects a file without video", () =>
+    expect(() =>
+      parseStagedProbe(
+        JSON.stringify({ streams: [{ codec_type: "audio" }], format: {} })
+      )
+    ).toThrow("This file has no video track"))
 })

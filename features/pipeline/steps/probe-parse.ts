@@ -81,16 +81,39 @@ function readProbe(json: string) {
   return parsed.data
 }
 
-export function parseProbe(json: string): ProbeResult {
-  const { streams, format } = readProbe(json)
+type Stream = z.infer<typeof streamSchema>
+
+function videoStream(streams: Stream[]) {
   const video = streams.find(
     (s) => s.codec_type === "video" && !s.disposition?.attached_pic
   )
-  const audioStreams = streams.filter((s) => s.codec_type === "audio")
-  const audio = audioStreams[0]
   if (!video || !video.width || !video.height) {
     throw new AppError("UNSUPPORTED_MEDIA", "This file has no video track")
   }
+  return { ...video, width: video.width, height: video.height }
+}
+
+function audioTracks(streams: Stream[]): AudioTrack[] {
+  return streams
+    .filter((s) => s.codec_type === "audio")
+    .map((stream, index) => ({
+      index,
+      codec: stream.codec_name ?? "unknown",
+      channels: stream.channels ?? 0,
+      language: stream.tags?.language ?? null,
+      title: stream.tags?.title ?? stream.tags?.handler_name ?? null,
+    }))
+}
+
+const frameRate = (video: Stream) =>
+  Math.round(
+    (parseRate(video.avg_frame_rate) || parseRate(video.r_frame_rate)) * 1000
+  ) / 1000
+
+export function parseProbe(json: string): ProbeResult {
+  const { streams, format } = readProbe(json)
+  const video = videoStream(streams)
+  const audio = streams.find((s) => s.codec_type === "audio")
   if (!audio) {
     throw new AppError("UNSUPPORTED_MEDIA", "This file has no audio track")
   }
@@ -111,7 +134,6 @@ export function parseProbe(json: string): ProbeResult {
   const height = video.height
   const displayWidth = Math.round(rotated ? height : width * sar)
   const displayHeight = rotated ? Math.round(width * sar) : height
-  const fps = parseRate(video.avg_frame_rate) || parseRate(video.r_frame_rate)
 
   return {
     durationMs: Math.round(seconds * 1000),
@@ -119,17 +141,29 @@ export function parseProbe(json: string): ProbeResult {
     height,
     displayWidth,
     displayHeight,
-    fps: Math.round(fps * 1000) / 1000,
+    fps: frameRate(video),
     codec: video.codec_name ?? "unknown",
     audioCodec: audio.codec_name ?? "unknown",
-    audioTracks: audioStreams.map((stream, index) => ({
-      index,
-      codec: stream.codec_name ?? "unknown",
-      channels: stream.channels ?? 0,
-      language: stream.tags?.language ?? null,
-      title: stream.tags?.title ?? stream.tags?.handler_name ?? null,
-    })),
+    audioTracks: audioTracks(streams),
     formatName: format?.format_name ?? "unknown",
+  }
+}
+
+// Staged footage may have no audio, and a still has no duration.
+export function parseStagedProbe(json: string) {
+  const { streams, format } = readProbe(json)
+  const video = videoStream(streams)
+  const seconds = Number(format?.duration ?? video.duration ?? NaN)
+  return {
+    durationMs:
+      Number.isFinite(seconds) && seconds > 0
+        ? Math.round(seconds * 1000)
+        : null,
+    width: video.width,
+    height: video.height,
+    fps: frameRate(video),
+    codec: video.codec_name ?? "unknown",
+    audioTracks: audioTracks(streams),
   }
 }
 

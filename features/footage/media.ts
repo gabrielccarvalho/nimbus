@@ -1,0 +1,218 @@
+import "server-only"
+
+import { randomUUID } from "node:crypto"
+import { rm, writeFile } from "node:fs/promises"
+import path from "node:path"
+
+import { newId } from "@/lib/db"
+import { logger } from "@/lib/logger"
+import { getStorage, storageKeys } from "@/lib/storage"
+
+import { produceFile } from "../pipeline/steps/common"
+import { parseStagedProbe } from "../pipeline/steps/probe-parse"
+import type { AudioTrack } from "../projects/schema"
+import { runFfmpeg, runFfprobe } from "../render/ffmpeg-runner"
+import { captionFontPath } from "../render/fonts"
+import { cutArgs, stillArgs, titleCardArgs, wrapCardLines } from "./media-args"
+import type { FootageOrigin } from "./schema"
+
+export type StagedAsset = {
+  id: string
+  kind: "footage" | "still"
+  storageKey: string
+  mime: "video/mp4" | "image/jpeg"
+  bytes: number
+  durationMs: number | null
+  width: number
+  height: number
+  fps: number | null
+  codec: string | null
+  audioTracks: AudioTrack[]
+  origin: FootageOrigin
+}
+
+const TITLE_CARD_ORIGIN: FootageOrigin = {
+  tier: 5,
+  licence: "title_card",
+  sourceUrl: null,
+  title: null,
+  channel: null,
+  channelUrl: null,
+  sourceStartMs: null,
+}
+
+async function stage({
+  projectId,
+  kind,
+  origin,
+  scratch,
+  signal,
+  args,
+}: {
+  projectId: string
+  kind: StagedAsset["kind"]
+  origin: FootageOrigin
+  scratch: string
+  signal: AbortSignal
+  args: (output: string) => string[]
+}): Promise<StagedAsset> {
+  const id = newId()
+  const storageKey =
+    kind === "footage"
+      ? storageKeys.media(projectId, `footage-${id}.mp4`)
+      : storageKeys.media(projectId, `still-${id}.jpg`)
+  let probe: ReturnType<typeof parseStagedProbe> | undefined
+  await produceFile(scratch, storageKey, async (file) => {
+    await runFfmpeg(args(file), { signal })
+    probe = parseStagedProbe(await runFfprobe(file, signal))
+  })
+  const { durationMs, width, height, fps, codec, audioTracks } = probe!
+  const bytes = (await getStorage().stat(storageKey))?.bytes ?? 0
+  return kind === "footage"
+    ? {
+        id,
+        kind,
+        storageKey,
+        mime: "video/mp4",
+        bytes,
+        durationMs,
+        width,
+        height,
+        fps,
+        codec,
+        audioTracks,
+        origin,
+      }
+    : {
+        id,
+        kind,
+        storageKey,
+        mime: "image/jpeg",
+        bytes,
+        durationMs: null,
+        width,
+        height,
+        fps: null,
+        codec,
+        audioTracks: [],
+        origin,
+      }
+}
+
+async function withScratchFile<T>(
+  scratch: string,
+  name: string,
+  data: Buffer | string,
+  run: (file: string) => Promise<T>
+) {
+  const file = path.join(scratch, `${randomUUID()}-${name}`)
+  try {
+    await writeFile(file, data)
+    return await run(file)
+  } finally {
+    await rm(file, { force: true })
+  }
+}
+
+export function stageFootage({
+  projectId,
+  input,
+  startMs,
+  endMs,
+  origin,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  input: string
+  startMs: number
+  endMs: number
+  origin: FootageOrigin
+  scratch: string
+  signal: AbortSignal
+}) {
+  return stage({
+    projectId,
+    kind: "footage",
+    origin,
+    scratch,
+    signal,
+    args: (output) => cutArgs({ input, startMs, endMs, output }),
+  })
+}
+
+export function stageStill({
+  projectId,
+  image,
+  origin,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  image: Buffer | string
+  origin: FootageOrigin
+  scratch: string
+  signal: AbortSignal
+}) {
+  const fromInput = (input: string) =>
+    stage({
+      projectId,
+      kind: "still",
+      origin,
+      scratch,
+      signal,
+      args: (output) => stillArgs({ input, output }),
+    })
+  return typeof image === "string"
+    ? fromInput(image)
+    : withScratchFile(scratch, "image", image, fromInput)
+}
+
+export function stageTitleCard({
+  projectId,
+  text,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  text: string
+  scratch: string
+  signal: AbortSignal
+}) {
+  return withScratchFile(
+    scratch,
+    "card.txt",
+    wrapCardLines(text).join("\n"),
+    (textFile) =>
+      stage({
+        projectId,
+        kind: "still",
+        origin: TITLE_CARD_ORIGIN,
+        scratch,
+        signal,
+        args: (output) =>
+          titleCardArgs({
+            textFile,
+            font: captionFontPath("nunito"),
+            output,
+          }),
+      })
+  )
+}
+
+export async function removeStaged(assets: readonly StagedAsset[]) {
+  const storage = getStorage()
+  await Promise.all(
+    assets.map((asset) =>
+      storage.remove(asset.storageKey).catch((error: unknown) =>
+        logger.warn(
+          {
+            key: asset.storageKey,
+            message: error instanceof Error ? error.message : String(error),
+          },
+          "couldn't remove a staged footage file"
+        )
+      )
+    )
+  )
+}

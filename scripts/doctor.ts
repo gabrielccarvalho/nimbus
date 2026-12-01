@@ -193,6 +193,15 @@ async function checkWorkerTools(env: ReturnType<typeof getEnv>) {
         caps.filters.has(filter) ? "available" : "missing"
       )
     }
+    for (const filter of ["drawtext", "tile", "untile"]) {
+      add(
+        filter,
+        caps.filters.has(filter) ? "ok" : "warn",
+        caps.filters.has(filter)
+          ? "available"
+          : `missing: AI video footage needs ${filter}`
+      )
+    }
     add(
       "hw encoders",
       "ok",
