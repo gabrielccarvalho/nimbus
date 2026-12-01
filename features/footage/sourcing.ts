@@ -13,9 +13,16 @@ import type { SourcingDetail } from "../pipeline/detail"
 import { completeStep, throwIfAborted } from "../pipeline/steps/common"
 import { assetRepository } from "../projects/repository"
 import { createBudget } from "./budget"
+import type { CardDesigner } from "./card-designer"
+import { CARD_LANGUAGES, cardFontsRender, type CardLayout } from "./cards"
 import { FOOTAGE } from "./config"
 import type { ShotJudge } from "./judge"
-import { removeStaged, stageTitleCard, type StagedAsset } from "./media"
+import {
+  removeStaged,
+  stageCard,
+  stageTitleCard,
+  type StagedAsset,
+} from "./media"
 import {
   assignShots,
   clampPick,
@@ -73,6 +80,7 @@ export async function sourceFootage(input: {
   sources: readonly FootageSource[]
   stills: readonly StillSource[]
   judge: ShotJudge | null
+  cards: CardDesigner | null
   scratch: string
   signal: AbortSignal
   report: (detail: SourcingDetail, progress: number) => void
@@ -308,13 +316,30 @@ export async function sourceFootage(input: {
         PROGRESS.cards[0]
       )
     }
+    const layouts = await designCards({
+      designer: input.cards,
+      project,
+      scenes: carded.map(({ scene }) => scene),
+      signal,
+    })
     for (const [done, { scene, sceneSlots }] of carded.entries()) {
-      const card = await stageTitleCard({
-        projectId: project.id,
-        text: scene.narration,
-        scratch,
-        signal,
-      })
+      const layout = layouts.get(scene.id)
+      const designed =
+        layout &&
+        (await stageCard({
+          projectId: project.id,
+          layout,
+          scratch,
+          signal,
+        }).catch(designFailed({ sceneId: scene.id })))
+      const card =
+        designed ||
+        (await stageTitleCard({
+          projectId: project.id,
+          text: scene.narration,
+          scratch,
+          signal,
+        }))
       staged.set(card.id, card)
       for (const { slot, i } of sceneSlots) {
         picked.set(i, {
@@ -380,6 +405,59 @@ export async function sourceFootage(input: {
     await removeStaged([...staged.values()])
     throw error
   }
+}
+
+function designFailed(context: Record<string, unknown>) {
+  return (error: unknown) => {
+    if (!providerProblem(error)) throw error
+    logger.warn(
+      { ...context, code: error.code, message: error.message },
+      "couldn't design a card, using a title card"
+    )
+    return null
+  }
+}
+
+async function designCards({
+  designer,
+  project,
+  scenes,
+  signal,
+}: {
+  designer: CardDesigner | null
+  project: AiProject
+  scenes: readonly Scene[]
+  signal: AbortSignal
+}) {
+  const layouts = new Map<string, CardLayout>()
+  if (!designer || !CARD_LANGUAGES.includes(project.brief.language)) {
+    return layouts
+  }
+  const calls = createBudget(FOOTAGE.cardCalls)
+  const wanted = scenes.slice(0, FOOTAGE.cards)
+  for (let at = 0; at < wanted.length; at += FOOTAGE.cardScenesPerCall) {
+    if (!calls.take()) break
+    const batch = wanted.slice(at, at + FOOTAGE.cardScenesPerCall)
+    const designed = await designer
+      .design(
+        {
+          topic: project.brief.topic,
+          language: project.brief.language,
+          scenes: batch.map((scene) => ({
+            sceneId: scene.id,
+            narration: scene.narration,
+            visual: scene.visual,
+            onScreenText: scene.onScreenText ?? null,
+          })),
+        },
+        signal
+      )
+      .catch(designFailed({ scenes: batch.length }))
+    for (const [sceneId, layout] of designed ?? []) {
+      if (cardFontsRender(layout)) layouts.set(sceneId, layout)
+    }
+  }
+  return layouts
 }
 
 export async function saveFootage(

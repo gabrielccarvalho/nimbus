@@ -255,6 +255,7 @@ const pipeline: Record<string, string> = {
   "The download was cancelled": "O download foi cancelado",
   "This file couldn't be downloaded": "Não foi possível baixar este arquivo",
   "Footage judging was cancelled": "A avaliação das imagens foi cancelada",
+  "Card design was cancelled": "A criação das cartelas foi cancelada",
   "Footage can only change once it's found":
     "As imagens só podem mudar depois de encontradas",
   "Shot not found": "Imagem não encontrada",

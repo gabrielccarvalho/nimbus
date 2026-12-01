@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest"
 
 import { CAPTION_TOKENS, oklchToRgb } from "../captions/styles"
+import { CARD_ICON_CODEPOINTS, type CardLayout } from "./cards"
 import {
+  cardArgs,
+  cardTexts,
   cutArgs,
   kenBurnsArgs,
   textColumns,
@@ -132,6 +135,139 @@ describe("titleCardArgs", () => {
       `fontcolor=0x${hex(CAPTION_TOKENS.background)}`
     )
     expect(args.slice(-1)).toEqual(["c.jpg"])
+  })
+})
+
+const fonts = {
+  display: "/f/Oxanium.ttf",
+  body: "/f/Nunito.ttf",
+  icons: "/f/Phosphor.ttf",
+}
+
+const drawtexts = (args: string[]) =>
+  args[args.indexOf("-vf") + 1]!.split(",").filter((filter) =>
+    filter.startsWith("drawtext=")
+  )
+
+const drawn = (args: string[], file: string) =>
+  drawtexts(args).find((filter) => filter.includes(`textfile=${file}:`))!
+
+describe("cardArgs", () => {
+  it("draws every card text from its own file, never inline", () => {
+    const args = cardArgs({
+      layout: { kind: "quote", text: "100% a:b\\c 'x'", source: null },
+      texts: { text: "/s/t.txt" },
+      fonts,
+      output: "o.jpg",
+    })
+    const vf = args[args.indexOf("-vf") + 1]!
+    expect(vf).toContain("textfile=/s/t.txt")
+    expect(vf).toContain("expansion=none")
+    expect(vf).not.toContain("100%")
+    expect(vf).not.toMatch(/:text=/)
+    expect(drawtexts(args)).toHaveLength(1)
+    expect(args.slice(-1)).toEqual(["o.jpg"])
+  })
+
+  it("uses the caption tokens and fonts for each layout", () => {
+    const number = cardArgs({
+      layout: { kind: "number", value: "42", label: "fans" },
+      texts: { value: "/s/v.txt", label: "/s/l.txt" },
+      fonts,
+      output: "o.jpg",
+    })
+    expect(number.join(" ")).toContain(
+      `color=c=0x${hex(CAPTION_TOKENS.foreground)}:s=1920x1080`
+    )
+    expect(drawn(number, "/s/v.txt")).toContain("fontfile=/f/Oxanium.ttf")
+    expect(drawn(number, "/s/v.txt")).toContain(
+      `fontcolor=0x${hex(CAPTION_TOKENS.primary)}`
+    )
+    expect(drawn(number, "/s/l.txt")).toContain("fontfile=/f/Nunito.ttf")
+    expect(drawn(number, "/s/l.txt")).toContain(
+      `fontcolor=0x${hex(CAPTION_TOKENS.background)}`
+    )
+
+    const icon = cardArgs({
+      layout: { kind: "icon", icon: "trophy", title: "Won", subtitle: "x" },
+      texts: { icon: "/s/i.txt", title: "/s/t.txt", subtitle: "/s/s.txt" },
+      fonts,
+      output: "o.jpg",
+    })
+    expect(drawn(icon, "/s/i.txt")).toContain("fontfile=/f/Phosphor.ttf")
+    expect(drawn(icon, "/s/i.txt")).toContain("fontsize=220")
+    expect(drawn(icon, "/s/i.txt")).toContain(
+      `fontcolor=0x${hex(CAPTION_TOKENS.primary)}`
+    )
+    expect(drawn(icon, "/s/t.txt")).toContain("fontfile=/f/Oxanium.ttf")
+    expect(drawtexts(icon)).toHaveLength(3)
+
+    const comparison = cardArgs({
+      layout: {
+        kind: "comparison",
+        title: null,
+        left: { label: "GTA 5", value: "$265M" },
+        right: { label: "GTA 6", value: "$2B" },
+      },
+      texts: {
+        "left.label": "/s/ll.txt",
+        "left.value": "/s/lv.txt",
+        "right.label": "/s/rl.txt",
+        "right.value": "/s/rv.txt",
+      },
+      fonts,
+      output: "o.jpg",
+    })
+    expect(drawtexts(comparison)).toHaveLength(4)
+    for (const value of ["/s/lv.txt", "/s/rv.txt"]) {
+      expect(drawn(comparison, value)).toContain(
+        `fontcolor=0x${hex(CAPTION_TOKENS.primary)}`
+      )
+    }
+    for (const filter of drawtexts(comparison)) {
+      expect(filter).toContain("expansion=none")
+    }
+  })
+
+  it("refuses a layout text without its file", () => {
+    expect(() =>
+      cardArgs({
+        layout: { kind: "number", value: "42", label: "fans" },
+        texts: { value: "/s/v.txt" },
+        fonts,
+        output: "o.jpg",
+      })
+    ).toThrow(/label/)
+  })
+})
+
+describe("cardTexts", () => {
+  it("wraps each text to its width and leaves out empty fields", () => {
+    const quote: CardLayout = {
+      kind: "quote",
+      text: "word ".repeat(40).trim(),
+      source: null,
+    }
+    const texts = cardTexts(quote)
+    expect(Object.keys(texts)).toEqual(["text"])
+    const lines = texts.text!.split("\n")
+    expect(lines).toHaveLength(4)
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(30)
+  })
+
+  it("writes an icon as its font's character", () => {
+    expect(
+      cardTexts({
+        kind: "icon",
+        icon: "sword",
+        title: "The longest title anyone could write here",
+        subtitle: "Out now",
+      })
+    ).toEqual({
+      icon: CARD_ICON_CODEPOINTS.sword,
+      title: "The longest title anyone\ncould write here",
+      subtitle: "Out now",
+    })
   })
 })
 

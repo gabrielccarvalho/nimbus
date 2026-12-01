@@ -1,18 +1,27 @@
 import { execFileSync } from "node:child_process"
-import { readFile, writeFile } from "node:fs/promises"
+import { createHash } from "node:crypto"
+import { readdir, readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
+import {
+  CARD_ICON_CODEPOINTS,
+  CARD_ICONS,
+  type CardLayout,
+} from "@/features/footage/cards"
 import type { FootageOrigin } from "@/features/footage/schema"
+import { cardArgs } from "@/features/footage/media-args"
 import {
   removeStaged,
+  stageCard,
   stageFootage,
   stageKenBurns,
   stageTitleCard,
 } from "@/features/footage/media"
 import { photoSheetArgs } from "@/features/footage/sheets"
 import { FRAMES } from "@/features/layout/geometry"
+import { captionFontPath, ICON_FONT_PATH } from "@/features/render/fonts"
 import { segmentArgs } from "@/features/render/segments"
 import { runFfmpeg, runFfprobe } from "@/features/render/ffmpeg-runner"
 import { getEnv } from "@/lib/env"
@@ -306,4 +315,131 @@ it("lays photos of any shape out on one 6-across sheet", async () => {
     streams: { width: number; height: number }[]
   }
   expect(probe.streams[0]).toMatchObject({ width: 1272, height: 240 })
+})
+
+const layouts: CardLayout[] = [
+  { kind: "number", value: "42%", label: "of players finished the story" },
+  {
+    kind: "quote",
+    text: "We wanted the biggest world we have ever made, and we think it shows on every street",
+    source: "Rockstar Games",
+  },
+  {
+    kind: "icon",
+    icon: "game-controller",
+    title: "Coming to consoles first",
+    subtitle: "PC players wait a year",
+  },
+  {
+    kind: "comparison",
+    title: "Budget",
+    left: { label: "GTA 5", value: "$265M" },
+    right: { label: "GTA 6", value: "$2B" },
+  },
+]
+
+const cardFonts = {
+  display: captionFontPath("oxanium"),
+  body: captionFontPath("nunito"),
+  icons: ICON_FONT_PATH,
+}
+
+async function drawCard(layout: CardLayout, texts: Record<string, string>) {
+  const files: Record<string, string> = {}
+  for (const [key, text] of Object.entries(texts)) {
+    files[key] = path.join(scratch, `${key}.txt`)
+    await writeFile(files[key], text)
+  }
+  const output = path.join(
+    scratch,
+    `${createHash("md5").update(JSON.stringify(texts)).digest("hex")}.jpg`
+  )
+  await runFfmpeg(
+    cardArgs({ layout, texts: files, fonts: cardFonts, output }),
+    {
+      signal,
+    }
+  )
+  return output
+}
+
+const md5 = async (file: string) =>
+  createHash("md5")
+    .update(await readFile(file))
+    .digest("hex")
+
+it("renders each layout to a 1920×1080 jpeg", async () => {
+  for (const layout of layouts) {
+    const card = await stageCard({ projectId, layout, scratch, signal })
+    expect(card).toMatchObject({
+      kind: "still",
+      mime: "image/jpeg",
+      width: 1920,
+      height: 1080,
+      durationMs: null,
+      audioTracks: [],
+      origin: {
+        tier: 5,
+        licence: "designed_card",
+        sourceUrl: null,
+        title: null,
+        channel: null,
+        channelUrl: null,
+        sourceStartMs: null,
+        card: layout,
+      },
+    })
+    const file = path.join(env.dataDir, card.storageKey)
+    expect(mean(framePixels(file, 0, "1920:540:0:0", "gray"))).toBeGreaterThan(
+      mean(framePixels(file, 0, "1920:4:0:0", "gray")) + 2
+    )
+  }
+  expect(await getStorage().list(`projects/${projectId}/media/`)).toHaveLength(
+    layouts.length
+  )
+  expect(
+    (await readdir(scratch)).filter((name) => name.endsWith(".txt"))
+  ).toEqual([])
+})
+
+it("draws a different glyph for every icon", async () => {
+  const layout: CardLayout = {
+    kind: "icon",
+    icon: "star",
+    title: "Same title",
+    subtitle: null,
+  }
+  const sums = new Set<string>()
+  for (const glyph of [
+    ...CARD_ICONS.map((icon) => CARD_ICON_CODEPOINTS[icon]),
+    "\ue000",
+  ]) {
+    const file = await drawCard(layout, { icon: glyph, title: "Same title" })
+    const icon = framePixels(file, 0, "400:300:760:120", "gray")
+    expect(
+      icon.reduce((a, b) => Math.max(a, b)) -
+        icon.reduce((a, b) => Math.min(a, b))
+    ).toBeGreaterThan(100)
+    sums.add(await md5(file))
+  }
+  expect(sums.size).toBe(CARD_ICONS.length + 1)
+})
+
+it("renders a quote holding %, :, \\ and ' literally", async () => {
+  const layout: CardLayout = {
+    kind: "quote",
+    text: "%{eif:1+1:d}",
+    source: null,
+  }
+  const literal = await drawCard(layout, { text: "%{eif:1+1:d}" })
+  const expanded = await drawCard(layout, { text: "2" })
+  expect(await md5(literal)).not.toBe(await md5(expanded))
+
+  const card = await stageCard({
+    projectId,
+    layout: { kind: "quote", text: "100% a:b\\c 'x' %{n}", source: "a;b,c" },
+    scratch,
+    signal,
+  })
+  expect(card).toMatchObject({ width: 1920, height: 1080 })
 })

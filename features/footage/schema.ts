@@ -1,6 +1,7 @@
 import { z } from "zod"
 
 import type { Project } from "../projects/repository"
+import { cardLayoutSchema } from "./cards"
 
 export const FOOTAGE_TIERS = [1, 2, 3, 4, 5] as const
 export type FootageTier = (typeof FOOTAGE_TIERS)[number]
@@ -32,6 +33,7 @@ export const footageOriginSchema = z.object({
   prompt: z.string().max(1000).optional(),
   licenceName: z.string().max(100).optional(),
   licenceUrl: z.url().optional(),
+  card: cardLayoutSchema.optional(),
 })
 export type FootageOrigin = z.infer<typeof footageOriginSchema>
 

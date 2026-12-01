@@ -1,5 +1,10 @@
-import { CAPTION_TOKENS, oklchToRgb } from "../captions/styles"
+import {
+  CAPTION_TOKENS,
+  oklchToRgb,
+  type CaptionColorToken,
+} from "../captions/styles"
 import { escapeFilterPath, seconds } from "../render/filtergraph"
+import { CARD_ICON_CODEPOINTS, type CardLayout } from "./cards"
 import { FOOTAGE } from "./config"
 
 const CAP_WIDTH = "scale='min(1920,iw)':-2"
@@ -176,6 +181,213 @@ export function titleCardArgs({
     `color=c=0x${hexColor(CAPTION_TOKENS.foreground)}:s=1920x1080:d=1`,
     "-vf",
     drawtext,
+    "-frames:v",
+    "1",
+    "-q:v",
+    "3",
+    output,
+  ]
+}
+
+type CardFont = "display" | "body" | "icons"
+type CardElement = {
+  key: string
+  font: CardFont
+  size: number
+  color: CaptionColorToken
+  x: string
+  y: string
+}
+
+const CENTRE = "(w-text_w)/2"
+const LEFT_HALF = "(w/2-text_w)/2"
+const RIGHT_HALF = "w/2+(w/2-text_w)/2"
+
+const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
+  number: [
+    {
+      key: "value",
+      font: "display",
+      size: 300,
+      color: "primary",
+      x: CENTRE,
+      y: "430-text_h",
+    },
+    {
+      key: "label",
+      font: "body",
+      size: 72,
+      color: "background",
+      x: CENTRE,
+      y: "520",
+    },
+  ],
+  quote: [
+    {
+      key: "text",
+      font: "body",
+      size: 72,
+      color: "background",
+      x: CENTRE,
+      y: "(h-text_h)/2-60",
+    },
+    {
+      key: "source",
+      font: "display",
+      size: 48,
+      color: "primary",
+      x: CENTRE,
+      y: "860",
+    },
+  ],
+  icon: [
+    {
+      key: "icon",
+      font: "icons",
+      size: 220,
+      color: "primary",
+      x: CENTRE,
+      y: "180",
+    },
+    {
+      key: "title",
+      font: "display",
+      size: 96,
+      color: "background",
+      x: CENTRE,
+      y: "480",
+    },
+    {
+      key: "subtitle",
+      font: "body",
+      size: 56,
+      color: "background",
+      x: CENTRE,
+      y: "740",
+    },
+  ],
+  comparison: [
+    {
+      key: "title",
+      font: "display",
+      size: 72,
+      color: "background",
+      x: CENTRE,
+      y: "140",
+    },
+    {
+      key: "left.value",
+      font: "display",
+      size: 120,
+      color: "primary",
+      x: LEFT_HALF,
+      y: "560-text_h",
+    },
+    {
+      key: "left.label",
+      font: "body",
+      size: 56,
+      color: "background",
+      x: LEFT_HALF,
+      y: "640",
+    },
+    {
+      key: "right.value",
+      font: "display",
+      size: 120,
+      color: "primary",
+      x: RIGHT_HALF,
+      y: "560-text_h",
+    },
+    {
+      key: "right.label",
+      font: "body",
+      size: 56,
+      color: "background",
+      x: RIGHT_HALF,
+      y: "640",
+    },
+  ],
+}
+
+// Columns and lines per text; a text not listed fits on one line by its cap.
+const CARD_WRAP: Record<string, [number, number]> = {
+  label: [34, 2],
+  text: [30, 4],
+  title: [26, 2],
+  subtitle: [34, 2],
+}
+
+function cardFields(layout: CardLayout): Record<string, string | null> {
+  switch (layout.kind) {
+    case "number":
+      return { value: layout.value, label: layout.label }
+    case "quote":
+      return { text: layout.text, source: layout.source }
+    case "icon":
+      return {
+        icon: CARD_ICON_CODEPOINTS[layout.icon],
+        title: layout.title,
+        subtitle: layout.subtitle,
+      }
+    case "comparison":
+      return {
+        title: layout.title,
+        "left.label": layout.left.label,
+        "left.value": layout.left.value,
+        "right.label": layout.right.label,
+        "right.value": layout.right.value,
+      }
+  }
+}
+
+export function cardTexts(layout: CardLayout): Record<string, string> {
+  const texts: Record<string, string> = {}
+  for (const [key, value] of Object.entries(cardFields(layout))) {
+    if (!value) continue
+    const wrap = CARD_WRAP[key]
+    texts[key] = wrap ? wrapCardLines(value, ...wrap).join("\n") : value
+  }
+  return texts
+}
+
+export function cardArgs({
+  layout,
+  texts,
+  fonts,
+  output,
+}: {
+  layout: CardLayout
+  texts: Record<string, string>
+  fonts: Record<CardFont, string>
+  output: string
+}): string[] {
+  const fields = cardFields(layout)
+  const filters = CARD_ELEMENTS[layout.kind].flatMap((element) => {
+    if (!fields[element.key]) return []
+    const file = texts[element.key]
+    if (!file) throw new Error(`Card text file missing: ${element.key}`)
+    return [
+      [
+        `drawtext=fontfile=${escapeFilterPath(fonts[element.font])}`,
+        `textfile=${escapeFilterPath(file)}`,
+        `fontcolor=0x${hexColor(CAPTION_TOKENS[element.color])}`,
+        `fontsize=${element.size}`,
+        "line_spacing=16",
+        "text_align=C",
+        `x=${element.x}`,
+        `y=${element.y}`,
+        "expansion=none",
+      ].join(":"),
+    ]
+  })
+  return [
+    "-f",
+    "lavfi",
+    "-i",
+    `color=c=0x${hexColor(CAPTION_TOKENS.foreground)}:s=1920x1080:d=1`,
+    "-vf",
+    filters.join(","),
     "-frames:v",
     "1",
     "-q:v",

@@ -6,6 +6,7 @@ import { aiRepository } from "../../ai/repository"
 import { aiProjectOrThrow, NARRATION_MISSING_MESSAGE } from "../../ai/service"
 import { getDownloader } from "../../downloads"
 import { commonsSource } from "../../footage/commons-source"
+import { getCardDesigner } from "../../footage/card-designer"
 import { FOOTAGE } from "../../footage/config"
 import { getShotJudge } from "../../footage/judge"
 import { ownMediaSource } from "../../footage/own-source"
@@ -70,6 +71,7 @@ export const sourceStep: JobHandler = async ({
       ...(commons ? [commonsSource(commons)] : []),
     ],
     judge: getShotJudge(),
+    cards: getCardDesigner(),
     scratch,
     signal,
     report(detail, progress) {

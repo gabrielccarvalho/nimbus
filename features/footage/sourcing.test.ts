@@ -7,6 +7,8 @@ import { AppError } from "@/lib/errors"
 import type { AiVoiceover } from "../ai/repository"
 import type { Scene } from "../ai/schema"
 import type { AiProject } from "../ai/service"
+import type { CardDesigner } from "./card-designer"
+import type { CardLayout } from "./cards"
 import type { StagedAsset } from "./media"
 import type { Match } from "./plan"
 import type { ShotJudge } from "./judge"
@@ -19,12 +21,14 @@ const media = vi.hoisted(() => ({
   kenBurns: vi.fn(),
   sheet: vi.fn(),
   card: vi.fn(),
+  designed: vi.fn(),
   remove: vi.fn(),
 }))
 vi.mock("./media", () => ({
   stageKenBurns: media.kenBurns,
   photoSheet: media.sheet,
   stageTitleCard: media.card,
+  stageCard: media.designed,
   removeStaged: media.remove,
 }))
 
@@ -139,12 +143,16 @@ function run(
   overrides: Partial<Parameters<typeof sourceFootage>[0]> = {}
 ) {
   return sourceFootage({
-    project: { id: "p1", brief: { topic: "GTA 6" } } as AiProject,
+    project: {
+      id: "p1",
+      brief: { topic: "GTA 6", language: "en" },
+    } as AiProject,
     scenes: [scene("s1"), scene("s2")],
     voiceover,
     sources,
     stills: [photos()],
     judge: null,
+    cards: null,
     scratch: os.tmpdir(),
     signal: new AbortController().signal,
     report: vi.fn(),
@@ -165,8 +173,26 @@ beforeEach(() => {
     ...staged(`card-${++n}`, { ...origin(5), licence: "title_card" }),
     kind: "still",
   }))
+  media.designed.mockReset()
+  media.designed.mockImplementation(async ({ layout }) => ({
+    ...staged(`designed-${++n}`, {
+      ...origin(5),
+      licence: "designed_card",
+      card: layout,
+    }),
+    kind: "still",
+  }))
   media.remove.mockReset()
 })
+
+const fact: CardLayout = { kind: "number", value: "42", label: "fans" }
+
+function designer(
+  design: CardDesigner["design"] = async ({ scenes }) =>
+    new Map(scenes.map((scene) => [scene.sceneId, fact]))
+): CardDesigner {
+  return { id: "fake", design: vi.fn(design) }
+}
 
 describe("sourceFootage", () => {
   it("takes the first tier above the threshold and keeps the next as an alternative", async () => {
@@ -206,6 +232,7 @@ describe("sourceFootage", () => {
     ])
     const sourced = await sourceFootage({
       project: { id: "p1", brief: { topic: "GTA 6" } } as AiProject,
+      cards: null,
       scenes: [scene("s2")],
       voiceover: {
         durationMs: 120_000,
@@ -363,6 +390,7 @@ describe("sourceFootage", () => {
   it("lays a two-slot scene's picks along its Ken Burns clip", async () => {
     const sourced = await sourceFootage({
       project: { id: "p1", brief: { topic: "GTA 6" } } as AiProject,
+      cards: null,
       scenes: [scene("s1")],
       voiceover: {
         durationMs: 18_000,
@@ -453,6 +481,119 @@ describe("sourceFootage", () => {
     const none = await run([], { stills: [], judge })
     expect(none.byTier.titleCard).toBe(7)
     expect(new Set(none.shots.map((shot) => shot.chosen.assetId)).size).toBe(2)
+  })
+
+  it("designs a card for a scene no image fits, and falls to a title card when the designer fails", async () => {
+    const cards = designer()
+    const sourced = await run([], { stills: [], cards })
+    expect(cards.design).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(cards.design).mock.calls[0]![0]).toEqual({
+      topic: "GTA 6",
+      language: "en",
+      scenes: [
+        {
+          sceneId: "s1",
+          narration: "narration s1",
+          visual: "visual s1",
+          onScreenText: null,
+        },
+        {
+          sceneId: "s2",
+          narration: "narration s2",
+          visual: "visual s2",
+          onScreenText: null,
+        },
+      ],
+    })
+    expect(media.designed).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: "p1", layout: fact })
+    )
+    expect(sourced.byTier).toMatchObject({ card: 7, titleCard: 0 })
+    expect(sourced.assets[0]!.origin).toMatchObject({
+      licence: "designed_card",
+      card: fact,
+    })
+    expect(media.card).not.toHaveBeenCalled()
+
+    const failing = await run([], {
+      stills: [],
+      cards: designer(async () => {
+        throw new AppError(
+          "EXTERNAL",
+          "Claude returned invalid card JSON twice"
+        )
+      }),
+    })
+    expect(failing.byTier).toMatchObject({ card: 0, titleCard: 7 })
+  })
+
+  it("gives a title card for a scene left out, one that can't render and one in a script the card fonts lack", async () => {
+    media.designed.mockRejectedValueOnce(
+      new AppError("EXTERNAL", "ffmpeg exited with code 1")
+    )
+    const cards = designer(
+      async () =>
+        new Map<string, CardLayout>([
+          ["s1", fact],
+          ["s2", { kind: "quote", text: "ゲーム", source: null }],
+        ])
+    )
+    const sourced = await run([], { stills: [], cards })
+    expect(sourced.byTier).toMatchObject({ card: 0, titleCard: 7 })
+    expect(media.designed).toHaveBeenCalledTimes(1)
+
+    const partial = await run([], {
+      stills: [],
+      cards: designer(async () => new Map([["s2", fact]])),
+    })
+    expect(partial.byTier).toMatchObject({ card: 6, titleCard: 1 })
+  })
+
+  it("doesn't ask for cards in a language the card fonts can't write", async () => {
+    const cards = designer()
+    const sourced = await run([], {
+      stills: [],
+      cards,
+      project: {
+        id: "p1",
+        brief: { topic: "GTA 6", language: "ja" },
+      } as AiProject,
+    })
+    expect(cards.design).not.toHaveBeenCalled()
+    expect(sourced.byTier.titleCard).toBe(7)
+  })
+
+  it("designs at most 40 cards, 20 scenes a call", async () => {
+    const many = Array.from({ length: 45 }, (_, i) => scene(`m${i}`))
+    const cards = designer()
+    const sourced = await run([], {
+      stills: [],
+      cards,
+      scenes: many,
+      voiceover: {
+        durationMs: 45_000,
+        scenes: many.map((s, i) => ({
+          sceneId: s.id,
+          startMs: i * 1_000,
+          endMs: i * 1_000 + 900,
+        })),
+      } as AiVoiceover,
+    })
+    expect(
+      vi.mocked(cards.design).mock.calls.map(([input]) => input.scenes.length)
+    ).toEqual([20, 20])
+    expect(sourced.byTier).toMatchObject({ card: 40, titleCard: 5 })
+  })
+
+  it("lets a cancel from the designer through", async () => {
+    await expect(
+      run([], {
+        stills: [],
+        cards: designer(async () => {
+          throw new AppError("CANCELLED", "Card design was cancelled")
+        }),
+      })
+    ).rejects.toMatchObject({ code: "CANCELLED" })
   })
 
   it("skips a source that fails and keeps the others", async () => {

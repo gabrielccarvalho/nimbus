@@ -1,7 +1,7 @@
 import "server-only"
 
 import { randomUUID } from "node:crypto"
-import { readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { newId } from "@/lib/db"
@@ -13,8 +13,11 @@ import { produceFile } from "../pipeline/steps/common"
 import { parseStagedProbe } from "../pipeline/steps/probe-parse"
 import type { AudioTrack } from "../projects/schema"
 import { runFfmpeg, runFfprobe } from "../render/ffmpeg-runner"
-import { captionFontPath } from "../render/fonts"
+import { captionFontPath, ICON_FONT_PATH } from "../render/fonts"
+import type { CardLayout } from "./cards"
 import {
+  cardArgs,
+  cardTexts,
   cutArgs,
   kenBurnsArgs,
   titleCardArgs,
@@ -217,6 +220,49 @@ export function stageTitleCard({
           }),
       })
   )
+}
+
+export async function stageCard({
+  projectId,
+  layout,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  layout: CardLayout
+  scratch: string
+  signal: AbortSignal
+}) {
+  const dir = await mkdtemp(path.join(scratch, "card-"))
+  try {
+    const entries = Object.entries(cardTexts(layout))
+    const texts = Object.fromEntries(
+      entries.map(([key], i) => [key, path.join(dir, `${i}.txt`)])
+    )
+    await Promise.all(
+      entries.map(([key, text]) => writeFile(texts[key]!, text))
+    )
+    return await stage({
+      projectId,
+      kind: "still",
+      origin: { ...TITLE_CARD_ORIGIN, licence: "designed_card", card: layout },
+      scratch,
+      signal,
+      args: (output) =>
+        cardArgs({
+          layout,
+          texts,
+          fonts: {
+            display: captionFontPath("oxanium"),
+            body: captionFontPath("nunito"),
+            icons: ICON_FONT_PATH,
+          },
+          output,
+        }),
+    })
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
 }
 
 export async function photoSheet({

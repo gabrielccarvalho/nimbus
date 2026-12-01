@@ -798,6 +798,7 @@ describe("sourcing an AI video", () => {
       ],
       stills: [],
       judge: new FakeShotJudge(),
+      cards: null,
       scratch: env.scratchDir,
       signal,
       report: vi.fn(),
@@ -980,11 +981,51 @@ describe("sourcing an AI video", () => {
     }
   })
 
-  it("ends in title cards without a stock library or Commons", async () => {
+  it("designs a card when no image fits", async () => {
+    const { id: scriptId } = await goAndVoice("nostock nophoto nocommons")
+    await runJobs(db, ["source"])
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const assets = await assetRepository(db).listForProject(projectId)
+    const cards = shots
+      .map((shot) => assets.find((a) => a.id === shot.chosen.assetId)!)
+      .filter((asset) => asset.origin?.licence === "designed_card")
+    expect(cards.length).toBeGreaterThan(0)
+    for (const card of cards) {
+      expect(card).toMatchObject({
+        kind: "still",
+        mime: "image/jpeg",
+        width: 1920,
+        height: 1080,
+        origin: {
+          tier: 5,
+          licence: "designed_card",
+          card: {
+            kind: "icon",
+            icon: "lightning",
+            title: "Fake card",
+            subtitle: null,
+          },
+        },
+      })
+    }
+  })
+
+  it("gives a title card when no card is designed", async () => {
+    const { id: scriptId } = await goAndVoice(
+      "nostock nophoto nocommons nocard"
+    )
+    await runJobs(db, ["source"])
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    expect(new Set(await licenceOf(shots))).toEqual(new Set(["title_card"]))
+  })
+
+  it("ends in title cards without a stock library, Commons or Claude", async () => {
     setEnv({
       STOCK_FOOTAGE: "pixabay",
       PIXABAY_API_KEY: undefined,
       COMMONS_LIBRARY: "off",
+      CARD_DESIGNER: "anthropic",
+      ANTHROPIC_API_KEY: undefined,
     })
     const { id: scriptId } = await goAndVoice()
     await runJobs(db, ["source"])

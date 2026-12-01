@@ -36,6 +36,7 @@ export const aiBriefSchema = z.object({
     .optional(),
 })
 export type AiBrief = z.infer<typeof aiBriefSchema>
+export type AiLanguage = AiBrief["language"]
 
 export function briefVoice(brief: AiBrief): VoiceKey {
   const voice = voiceKeySchema.safeParse(brief.voice)

@@ -8,6 +8,7 @@ import {
   statfs,
   writeFile,
 } from "node:fs/promises"
+import { existsSync } from "node:fs"
 import path from "node:path"
 
 import {
@@ -26,7 +27,7 @@ import {
 } from "@/features/downloads/yt-dlp-parse"
 import { CAPTION_FONT_IDS, CAPTION_FONTS } from "@/features/captions/styles"
 import { chooseEncoder } from "@/features/render/filtergraph"
-import { installedCaptionFonts } from "@/features/render/fonts"
+import { ICON_FONT_PATH, installedCaptionFonts } from "@/features/render/fonts"
 import { ELEVENLABS_URL } from "@/features/voice/elevenlabs"
 import { COMMONS_API, commonsUserAgent } from "@/features/footage/commons"
 import { PEXELS_URL } from "@/features/footage/pexels"
@@ -128,6 +129,7 @@ async function main() {
   await checkVoice(env)
   await checkStock(env)
   await checkCommons(env)
+  checkCards(env)
 
   const client = new Client({
     connectionString: env.DATABASE_URL,
@@ -438,6 +440,30 @@ async function checkCommons(env: ReturnType<typeof getEnv>) {
       "set COMMONS_CONTACT so Wikimedia can reach the operator"
     )
   }
+}
+
+function checkCards(env: ReturnType<typeof getEnv>) {
+  if (env.CARD_DESIGNER === "fake") {
+    add("cards", "ok", "designer fake")
+    return
+  }
+  if (!env.ANTHROPIC_API_KEY) {
+    add(
+      "cards",
+      "warn",
+      "Designed cards need ANTHROPIC_API_KEY; empty shots get plain title cards"
+    )
+    return
+  }
+  if (!existsSync(ICON_FONT_PATH)) {
+    add(
+      "cards",
+      "warn",
+      `Claude designs, icon font missing (${path.relative(process.cwd(), ICON_FONT_PATH)})`
+    )
+    return
+  }
+  add("cards", "ok", "Claude designs, icon font found")
 }
 
 async function checkStorage(env: ReturnType<typeof getEnv>) {
