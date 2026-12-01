@@ -108,7 +108,7 @@ function ShotOrigin({ media, id }: { media: PageShotMedia; id?: string }) {
   const title =
     origin.title ??
     (origin.sourceUrl
-      ? new URL(origin.sourceUrl).hostname.replace(/^www\./, "")
+      ? (URL.parse(origin.sourceUrl)?.hostname.replace(/^www\./, "") ?? null)
       : null)
 
   return (
@@ -198,6 +198,9 @@ export function FootageInspector({
                 <ul className="grid gap-3">
                   {shot.alternatives.map((alt) => {
                     const origin = `${id}-${shot.id}-${alt.assetId}`
+                    const describedBy = editable
+                      ? origin
+                      : `${origin} ${id}-${shot.id}-locked`
                     return (
                       <li
                         key={alt.assetId}
@@ -210,7 +213,7 @@ export function FootageInspector({
                             variant="ghost"
                             size="sm"
                             className="w-fit"
-                            aria-describedby={origin}
+                            aria-describedby={describedBy}
                             disabled={!editable}
                             onClick={() => onChoose(shot.id, alt.assetId)}
                           >
@@ -222,7 +225,12 @@ export function FootageInspector({
                   })}
                 </ul>
                 {!editable && (
-                  <p className="text-[13px] text-tertiary">{t.locked}</p>
+                  <p
+                    id={`${id}-${shot.id}-locked`}
+                    className="text-[13px] text-tertiary"
+                  >
+                    {t.locked}
+                  </p>
                 )}
               </div>
             )}

@@ -118,11 +118,37 @@ describe("FootageInspector", () => {
     expect(
       document.querySelector("[data-slot=shot-chosen] img")
     ).toHaveAttribute("src", "/api/media/a3.jpg")
-    expect(screen.getByRole("button", { name: "Use this" })).toBeDisabled()
+    const use = screen.getByRole("button", { name: "Use this" })
+    expect(use).toBeDisabled()
     expect(
       screen.getByText("Footage can change once it's found.")
     ).toBeVisible()
+    expect(use).toHaveAccessibleDescription(
+      expect.stringContaining("Footage can change once it's found.")
+    )
   })
+
+  it("shows a source whose stored link doesn't parse, without the link", () => {
+    render(
+      <FootageInspector
+        shots={[
+          {
+            ...pexelsShot,
+            chosen: {
+              ...pexels,
+              origin: { ...pexels.origin, sourceUrl: "not a url" },
+            },
+          },
+        ]}
+        editable
+        onChoose={vi.fn()}
+      />
+    )
+    expect(screen.getByText("Stock")).toBeVisible()
+    expect(screen.queryByRole("link", { name: /not a url/ })).toBeNull()
+    expect(screen.getByRole("link", { name: /Fake author/ })).toBeVisible()
+  })
+
   it("marks a shot whose YouTube footage is pending, without an action", () => {
     render(
       <FootageInspector

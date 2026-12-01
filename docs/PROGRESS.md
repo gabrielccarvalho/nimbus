@@ -669,8 +669,8 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 ### Phase 58: AI video footage, part 2 (ADR-0113)
 
 - [x] The downloader lists YouTube searches and channel pages, reads a video's licence, channel and storyboard, fetches `ytimg.com` images and cuts sections, relayed on the hosted app
-- [x] Tiers 2 and 3: one pool of yt-dlp searches per video, rights checked on each video, judged on its storyboard, and only the chosen seconds fetched
-- [x] The source job runs the YouTube tiers between own media and stock, gives the relay 20 s and never waits longer, and marks shots `youtubePending` (never a tier 1 shot) with a "YouTube footage pending" pill in the inspector
+- [x] Tiers 2 and 3: one pool of yt-dlp searches per source run, rights checked on each video, judged on its storyboard, and only the chosen seconds fetched
+- [x] The source job runs the YouTube tiers between own media and stock, gives the relay at most 20 s while matching and 20 s while fetching, then skips YouTube for the run, and marks shots `youtubePending` (never a tier 1 shot) with a "YouTube footage pending" pill in the inspector
 - [ ] Fetch YouTube matches from the editor (step 5)
 - [ ] Real storyboards, CC search and section downloads through the relay
 - [ ] Check the official channel handles

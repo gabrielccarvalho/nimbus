@@ -257,7 +257,6 @@ const pipeline: Record<string, string> = {
   "OpenAI refused the image request": "A OpenAI recusou o pedido de imagem",
   "OpenAI sent no image": "A OpenAI não enviou nenhuma imagem",
   "The image generator failed": "O gerador de imagens falhou",
-  "That stock footage wasn't searched": "Essa imagem de banco não foi buscada",
   "Footage can only change once it's found":
     "As imagens só podem mudar depois de encontradas",
   "Shot not found": "Imagem não encontrada",
