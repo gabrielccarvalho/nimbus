@@ -8,8 +8,10 @@ const EDIT = "GTA 6 ends with a twist nobody saw coming, and here is why."
 test.beforeAll(seedYouTubeChannel)
 test.afterAll(removeYouTubeChannel)
 
-test("researches, scripts and voices an AI video", async ({ page }) => {
-  test.setTimeout(180_000)
+test("researches, scripts, voices and sources an AI video", async ({
+  page,
+}) => {
+  test.setTimeout(240_000)
   await page.goto("/")
   await page.getByRole("link", { name: "AI video" }).click()
   await expect(page).toHaveURL("/ai/new")
@@ -92,10 +94,20 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
   await expect(
     chosen.getByText(/Pexels licence|Generated illustration/)
   ).toBeVisible()
+  await expect(footage.getByText("Stock").first()).toBeVisible()
+  await expect(
+    footage.getByText("Pexels licence: free to use").first()
+  ).toBeVisible()
   const shotMedia = chosen.locator("video, img")
   const before = (await shotMedia.getAttribute("src"))!
   expect((await page.request.get(before.split("#")[0]!)).ok()).toBe(true)
+  const swapped = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.request().headers()["next-action"] !== undefined
+  )
   await footage.getByRole("button", { name: "Use this" }).first().click()
+  expect((await swapped).ok()).toBe(true)
   await expect(shotMedia).not.toHaveAttribute("src", before)
   const after = await shotMedia.getAttribute("src")
   await page.reload()
@@ -106,6 +118,17 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
       .first()
       .locator("video, img")
   ).toHaveAttribute("src", after!)
+  await page
+    .getByRole("list", { name: "Scenes" })
+    .getByRole("listitem")
+    .last()
+    .click()
+  await expect(
+    page
+      .getByRole("region", { name: "Footage" })
+      .getByText(/AI still|Title card/)
+      .first()
+  ).toBeVisible()
   await expectNoSeriousA11yViolations(page)
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("1 of 1 left this month")).toBeVisible()

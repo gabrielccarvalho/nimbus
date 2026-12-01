@@ -633,15 +633,37 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Cancel after Go should land somewhere resumable, back at the script, or refund (step 4, ADR-0108 supersedes ADR-0107)
 - [ ] Cap ElevenLabs requests across jobs before a real run: two voice jobs make 6 at once; check the plan's concurrency limit (B5)
 - [x] Voiceover files under `projects/<id>/` aren't swept; move them under `renders/` or teach the sweep about them
-- [ ] Steps 4 and 5 must match the voiced transcript to `ai_voiceovers.scriptId`, not to the latest script
+- [x] Step 4 matches the voiced transcript to `ai_voiceovers.scriptId`
+- [ ] Step 5's captions read the transcript only with `voiceoverFor`
 - [ ] `characters` counts UTF-16 units; settle code points or units before step 5's 50% re-voice cap
 - [ ] `setVoice` should read the brief from the locked row
 - [ ] The doctor reports a 429 from ElevenLabs as a missing voice
 
 ### Phase 57: AI video footage, part 1 (ADR-0108 to ADR-0112)
 
+- [x] Cancel after Go returns to the script and keeps the video, and every Go is capped per video
+- [x] AI media lives under `media/` and is swept when unreferenced
+- [x] A sourced AI video holds at composing, and its shots are stored
+- [x] The narration is cut into shot slots and matched to candidates
+- [x] Footage, stills and title cards are staged with their probe
+- [x] Stock footage from Pexels behind a port, with a fake
+- [x] Generated stills behind an image generator port, with a fake
+- [x] Claude vision judges contact sheets against scenes
+- [x] Tier 1: shots found in the workspace's own recordings
 - [x] The source job: each shot slot takes the first tier with a good match, stills then title cards fill the rest, and the video holds at composing (ADR-0110)
 - [x] Footage on the script page: a Footage lane in the dock, the selected scene's shots with their source, tier and licence in the inspector, and a swap for an alternative that re-checks the 15% share
+- [x] End to end: Go to sourced footage, a swap that survives a reload, and the video ends failed at composing
+- [ ] YouTube tiers 2 and 3 (part 2)
+- [ ] Composition replaces the compose stub (step 5); until then every Go ends failed and refunded at composing
+- [ ] Swap and trim in the editor's shots lane, and the shot keys (step 5)
+- [ ] Tier 3's workspace allowlist and its settings (step 6)
+- [ ] A first real run: Pexels, OpenAI stills, Claude vision cost per video (B6)
+- [ ] Pixabay as a second stock library if Pexels leaves gaps
+- [ ] Store the plan's sourceKey on footage origins (needed before YouTube tiers rely on the swap share check)
+- [ ] A swap can repeat seconds already used by another shot from the same source
+- [ ] Fetch progress says "stock" while copying own recordings
+- [ ] The stills phase label shows when only title cards are made
+- [ ] The first moments before scene 1 have no shot (compose, step 5)
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
 
 ### Phase 50: Link previews (ADR-0091)
@@ -651,6 +673,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Not verified
 
+- AI video footage: the Pexels and OpenAI adapters, tested against MSW only; whether Claude's frame ranges fit the scenes on real footage.
 - AI video voice: the ElevenLabs adapter, tested against MSW only; how the Infinity voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.
