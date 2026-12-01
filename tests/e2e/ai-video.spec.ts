@@ -116,11 +116,19 @@ test("researches, scripts, voices and sources an AI video", async ({
       .first()
       .locator("video, img")
   ).toHaveAttribute("src", after!)
-  await page
+  const scenes = page
     .getByRole("list", { name: "Scenes" })
     .getByRole("listitem")
-    .last()
-    .click()
+  // The fake fills scenes 1–22 with footage and photos; the next 40 get cards.
+  await scenes.nth(30).click()
+  const carded = page.getByRole("region", { name: "Footage" })
+  await expect(
+    carded.locator("[data-slot=shot-chosen]").first().getByText("Designed card")
+  ).toHaveAttribute("data-tone", "pink")
+  await expect(
+    carded.getByText(/^Designed by Claude from the script/).first()
+  ).toBeVisible()
+  await scenes.last().click()
   const lastScene = page.getByRole("region", { name: "Footage" })
   await expect(
     lastScene.getByText(/^(Image or card|Designed card|Title card)$/).first()
