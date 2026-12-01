@@ -1,24 +1,42 @@
+import { readFile } from "node:fs/promises"
+
 import { and, eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { accountRepository } from "@/features/accounts/repository"
 import { usagePeriod } from "@/features/accounts/schema"
 import { aiRepository } from "@/features/ai/repository"
+import type { Scene } from "@/features/ai/schema"
 import {
+  aiProjectOrThrow,
   chooseAngle,
   createAiProject,
   saveScript,
   startAiVideo,
 } from "@/features/ai/service"
+import { createBudget } from "@/features/footage/budget"
+import { FakeShotJudge } from "@/features/footage/fake-judge"
+import type { ShotJudge } from "@/features/footage/judge"
+import { ownMediaSource } from "@/features/footage/own-source"
 import { footageRepository } from "@/features/footage/repository"
 import type { ShotPick } from "@/features/footage/schema"
+import type { MatchInput } from "@/features/footage/sources"
 import { jobQueue } from "@/features/jobs/queue"
-import { projectRepository } from "@/features/projects/repository"
+import {
+  assetRepository,
+  projectRepository,
+} from "@/features/projects/repository"
+import { defaultProjectSettings } from "@/features/projects/schema"
+import type { ProjectKind, ProjectStatus } from "@/features/projects/schema"
 import { retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
+import { transcriptRepository } from "@/features/transcription/repository"
 import type { Db } from "@/lib/db"
-import { account, jobs, user } from "@/lib/db/schema"
+import { account, jobs, projects, user } from "@/lib/db/schema"
+import { AppError } from "@/lib/errors"
+import { getStorage, storageKeys } from "@/lib/storage"
 
+import { fixtures } from "../../scripts/make-fixtures"
 import { runJobs } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 import { testViewer } from "../utils/viewer"
@@ -182,5 +200,266 @@ describe("AI video composing", () => {
     })
     expect((await shots.getShot(projectId, row!.id))!.editedAt).not.toBeNull()
     expect(await shots.assetIdsInUse(projectId)).toEqual(new Set(["a2", "a1"]))
+  })
+})
+
+const WORD_MS = 500
+const SPEECH_MS = 4_000
+
+async function seedRecording({
+  workspaceId,
+  file,
+  words,
+  name = "My stream",
+  status = "ready_for_review",
+  kind = "stream",
+  transcript = true,
+}: {
+  workspaceId: string
+  file: string
+  words: string
+  name?: string
+  status?: ProjectStatus
+  kind?: ProjectKind
+  transcript?: boolean
+}) {
+  const project = await projectRepository(db).create({
+    workspaceId,
+    name,
+    settings: defaultProjectSettings,
+  })
+  await db
+    .update(projects)
+    .set({ status, kind })
+    .where(eq(projects.id, project.id))
+  const storageKey = storageKeys.source(project.id, "mp4")
+  const data = await readFile(file)
+  await getStorage().writeBuffer(storageKey, data)
+  const source = await assetRepository(db).create({
+    projectId: project.id,
+    kind: "source",
+    storageKey,
+    mime: "video/mp4",
+    bytes: data.length,
+    durationMs: 20_000,
+    width: 1920,
+    height: 1080,
+  })
+  await projectRepository(db).setSourceAsset(project.id, source.id)
+  if (transcript) {
+    const list = words.split(" ").map((text, i) => ({
+      text,
+      startMs: SPEECH_MS + i * WORD_MS,
+      endMs: SPEECH_MS + (i + 1) * WORD_MS,
+      confidence: 1,
+    }))
+    await transcriptRepository(db).save(project.id, {
+      language: "en",
+      languageSource: "detected",
+      words: list,
+      segments: [
+        {
+          text: words,
+          startMs: list[0]!.startMs,
+          endMs: list.at(-1)!.endMs,
+          firstWord: 0,
+          lastWord: list.length - 1,
+        },
+      ],
+      partial: null,
+    })
+  }
+  return project.id
+}
+
+function scene(id: string, searchTerms: string[]): Scene {
+  return { id, narration: "The heist begins", visual: "A heist", searchTerms }
+}
+
+const signal = new AbortController().signal
+
+async function input(
+  overrides: Partial<Omit<MatchInput, "project">> & {
+    project?: string
+  } = {}
+): Promise<MatchInput> {
+  const { project = projectId, ...rest } = overrides
+  return {
+    project: await aiProjectOrThrow(db, project),
+    scenes: [scene("a", ["heist"])],
+    scratch: env.scratchDir,
+    signal,
+    judge: new FakeShotJudge(),
+    vision: createBudget(15),
+    onProgress: vi.fn(),
+    ...rest,
+  }
+}
+
+describe("tier 1, the workspace's own recordings", () => {
+  it("matches the workspace's own recording and copies the chosen seconds", async () => {
+    const recording = await seedRecording({
+      workspaceId,
+      file: fixtures.wide,
+      words: "the heist starts now",
+    })
+    const source = ownMediaSource(db)
+    const { matches } = await source.matches(
+      await input({
+        scenes: [scene("a", ["heist"])],
+        judge: new FakeShotJudge(),
+        vision: createBudget(15),
+      })
+    )
+    expect(matches).toHaveLength(1)
+    expect(matches[0]).toMatchObject({
+      key: `own:${recording}:2000`,
+      sourceKey: recording,
+      tier: 1,
+      kind: "footage",
+      sceneId: "a",
+      startMs: 2_000,
+      endMs: 5_250,
+      score: 0.7,
+      origin: {
+        tier: 1,
+        licence: "own",
+        sourceUrl: null,
+        title: "My stream",
+        channel: null,
+        channelUrl: null,
+        sourceStartMs: null,
+      },
+    })
+
+    const fetched = await source.fetch({
+      match: matches[0]!,
+      windows: [{ startMs: 3_000, endMs: 5_000 }],
+      projectId,
+      scratch: env.scratchDir,
+      signal,
+    })
+    expect(fetched).toHaveLength(1)
+    const { asset, offsetMs } = fetched![0]!
+    expect(offsetMs).toBe(1_000)
+    expect(asset.storageKey.startsWith(`projects/${projectId}/media/`)).toBe(
+      true
+    )
+    expect(asset.durationMs).toBeGreaterThan(5_950)
+    expect(asset.durationMs).toBeLessThan(6_050)
+    expect(asset.origin).toMatchObject({
+      tier: 1,
+      licence: "own",
+      title: "My stream",
+      sourceStartMs: 1_000,
+    })
+    expect(await getStorage().stat(asset.storageKey)).not.toBeNull()
+  })
+
+  it("doesn't search other workspaces' recordings or AI projects", async () => {
+    const other = await seed()
+    const foreign = await seedRecording({
+      workspaceId: other.workspaceId,
+      file: fixtures.wide,
+      words: "the heist starts now",
+    })
+    for (const status of ["failed", "transcribing"] as const) {
+      await seedRecording({
+        workspaceId,
+        file: fixtures.wide,
+        words: "the heist starts now",
+        status,
+      })
+    }
+    await seedRecording({
+      workspaceId,
+      file: fixtures.wide,
+      words: "the heist starts now",
+      transcript: false,
+    })
+    await seedRecording({
+      workspaceId,
+      file: fixtures.wide,
+      words: "the heist starts now",
+      kind: "ai",
+    })
+    const source = ownMediaSource(db)
+    const judge = new FakeShotJudge()
+    const calls = vi.spyOn(judge, "judge")
+    expect(await source.matches(await input({ judge }))).toEqual({
+      matches: [],
+      skipped: false,
+    })
+    expect(calls).not.toHaveBeenCalled()
+
+    const { matches: theirs } = await source.matches(
+      await input({
+        project: (await createAiProject(db, brief, other)).projectId,
+      })
+    )
+    expect(theirs.map((match) => match.sourceKey)).toEqual([foreign])
+    expect(
+      await source.fetch({
+        match: theirs[0]!,
+        windows: [{ startMs: 3_000, endMs: 5_000 }],
+        projectId,
+        scratch: env.scratchDir,
+        signal,
+      })
+    ).toBeNull()
+  })
+
+  it("returns no matches without a judge", async () => {
+    await seedRecording({
+      workspaceId,
+      file: fixtures.wide,
+      words: "the heist starts now",
+    })
+    expect(
+      await ownMediaSource(db).matches(await input({ judge: null }))
+    ).toEqual({ matches: [], skipped: false })
+  })
+
+  it("stops judging when the vision budget runs out", async () => {
+    for (const name of ["One", "Two"]) {
+      await seedRecording({
+        workspaceId,
+        file: fixtures.wide,
+        words: "the heist starts now",
+        name,
+      })
+    }
+    const vision = createBudget(1)
+    const { matches } = await ownMediaSource(db).matches(
+      await input({ vision })
+    )
+    expect(vision.used).toBe(1)
+    expect(matches.map((match) => match.origin.title)).toEqual(["Two"])
+  })
+
+  it("falls back when the judge fails and stops when it's cancelled", async () => {
+    await seedRecording({
+      workspaceId,
+      file: fixtures.wide,
+      words: "the heist starts now",
+    })
+    const failing: ShotJudge = {
+      id: "fake",
+      judge: () => Promise.reject(new Error("socket hang up")),
+    }
+    expect(
+      await ownMediaSource(db).matches(await input({ judge: failing }))
+    ).toEqual({ matches: [], skipped: false })
+
+    const cancelled: ShotJudge = {
+      id: "fake",
+      judge: () =>
+        Promise.reject(
+          new AppError("CANCELLED", "Footage judging was cancelled")
+        ),
+    }
+    await expect(
+      ownMediaSource(db).matches(await input({ judge: cancelled }))
+    ).rejects.toMatchObject({ code: "CANCELLED" })
   })
 })

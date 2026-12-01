@@ -1,13 +1,26 @@
 import "server-only"
 
-import { asc, eq, and } from "drizzle-orm"
+import { asc, eq, and, desc, inArray, ne } from "drizzle-orm"
 
 import { newId, now, type Db } from "@/lib/db"
-import { aiShots } from "@/lib/db/schema"
+import { aiShots, assets, projects, transcripts } from "@/lib/db/schema"
 
+import type { Asset } from "../projects/repository"
+import type { ProjectStatus } from "../projects/schema"
+import type { Segment } from "../transcription/schema"
 import type { ShotPick } from "./schema"
 
 export type AiShot = typeof aiShots.$inferSelect
+
+export type OwnRecording = {
+  projectId: string
+  name: string
+  source: Asset
+  proxy: Asset | null
+  segments: Segment[]
+}
+
+const FINISHED: ProjectStatus[] = ["ready_for_review", "rendering", "done"]
 
 export type NewShot = {
   sceneId: string
@@ -65,6 +78,57 @@ export function footageRepository(db: Db) {
         .update(aiShots)
         .set({ chosen, alternatives, editedAt: now(), updatedAt: now() })
         .where(eq(aiShots.id, shotId))
+    },
+
+    async ownRecordings(
+      workspaceId: string,
+      exceptProjectId: string,
+      limit: number
+    ): Promise<OwnRecording[]> {
+      const rows = await db
+        .select({
+          projectId: projects.id,
+          name: projects.name,
+          source: assets,
+          segments: transcripts.segments,
+        })
+        .from(projects)
+        .innerJoin(
+          assets,
+          and(
+            eq(assets.id, projects.sourceAssetId),
+            eq(assets.projectId, projects.id)
+          )
+        )
+        .innerJoin(transcripts, eq(transcripts.projectId, projects.id))
+        .where(
+          and(
+            eq(projects.workspaceId, workspaceId),
+            eq(projects.kind, "stream"),
+            inArray(projects.status, FINISHED),
+            ne(projects.id, exceptProjectId)
+          )
+        )
+        .orderBy(desc(projects.createdAt))
+        .limit(limit)
+      if (rows.length === 0) return []
+      const proxies = await db
+        .select()
+        .from(assets)
+        .where(
+          and(
+            inArray(
+              assets.projectId,
+              rows.map((row) => row.projectId)
+            ),
+            eq(assets.kind, "proxy")
+          )
+        )
+        .orderBy(desc(assets.createdAt))
+      return rows.map((row) => ({
+        ...row,
+        proxy: proxies.find((p) => p.projectId === row.projectId) ?? null,
+      }))
     },
 
     async assetIdsInUse(projectId: string): Promise<Set<string>> {
