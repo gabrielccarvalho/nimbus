@@ -9,8 +9,8 @@ import {
 } from "@/features/ai/actions"
 import type { AiProjectPage } from "@/features/ai/queries"
 import type { Scene } from "@/features/ai/schema"
+import type { SourcingDetail } from "@/features/pipeline/detail"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
-import { SOURCING_STUB_MESSAGE } from "@/features/pipeline/steps/source"
 
 import { ScriptEditor } from "./script-editor"
 
@@ -396,16 +396,52 @@ describe("ScriptEditor", () => {
     expect(screen.getByText("Voicing scene 4 of 12")).toBeInTheDocument()
   })
 
+  it("says where footage is being looked for", () => {
+    const sourcing = (detail: SourcingDetail) =>
+      page("sourcing", {
+        jobs: [
+          {
+            id: "j1",
+            type: "source",
+            status: "running",
+            progress: 70,
+            attempts: 1,
+            error: null,
+            clipId: null,
+            startedAt: new Date().toISOString(),
+            finishedAt: null,
+            detail,
+          },
+        ],
+      })
+    const { rerender } = render(
+      <ScriptEditor
+        data={sourcing({ kind: "source", phase: "stock", done: 3, total: 12 })}
+      />
+    )
+    expect(
+      screen.getByText("Searching stock footage · 3 of 12")
+    ).toBeInTheDocument()
+    rerender(
+      <ScriptEditor
+        data={sourcing({ kind: "source", phase: "saving", done: 0, total: 0 })}
+      />
+    )
+    expect(screen.getByText("Saving the footage")).toBeInTheDocument()
+  })
+
   it("shows why finding footage failed, with Retry, above the scenes", () => {
     render(
       <ScriptEditor
         data={page("failed", {
           failedStep: "sourcing",
-          error: SOURCING_STUB_MESSAGE,
+          error: "The narration is missing for this script",
         })}
       />
     )
-    expect(screen.getByText(SOURCING_STUB_MESSAGE)).toBeInTheDocument()
+    expect(
+      screen.getByText("The narration is missing for this script")
+    ).toBeInTheDocument()
     expect(screen.getByRole("button", { name: "Retry" })).toBeInTheDocument()
     expect(screen.getAllByLabelText("Narration")[0]).toHaveAttribute("readonly")
   })

@@ -1,0 +1,363 @@
+import "server-only"
+
+import { withTransaction, type Db } from "@/lib/db"
+import { AppError } from "@/lib/errors"
+import { logger } from "@/lib/logger"
+import { getStorage } from "@/lib/storage"
+
+import type { AiVoiceover } from "../ai/repository"
+import type { Scene } from "../ai/schema"
+import type { AiProject } from "../ai/service"
+import { jobQueue } from "../jobs/queue"
+import type { SourcingDetail } from "../pipeline/detail"
+import { completeStep, throwIfAborted } from "../pipeline/steps/common"
+import { assetRepository } from "../projects/repository"
+import { createBudget } from "./budget"
+import { FOOTAGE } from "./config"
+import type { ImageGenerator } from "./images"
+import { imagesSource } from "./images-source"
+import type { ShotJudge } from "./judge"
+import { removeStaged, stageTitleCard, type StagedAsset } from "./media"
+import {
+  assignShots,
+  shotSlots,
+  type Assignment,
+  type Match,
+  type Pick,
+} from "./plan"
+import { footageRepository, type NewShot } from "./repository"
+import type { FootageTier, ShotPick } from "./schema"
+import type { FetchedWindow, FootageSource } from "./sources"
+
+export type { SourcingDetail }
+
+export type Sourced = {
+  assets: StagedAsset[]
+  shots: NewShot[]
+  byTier: Record<FootageTier | "card", number>
+  visionCalls: number
+}
+
+const FETCH_ROUNDS = 3
+
+const PROGRESS: Record<
+  Exclude<SourcingDetail["phase"], "saving">,
+  [number, number]
+> = {
+  own: [5, 30],
+  youtube: [30, 60],
+  stock: [60, 70],
+  stills: [80, 95],
+}
+const FETCHING: [number, number] = [70, 80]
+export const SAVING_PROGRESS = 95
+
+const between = ([from, to]: [number, number], done: number, total: number) =>
+  from + ((to - from) * done) / Math.max(total, 1)
+
+const pickId = (pick: Pick) => `${pick.matchKey}@${pick.startMs}-${pick.endMs}`
+
+function providerProblem(error: unknown): error is AppError {
+  return error instanceof AppError && error.code !== "CANCELLED"
+}
+
+export async function sourceFootage(input: {
+  project: AiProject
+  scenes: readonly Scene[]
+  voiceover: AiVoiceover
+  sources: readonly FootageSource[]
+  images: ImageGenerator | null
+  judge: ShotJudge | null
+  scratch: string
+  signal: AbortSignal
+  report: (detail: SourcingDetail, progress: number) => void
+}): Promise<Sourced> {
+  const { project, voiceover, judge, scratch, signal } = input
+  const voiced = new Set(voiceover.scenes.map((scene) => scene.sceneId))
+  const scenes = input.scenes.filter((scene) => voiced.has(scene.id))
+  const byId = new Map(scenes.map((scene) => [scene.id, scene]))
+  const slots = shotSlots(voiceover.scenes, voiceover.durationMs).filter(
+    (slot) => byId.has(slot.sceneId)
+  )
+  const vision = createBudget(FOOTAGE.visionCalls)
+  const staged = new Map<string, StagedAsset>()
+  let last = 0
+  const report = (detail: SourcingDetail, progress: number) => {
+    last = Math.max(last, progress)
+    input.report(detail, last)
+  }
+
+  try {
+    const matches: Match[] = []
+    const owners = new Map<string, FootageSource>()
+    for (const source of input.sources) {
+      const range = PROGRESS[source.id]
+      report({ kind: "source", phase: source.id, done: 0, total: 0 }, range[0])
+      try {
+        const found = await source.matches({
+          project,
+          scenes,
+          scratch,
+          signal,
+          judge,
+          vision,
+          onProgress(done, total) {
+            report(
+              { kind: "source", phase: source.id, done, total },
+              between(range, done, total)
+            )
+          },
+        })
+        for (const match of found.matches) {
+          if (!owners.has(match.key)) owners.set(match.key, source)
+          matches.push(match)
+        }
+      } catch (error) {
+        if (!providerProblem(error)) throw error
+        logger.warn(
+          { code: error.code, message: error.message, source: source.id },
+          "couldn't search a footage source, skipping it"
+        )
+      }
+    }
+
+    const fetched = new Map<string, FetchedWindow | null>()
+    let fetchDone = 0
+    let fetchTotal = 0
+    async function fetchPicks(picks: readonly Pick[]) {
+      const groups = new Map<string, Pick[]>()
+      for (const pick of picks) {
+        if (fetched.has(pickId(pick))) continue
+        const group = groups.get(pick.matchKey) ?? []
+        if (!group.some((other) => pickId(other) === pickId(pick))) {
+          group.push(pick)
+        }
+        groups.set(pick.matchKey, group)
+      }
+      fetchTotal += groups.size
+      const failed = new Set<string>()
+      for (const [key, group] of groups) {
+        const match = matches.find((candidate) => candidate.key === key)!
+        const windows = await owners.get(key)!.fetch({
+          match,
+          windows: group.map(({ startMs, endMs }) => ({ startMs, endMs })),
+          projectId: project.id,
+          scratch,
+          signal,
+        })
+        group.forEach((pick, i) => {
+          const window = windows?.[i] ?? null
+          if (window) staged.set(window.asset.id, window.asset)
+          fetched.set(pickId(pick), window)
+        })
+        if (!windows) failed.add(key)
+        fetchDone++
+        report(
+          {
+            kind: "source",
+            phase: "stock",
+            done: fetchDone,
+            total: fetchTotal,
+          },
+          between(FETCHING, fetchDone, fetchTotal)
+        )
+      }
+      return failed
+    }
+
+    const excluded = new Set<string>()
+    const assign = () =>
+      assignShots({ slots, matches, totalMs: voiceover.durationMs, excluded })
+    let assignments: Assignment[] = assign()
+    for (let round = 1; ; round++) {
+      const failed = await fetchPicks(
+        assignments.flatMap((assignment) =>
+          assignment.chosen ? [assignment.chosen] : []
+        )
+      )
+      if (failed.size === 0 || round === FETCH_ROUNDS) break
+      for (const key of failed) excluded.add(key)
+      assignments = assign()
+    }
+    const windowOf = (pick: Pick | null) =>
+      pick ? (fetched.get(pickId(pick)) ?? null) : null
+    await fetchPicks(
+      assignments.flatMap((assignment) =>
+        windowOf(assignment.chosen) ? assignment.alternatives : []
+      )
+    )
+
+    const toPick = (pick: Pick, window: FetchedWindow): ShotPick => ({
+      assetId: window.asset.id,
+      startMs: pick.startMs - window.offsetMs,
+      endMs: pick.endMs - window.offsetMs,
+    })
+    const picked = new Map<
+      number,
+      { chosen: ShotPick; alternatives: ShotPick[] }
+    >()
+    assignments.forEach((assignment, i) => {
+      const window = windowOf(assignment.chosen)
+      if (!assignment.chosen || !window) return
+      picked.set(i, {
+        chosen: toPick(assignment.chosen, window),
+        alternatives: assignment.alternatives.flatMap((pick) => {
+          const alternative = windowOf(pick)
+          return alternative ? [toPick(pick, alternative)] : []
+        }),
+      })
+    })
+
+    const empty = scenes.filter((scene) =>
+      slots.some((slot, i) => slot.sceneId === scene.id && !picked.has(i))
+    )
+    report(
+      { kind: "source", phase: "stills", done: 0, total: empty.length },
+      PROGRESS.stills[0]
+    )
+    const stills = input.images ? imagesSource(input.images) : null
+    const stillMatches = stills
+      ? (
+          await stills.matches({
+            project,
+            scenes: empty,
+            scratch,
+            signal,
+            judge,
+            vision,
+            onProgress() {},
+          })
+        ).matches
+      : []
+    for (const [done, scene] of empty.entries()) {
+      const sceneSlots = slots.flatMap((slot, i) =>
+        slot.sceneId === scene.id && !picked.has(i) ? [{ slot, i }] : []
+      )
+      const windows = sceneSlots.map(({ slot }) => ({
+        startMs: 0,
+        endMs: slot.endMs - slot.startMs,
+      }))
+      const match = stillMatches.find((still) => still.sceneId === scene.id)
+      const still =
+        stills && match
+          ? await stills.fetch({
+              match,
+              windows,
+              projectId: project.id,
+              scratch,
+              signal,
+            })
+          : null
+      const asset =
+        still?.[0]?.asset ??
+        (await stageTitleCard({
+          projectId: project.id,
+          text: scene.narration,
+          scratch,
+          signal,
+        }))
+      staged.set(asset.id, asset)
+      sceneSlots.forEach(({ i }, n) =>
+        picked.set(i, {
+          chosen: { assetId: asset.id, ...windows[n]! },
+          alternatives: [],
+        })
+      )
+      report(
+        {
+          kind: "source",
+          phase: "stills",
+          done: done + 1,
+          total: empty.length,
+        },
+        between(PROGRESS.stills, done + 1, empty.length)
+      )
+    }
+    throwIfAborted(signal)
+
+    const shots: NewShot[] = slots.map((slot, i) => ({
+      ...slot,
+      ...picked.get(i)!,
+      youtubePending: false,
+    }))
+    const used = new Set(
+      shots.flatMap((shot) =>
+        [shot.chosen, ...shot.alternatives].map((pick) => pick.assetId)
+      )
+    )
+    const unused = [...staged.values()].filter((asset) => !used.has(asset.id))
+    await removeStaged(unused)
+    const byTier: Sourced["byTier"] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, card: 0 }
+    for (const shot of shots) {
+      const { origin } = staged.get(shot.chosen.assetId)!
+      byTier[origin.licence === "title_card" ? "card" : origin.tier]++
+    }
+    return {
+      assets: [...staged.values()].filter((asset) => used.has(asset.id)),
+      shots,
+      byTier,
+      visionCalls: vision.used,
+    }
+  } catch (error) {
+    await removeStaged([...staged.values()])
+    throw error
+  }
+}
+
+export async function saveFootage(
+  db: Db,
+  {
+    jobId,
+    project,
+    scriptId,
+    sourced,
+  }: {
+    jobId: string
+    project: AiProject
+    scriptId: string
+    sourced: Sourced
+  }
+): Promise<void> {
+  let replaced: string[]
+  try {
+    replaced = await withTransaction(db, async (tx) => {
+      if (!(await jobQueue(tx).lockRunning(jobId))) {
+        throw new AppError("CANCELLED", "Job was cancelled")
+      }
+      const assets = assetRepository(tx)
+      for (const asset of sourced.assets) {
+        await assets.create({ ...asset, projectId: project.id })
+      }
+      const footage = footageRepository(tx)
+      await footage.replaceShots(project.id, scriptId, sourced.shots)
+      const inUse = await footage.assetIdsInUse(project.id)
+      const stale = (await assets.listForProject(project.id)).filter(
+        (asset) =>
+          (asset.kind === "footage" || asset.kind === "still") &&
+          !inUse.has(asset.id)
+      )
+      for (const asset of stale) await assets.delete(asset.id)
+      await completeStep(tx, project.id, "composing", "compose")
+      return stale.map((asset) => asset.storageKey)
+    })
+  } catch (error) {
+    await removeStaged(sourced.assets)
+    throw error
+  }
+
+  const storage = getStorage()
+  await Promise.all(
+    replaced.map((key) =>
+      storage.remove(key).catch((error: unknown) =>
+        logger.warn(
+          {
+            projectId: project.id,
+            key,
+            message: error instanceof Error ? error.message : String(error),
+          },
+          "couldn't remove replaced footage"
+        )
+      )
+    )
+  )
+}

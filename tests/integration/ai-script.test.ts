@@ -23,7 +23,11 @@ import {
   startAiVideo,
 } from "@/features/ai/service"
 import { jobQueue } from "@/features/jobs/queue"
-import { onJobFinalFailure } from "@/features/pipeline/handlers"
+import type { JobHandler } from "@/features/jobs/worker-loop"
+import {
+  onJobFinalFailure,
+  pipelineHandlers,
+} from "@/features/pipeline/handlers"
 import { projectRepository } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
@@ -121,6 +125,11 @@ function failVoicing() {
     new AppError("EXTERNAL", VOICE_DOWN, { retryable: false })
   )
 }
+
+const failSource: JobHandler = async () => {
+  throw new AppError("EXTERNAL", "Footage failed", { retryable: false })
+}
+const failingSourcing = { ...pipelineHandlers, source: failSource }
 
 const status = async () =>
   (await projectRepository(db).getOrThrow(projectId)).status
@@ -414,7 +423,7 @@ describe("AI video script", () => {
   it("charges again when sourcing is retried", async () => {
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
-    await runJobs(db, ["voice", "source"])
+    await runJobs(db, ["voice", "source"], failingSourcing)
     expect(await status()).toBe("failed")
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
     await retryProject(db, projectId)
@@ -430,7 +439,7 @@ describe("AI video script", () => {
   it("retries sourcing without voicing on the server", async () => {
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
-    await runJobs(db, ["voice", "source"])
+    await runJobs(db, ["voice", "source"], failingSourcing)
     process.env.VOICE_SYNTH = "elevenlabs"
     delete process.env.ELEVENLABS_API_KEY
     resetEnvCache()
@@ -500,19 +509,18 @@ describe("AI video script", () => {
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
   })
 
-  it("fails sourcing at once and gives the AI video back", async () => {
+  it("gives the AI video back when sourcing fails and keeps the script locked", async () => {
     const written = await writeScript()
     const { version } = written
     await startAiVideo(db, projectId, version)
     await db.delete(jobs).where(eq(jobs.projectId, projectId))
     await projectRepository(db).transition(projectId, "sourcing")
     await jobQueue(db).enqueue({ type: "source", projectId })
-    await runJobs(db, ["source"])
+    await runJobs(db, ["source"], failingSourcing)
     expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
       status: "failed",
       failedStep: "sourcing",
-      error:
-        "Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted.",
+      error: "Footage failed",
     })
     expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
     await expect(

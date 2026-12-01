@@ -286,7 +286,17 @@ Its final failure (`AI_DRAFT_JOB_TYPES` in `onJobFinalFailure`) refunds the AI v
 
 ## 18. source (`sourcing`, AI videos)
 
-Voicing moves the project to `sourcing` and enqueues `source`. Finding footage is step 4 of the spec: until then the handler (`features/pipeline/steps/source.ts`, ADR-0105) fails at once, without a retry, with `SOURCING_STUB_MESSAGE` ("Finding footage isn't built yet. Your voiceover is saved and this AI video wasn't counted."). `sourcing` is in `AI_DRAFT_STEPS`, so its final failure refunds the AI video in the transaction that marks the project failed, as for `voice`; a retry of `sourcing` checks and charges again the same way. The voiceover stays on the failed project. Stall timeout 5 min.
+Voicing moves the project to `sourcing` and enqueues `source` (`features/pipeline/steps/source.ts`, ADR-0110).
+
+1. The latest script must be approved ("Press Go on the script first") and voiced: `voiceoverFor(projectId, script.id)`, or the step fails without a retry with "The narration is missing for this script". Sources are created per run, so their caches never cross runs or workspaces: `ownMediaSource(db)`, then `stockSource` when a `StockLibrary` is configured (YouTube's tiers 2–3 join between them in step 4b). The judge (`getShotJudge`) and image generator (`getImageGenerator`) are null without their keys.
+2. `sourceFootage` cuts the voiceover's scene timeline into slots (`shotSlots`); only scenes the voiceover has are sourced. One vision budget (`FOOTAGE.visionCalls`, 40) is shared by the tiers. Each source's `matches` runs in tier order and reports its phase; an `AppError` other than `CANCELLED` is logged and that source contributes nothing.
+3. Up to 3 rounds: `assignShots` picks each slot's chosen match and up to 2 alternatives, then every chosen pick is fetched, sequentially and grouped by match (one `fetch` per match with all its windows). A fetch that resolves null adds the match to the excluded set and the round repeats; picks already fetched are reused. After the last round, the alternatives of the slots that have footage are fetched once; one that fails is dropped.
+4. Slots still empty get one still per scene, shared by its slots (pick `0..slotLen`), from `imagesSource` (prompt `stillPrompt({ topic, visual })`, origin tier 5 `generated` with the prompt, at most `FOOTAGE.stills`). A refused or failed still, or no generator, gives `stageTitleCard(scene.narration)` (origin `title_card`).
+5. Picks are mapped to the staged file's time (`startMs - offsetMs`). Files staged for picks that lost their slot in a later round are removed. Progress: own 5–30, YouTube 30–60, stock 60–80 (fetching 70–80), stills 80–95, saving 95, with the detail `{ kind: "source", phase, done, total }`.
+6. On any throw, everything staged so far is removed and the error rethrown.
+7. `saveFootage` runs one transaction: the job must still be running (`lockRunning`, else `CANCELLED`), every staged asset is created with its origin, `replaceShots` writes the shots, footage and still assets no shot uses (`assetIdsInUse`) are deleted, and the project moves to `composing` and enqueues `compose`. If the transaction throws, every staged file is removed. After the commit the replaced assets' files are removed, logging a failure instead of failing the step.
+
+The step logs the shots by tier, the stock files and stills used and the vision calls. `sourcing` is in `AI_DRAFT_STEPS`, so its final failure refunds the AI video in the transaction that marks the project failed; a retry charges again and sources everything again, without voicing. Stall timeout 15 min: progress comes after every judged sheet, search, fetch and still.
 
 ## 19. compose (`composing`, AI videos)
 

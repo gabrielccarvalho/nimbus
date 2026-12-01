@@ -231,6 +231,48 @@ interface VoiceSynth {
     signal?: AbortSignal
   }): Promise<{ pcm: Buffer; alignment: CharAlignment | null }> // s16le mono at VOICE_SAMPLE_RATE
 }
+
+// features/footage: an AI video's footage, one tier per source (ADR-0110)
+interface FootageSource {
+  readonly id: "own" | "youtube" | "stock" | "stills" // created per run
+  matches(input: MatchInput): Promise<{ matches: Match[]; skipped: boolean }>
+  fetch(input: {
+    match: Match
+    windows: readonly { startMs: number; endMs: number }[]
+    projectId: string
+    scratch: string
+    signal: AbortSignal
+  }): Promise<FetchedWindow[] | null> // null: drop the candidate, try the next
+}
+
+interface StockLibrary {
+  readonly id: "pexels" | "fake" // STOCK_FOOTAGE
+  videos(query: string, signal?: AbortSignal): Promise<StockVideo[]>
+  photos(query: string, signal?: AbortSignal): Promise<StockPhoto[]>
+  download(
+    fileUrl: string,
+    file: string,
+    kind: "video" | "image",
+    signal?: AbortSignal
+  ): Promise<void>
+}
+
+interface ImageGenerator {
+  readonly id: "openai" | "fake" // IMAGE_GENERATOR
+  generate(prompt: string, signal?: AbortSignal): Promise<Buffer>
+}
+
+interface ShotJudge {
+  readonly id: "anthropic" | "fake" // SHOT_JUDGE
+  judge(
+    input: {
+      title: string
+      sheet: ContactSheet
+      scenes: readonly JudgeScene[]
+    },
+    signal?: AbortSignal
+  ): Promise<JudgeMatch[]> // a frame range and a score per scene
+}
 ```
 
 `ProcessRunner` wraps `child_process.spawn` for ffmpeg/ffprobe/yt-dlp with timeout, abort and stderr-tail capture. Pure builders (`features/render/filtergraph.ts`, `features/captions/ass.ts`) produce argument arrays and file contents; only the runner touches processes.
@@ -242,7 +284,7 @@ interface VoiceSynth {
 - The job queue claims work with `SELECT … FOR UPDATE SKIP LOCKED` inside a transaction, so any number of workers can lease without double-claiming.
 - Repositories (`features/*/repository.ts`) are the only modules that issue queries, apart from the sweep step's three key lookups.
 - Files live under `DATA_DIR` or in the bucket with the same keys, like `projects/<projectId>/source.mp4`, `projects/<projectId>/renders/<clipId>-<stamp>.mp4`, `projects/<projectId>/media/voiceover-<stamp>.m4a`. The DB stores keys, never absolute paths, so `pnpm storage:push` can move a local install to S3 without touching rows.
-- An AI video keeps one row per project in `ai_research` and `ai_voiceovers` (the voiceover asset, its script, voice, characters voiced and scene timeline), and a versioned row per script in `ai_scripts`. Its voiceover's words go in `transcripts` like a recording's, so captions read one table.
+- An AI video keeps one row per project in `ai_research` and `ai_voiceovers` (the voiceover asset, its script, voice, characters voiced and scene timeline), and a versioned row per script in `ai_scripts`. Its footage is one `ai_shots` row per shot slot (the chosen pick and alternatives, each an asset and a range in it), and every `footage` or `still` asset records where it came from in `assets.origin`. Its voiceover's words go in `transcripts` like a recording's, so captions read one table.
 
 ## Realtime
 

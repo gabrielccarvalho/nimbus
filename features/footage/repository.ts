@@ -109,7 +109,7 @@ export function footageRepository(db: Db) {
             ne(projects.id, exceptProjectId)
           )
         )
-        .orderBy(desc(projects.createdAt))
+        .orderBy(desc(projects.createdAt), desc(projects.id))
         .limit(limit)
       if (rows.length === 0) return []
       const proxies = await db

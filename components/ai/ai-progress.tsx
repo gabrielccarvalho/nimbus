@@ -18,7 +18,11 @@ import {
 } from "@/components/projects/pipeline-stepper"
 import { Button } from "@/components/ui/button"
 import { backToAnglesAction } from "@/features/ai/actions"
-import type { ResearchDetail, VoiceDetail } from "@/features/pipeline/detail"
+import type {
+  ResearchDetail,
+  SourcingDetail,
+  VoiceDetail,
+} from "@/features/pipeline/detail"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import {
   AI_PIPELINE_STEPS,
@@ -38,8 +42,14 @@ import { aiVideo } from "./messages"
 
 type Messages = (typeof aiVideo)["en-US"]["progress"]
 
-function phaseText(detail: ResearchDetail | VoiceDetail, t: Messages) {
+type Detail = ResearchDetail | VoiceDetail | SourcingDetail
+
+function phaseText(detail: Detail, t: Messages) {
   if (detail.kind === "voice") return t.voicing(detail.done, detail.total)
+  if (detail.kind === "source") {
+    const count = detail.total ? t.count(detail.done, detail.total) : ""
+    return `${t.sourcing[detail.phase]}${count}`
+  }
   if (detail.phase === "searching")
     return t.searching(detail.done, detail.total)
   return t[detail.phase]
@@ -62,7 +72,12 @@ export function AiProgress({
   const states = stepStates(snapshot.status, snapshot.failedStep, steps)
   const detail = snapshot.jobs
     .map((job) => (job.status === "running" ? job.detail : null))
-    .find((detail) => detail?.kind === "research" || detail?.kind === "voice")
+    .find(
+      (detail): detail is Detail =>
+        detail?.kind === "research" ||
+        detail?.kind === "voice" ||
+        detail?.kind === "source"
+    )
 
   const cancel = () =>
     startTransition(async () => {
@@ -94,12 +109,11 @@ export function AiProgress({
           <PipelineStep key={step.id} state={state}>
             <PipelineStepContent>
               <PipelineStepLabel>{t.steps[step.id]}</PipelineStepLabel>
-              {state === "current" &&
-                (detail?.kind === "research" || detail?.kind === "voice") && (
-                  <PipelineStepDescription>
-                    {phaseText(detail, t)}
-                  </PipelineStepDescription>
-                )}
+              {state === "current" && detail && (
+                <PipelineStepDescription>
+                  {phaseText(detail, t)}
+                </PipelineStepDescription>
+              )}
               {state === "current" && snapshot.status === "cancelled" && (
                 <PipelineStepDescription>{t.cancelled}</PipelineStepDescription>
               )}

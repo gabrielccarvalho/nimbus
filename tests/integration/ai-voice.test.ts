@@ -239,14 +239,11 @@ describe("AI video voice", () => {
     expect(await status()).toBe("sourcing")
   })
 
-  it("moves on to the footage stub, which gives the AI video back and keeps the narration", async () => {
+  it("moves on to finding footage and keeps the narration", async () => {
     const { id: scriptId } = await go()
     await runJobs(db, ["voice", "source"])
-    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
-      status: "failed",
-      failedStep: "sourcing",
-    })
-    expect(await aiVideosThisMonth(db, workspaceId)).toBe(0)
+    expect(await status()).toBe("composing")
+    expect(await aiVideosThisMonth(db, workspaceId)).toBe(1)
     expect(
       await aiRepository(db).voiceoverFor(projectId, scriptId)
     ).toBeDefined()
@@ -299,7 +296,7 @@ describe("AI video voice", () => {
 
   it("replaces the narration when a new script is voiced", async () => {
     const { id: firstId } = await go()
-    await runJobs(db, ["voice", "source"])
+    await runJobs(db, ["voice", "source", "compose"])
     const first = (await aiRepository(db).voiceoverFor(projectId, firstId))!
     const firstKey = (await assetRepository(db).get(first.assetId))!.storageKey
     await backToAngles(db, projectId)
@@ -398,8 +395,8 @@ describe("AI video voice", () => {
 
   it("refuses a sourcing retry whose narration is missing", async () => {
     await voiceToSourcing()
-    await runJobs(db, ["source"])
     await db.delete(aiVoiceovers).where(eq(aiVoiceovers.projectId, projectId))
+    await runJobs(db, ["source"])
     await expect(retryProject(db, projectId)).rejects.toMatchObject({
       code: "CONFLICT",
       message: "The narration is missing for this script",

@@ -57,9 +57,11 @@ test("researches, scripts and voices an AI video", async ({ page }) => {
   await page.getByRole("button", { name: /^Go/ }).click()
 
   await expect(
-    page.locator("main").getByText("Finding footage failed")
-  ).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByText(/Finding footage isn't built yet/)).toBeVisible()
+    page.locator("main").getByText("Assembling the video failed")
+  ).toBeVisible({ timeout: 120_000 })
+  await expect(
+    page.getByText(/Assembling the video isn't built yet/)
+  ).toBeVisible()
   await page.reload()
   await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT)
   await expect(voice).toBeDisabled()

@@ -16,8 +16,10 @@ import {
 } from "@/features/ai/service"
 import { createBudget } from "@/features/footage/budget"
 import { FakeShotJudge } from "@/features/footage/fake-judge"
+import { FakeStockLibrary } from "@/features/footage/fake-stock"
 import type { ShotJudge } from "@/features/footage/judge"
 import { ownMediaSource } from "@/features/footage/own-source"
+import { shotSlots } from "@/features/footage/plan"
 import { footageRepository } from "@/features/footage/repository"
 import type { ShotPick } from "@/features/footage/schema"
 import type { MatchInput } from "@/features/footage/sources"
@@ -28,11 +30,13 @@ import {
 } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import type { ProjectKind, ProjectStatus } from "@/features/projects/schema"
-import { retryProject } from "@/features/projects/service"
+import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
 import { transcriptRepository } from "@/features/transcription/repository"
+import { FakeVoiceSynth } from "@/features/voice/fake"
 import type { Db } from "@/lib/db"
-import { account, jobs, projects, user } from "@/lib/db/schema"
+import { account, aiVoiceovers, jobs, projects, user } from "@/lib/db/schema"
+import { resetEnvCache } from "@/lib/env"
 import { AppError } from "@/lib/errors"
 import { getStorage, storageKeys } from "@/lib/storage"
 
@@ -461,5 +465,166 @@ describe("tier 1, the workspace's own recordings", () => {
     await expect(
       ownMediaSource(db).matches(await input({ judge: cancelled }))
     ).rejects.toMatchObject({ code: "CANCELLED" })
+  })
+})
+
+describe("sourcing an AI video", () => {
+  function useEnv(vars: Record<string, string | undefined>) {
+    for (const [key, value] of Object.entries(vars)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+    resetEnvCache()
+  }
+
+  async function goAndVoice(topic?: string) {
+    if (topic) {
+      const project = await aiProjectOrThrow(db, projectId)
+      await db
+        .update(projects)
+        .set({ brief: { ...project.brief, topic } })
+        .where(eq(projects.id, projectId))
+    }
+    await chooseAngle(db, projectId, 0)
+    await runJobs(db, ["write_script"])
+    const script = (await aiRepository(db).latestScript(projectId))!
+    await startAiVideo(db, projectId, script.version)
+    await runJobs(db, ["voice"])
+    return script
+  }
+
+  const licenceOf = async (shots: { chosen: ShotPick }[]) => {
+    const assets = await assetRepository(db).listForProject(projectId)
+    return shots.map(
+      (shot) =>
+        assets.find((a) => a.id === shot.chosen.assetId)!.origin!.licence
+    )
+  }
+
+  const mediaFiles = async () =>
+    (await getStorage().list(`projects/${projectId}/media`)).filter(
+      (key) => !key.includes("voiceover")
+    )
+
+  it("fills every slot from stock, stills and title cards, then holds at composing", async () => {
+    useEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const { id: scriptId } = await goAndVoice()
+    await runJobs(db, ["source", "compose"])
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "composing",
+    })
+    const voiced = (await aiRepository(db).voiceoverFor(projectId, scriptId))!
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    expect(shots).toHaveLength(
+      shotSlots(voiced.scenes, voiced.durationMs).length
+    )
+    const assets = new Map(
+      (await assetRepository(db).listForProject(projectId)).map((a) => [
+        a.id,
+        a,
+      ])
+    )
+    const licences = await licenceOf(shots)
+    expect(licences).toContain("pexels")
+    expect(licences).toContain("generated")
+    for (const shot of shots) {
+      const asset = assets.get(shot.chosen.assetId)!
+      expect(asset.kind === "footage" || asset.kind === "still").toBe(true)
+      expect(shot.chosen.endMs - shot.chosen.startMs).toBe(
+        shot.endMs - shot.startMs
+      )
+      for (const alt of shot.alternatives)
+        expect(assets.has(alt.assetId)).toBe(true)
+    }
+    const footage = [...assets.values()].filter((a) => a.kind === "footage")
+    expect(footage[0]).toMatchObject({ mime: "video/mp4" })
+    expect(footage[0]!.audioTracks?.length).toBeGreaterThan(0)
+    expect((await mediaFiles()).sort()).toEqual(
+      [...assets.values()]
+        .filter((a) => a.kind !== "voiceover")
+        .map((a) => a.storageKey)
+        .sort()
+    )
+    expect(await aiVideosThisMonth()).toBe(0)
+  })
+
+  it("ends in title cards when there is no stock and every still fails", async () => {
+    useEnv({ STOCK_FOOTAGE: "pexels", PEXELS_API_KEY: undefined })
+    const { id: scriptId } = await goAndVoice("fail")
+    await runJobs(db, ["source"])
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    expect(new Set(await licenceOf(shots))).toEqual(new Set(["title_card"]))
+    expect(await status()).toBe("composing")
+    expect(await aiVideosThisMonth()).toBe(1)
+  })
+
+  it("saves nothing and removes its files when cancelled while fetching", async () => {
+    useEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const { id: scriptId } = await goAndVoice()
+    const download = FakeStockLibrary.prototype.download
+    vi.spyOn(FakeStockLibrary.prototype, "download").mockImplementationOnce(
+      async function (this: FakeStockLibrary, ...args) {
+        await cancelProject(db, projectId)
+        return download.apply(this, args)
+      }
+    )
+    await runJobs(db, ["source"])
+    expect(await status()).toBe("awaiting_script")
+    expect(await footageRepository(db).shotsFor(projectId, scriptId)).toEqual(
+      []
+    )
+    expect(
+      (await assetRepository(db).listForProject(projectId)).map((a) => a.kind)
+    ).toEqual(["voiceover"])
+    expect(await mediaFiles()).toEqual([])
+    expect(await aiVideosThisMonth()).toBe(1)
+  })
+
+  it("sourcing again replaces the footage and doesn't voice again", async () => {
+    useEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const script = await goAndVoice()
+    await runJobs(db, ["source"])
+    const first = await footageRepository(db).shotsFor(projectId, script.id)
+    const firstFiles = await mediaFiles()
+    await cancelProject(db, projectId)
+    const synth = vi.spyOn(FakeVoiceSynth.prototype, "synthesize")
+    await startAiVideo(db, projectId, script.version)
+    await runJobs(db, ["voice", "source"])
+    expect(synth).not.toHaveBeenCalled()
+    expect(await status()).toBe("composing")
+    const second = await footageRepository(db).shotsFor(projectId, script.id)
+    expect(second).toHaveLength(first.length)
+    expect(second.map((shot) => shot.id)).not.toContain(first[0]!.id)
+    const files = await mediaFiles()
+    expect(files.filter((key) => firstFiles.includes(key))).toEqual([])
+    const assets = await assetRepository(db).listForProject(projectId)
+    expect(
+      assets.filter((a) => a.kind === "footage" || a.kind === "still")
+    ).toHaveLength(files.length)
+    expect(await footageRepository(db).assetIdsInUse(projectId)).toEqual(
+      new Set(
+        assets
+          .filter((a) => a.kind === "footage" || a.kind === "still")
+          .map((a) => a.id)
+      )
+    )
+  })
+
+  it("fails without a retry when the latest script has no narration", async () => {
+    await goAndVoice()
+    await db.delete(aiVoiceovers).where(eq(aiVoiceovers.projectId, projectId))
+    await runJobs(db, ["source"])
+    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
+      status: "failed",
+      failedStep: "sourcing",
+      error: "The narration is missing for this script",
+    })
+    const [source] = await db
+      .select()
+      .from(jobs)
+      .where(and(eq(jobs.projectId, projectId), eq(jobs.type, "source")))
+    expect(source).toMatchObject({ status: "failed", attempts: 1 })
+    expect(await aiVideosThisMonth()).toBe(0)
   })
 })

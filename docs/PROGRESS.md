@@ -623,7 +623,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Voice the approved script into a narration with word timings
 - [x] Pick the voice and hear the narration on the script page
 - [x] End to end: pick a voice, Go, the narration plays in the dock, footage fails and the video is refunded
-- [ ] Step 4 replaces the footage stub; until then every Go ends failed and refunded at sourcing, so don't deploy this phase to the hosted app alone
+- [x] Step 4 replaces the footage stub; until then every Go ends failed and refunded at sourcing, so don't deploy this phase to the hosted app alone
 - [ ] Re-voicing one scene (and its 50% cap) lands with the editor's voice lane in step 5
 - [ ] Voice previews before Go, and native voices per language once verified
 - [ ] A first real ElevenLabs run: the Infinity voice ids, `pcm_24000`, the quota error body, the cost per video (B5)
@@ -640,6 +640,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Phase 57: AI video footage, part 1 (ADR-0108 to ADR-0112)
 
+- [x] The source job: each shot slot takes the first tier with a good match, stills then title cards fill the rest, and the video holds at composing (ADR-0110)
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
 
 ### Phase 50: Link previews (ADR-0091)

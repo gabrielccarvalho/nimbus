@@ -1,3 +1,4 @@
+import type { SourcingDetail } from "@/features/pipeline/detail"
 import type { AiPipelineStep } from "@/features/pipeline/state-machine"
 import type { VoiceKey } from "@/features/voice/voices"
 import { defineMessages } from "@/lib/i18n/messages"
@@ -55,6 +56,14 @@ export const aiVideo = defineMessages({
       angles: "Asking Claude for angles",
       voicing: (done: number, total: number) =>
         `Voicing scene ${done} of ${total}`,
+      sourcing: {
+        own: "Searching your videos",
+        youtube: "Searching YouTube",
+        stock: "Searching stock footage",
+        stills: "Generating stills",
+        saving: "Saving the footage",
+      } satisfies Record<SourcingDetail["phase"], string>,
+      count: (done: number, total: number) => ` · ${done} of ${total}`,
       unknownError: "Unknown error",
       retrying: "Retrying",
       cancelled: "Cancelled",
@@ -203,6 +212,14 @@ export const aiVideo = defineMessages({
       angles: "Pedindo ângulos ao Claude",
       voicing: (done: number, total: number) =>
         `Narrando a cena ${done} de ${total}`,
+      sourcing: {
+        own: "Buscando nos seus vídeos",
+        youtube: "Buscando no YouTube",
+        stock: "Buscando em bancos de imagens",
+        stills: "Gerando imagens",
+        saving: "Salvando as imagens",
+      },
+      count: (done: number, total: number) => ` · ${done} de ${total}`,
       unknownError: "Erro desconhecido",
       retrying: "Tentando de novo",
       cancelled: "Cancelado",

@@ -25,6 +25,14 @@ describe("step details", () => {
     expect(estimateRemainingMs(10_000, 100)).toBeNull()
   })
 
+  it("reads the sourcing phase and its count", () => {
+    const detail = { kind: "source", phase: "stock", done: 3, total: 12 }
+    expect(stepDetailSchema.parse(detail)).toEqual(detail)
+    expect(
+      stepDetailSchema.safeParse({ ...detail, phase: "composing" }).success
+    ).toBe(false)
+  })
+
   it("rejects details from another shape", () => {
     expect(stepDetailSchema.safeParse({ kind: "download" }).success).toBe(false)
   })
