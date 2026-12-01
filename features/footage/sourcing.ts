@@ -146,7 +146,16 @@ export async function sourceFootage(input: {
           signal,
         })
         group.forEach((pick, i) => {
-          const window = windows?.[i] ?? null
+          const found = windows?.[i]
+          const window = found
+            ? {
+                ...found,
+                asset: {
+                  ...found.asset,
+                  origin: { ...found.asset.origin, sourceKey: match.sourceKey },
+                },
+              }
+            : null
           if (window) staged.set(window.asset.id, window.asset)
           fetched.set(pickId(pick), window)
         })

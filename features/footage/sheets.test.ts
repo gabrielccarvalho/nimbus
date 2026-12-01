@@ -1,6 +1,31 @@
 import { describe, expect, it } from "vitest"
 
-import { framesToRange, rangeSheetArgs } from "./sheets"
+import type { Storyboard } from "../downloads/downloader"
+import {
+  framesToRange,
+  rangeSheetArgs,
+  storyboardFrames,
+  storyboardSheetArgs,
+} from "./sheets"
+
+const board = ({
+  columns = 5,
+  rows = 5,
+  sheets = [50_000, 50_000],
+}: {
+  columns?: number
+  rows?: number
+  sheets?: number[]
+} = {}): Storyboard => ({
+  width: 160,
+  height: 90,
+  columns,
+  rows,
+  sheets: sheets.map((durationMs, i) => ({
+    url: `https://i.ytimg.com/sb/v/${i}.jpg`,
+    durationMs,
+  })),
+})
 
 describe("rangeSheetArgs", () => {
   it("samples evenly inside the range and tiles 8 across", () => {
@@ -91,5 +116,91 @@ describe("framesToRange", () => {
     expect(framesToRange([500], 0, 0)).toBeNull()
     expect(framesToRange([0, 1_000, 2_000], 0.5, 1)).toBeNull()
     expect(framesToRange([0, 1_000, 2_000], 0, 1.5)).toBeNull()
+  })
+})
+
+describe("storyboardFrames", () => {
+  it("samples storyboard frames evenly across the sheets with their times", () => {
+    expect(
+      storyboardFrames(
+        board({ columns: 5, rows: 5, sheets: [50_000, 50_000] }),
+        4
+      )
+    ).toEqual([
+      { sheet: 0, index: 6, atMs: 12_000 },
+      { sheet: 0, index: 18, atMs: 36_000 },
+      { sheet: 1, index: 6, atMs: 62_000 },
+      { sheet: 1, index: 18, atMs: 86_000 },
+    ])
+  })
+
+  it("counts only the frames a shorter last sheet holds", () => {
+    expect(
+      storyboardFrames(board({ sheets: [50_000, 50_000, 20_000] }), 3)
+    ).toEqual([
+      { sheet: 0, index: 10, atMs: 20_000 },
+      { sheet: 1, index: 5, atMs: 60_000 },
+      { sheet: 2, index: 0, atMs: 100_000 },
+    ])
+  })
+
+  it("takes every frame when there are fewer than asked", () => {
+    const frames = storyboardFrames(
+      board({ columns: 2, rows: 2, sheets: [8_000] }),
+      48
+    )
+    expect(frames.map((frame) => frame.atMs)).toEqual([0, 2_000, 4_000, 6_000])
+  })
+})
+
+describe("storyboardSheetArgs", () => {
+  it("untiles the sheets, keeps the picked frames and tiles them 8 across", () => {
+    expect(
+      storyboardSheetArgs({
+        sheets: ["s0.jpg", "s1.jpg"],
+        storyboard: board(),
+        picks: [
+          { sheet: 0, index: 6 },
+          { sheet: 1, index: 18 },
+        ],
+        output: "o.jpg",
+      }).join(" ")
+    ).toContain(
+      "untile=5x5,select='eq(n\\,6)+eq(n\\,43)',scale=160:90,tile=8x1"
+    )
+  })
+
+  it("reads each sheet as one frame and fits it to a full sheet", () => {
+    expect(
+      storyboardSheetArgs({
+        sheets: ["s0.jpg"],
+        storyboard: board({ sheets: [50_000] }),
+        picks: Array.from({ length: 9 }, (_, index) => ({ sheet: 0, index })),
+        output: "o.jpg",
+      })
+    ).toEqual([
+      "-framerate",
+      "1",
+      "-i",
+      "s0.jpg",
+      "-filter_complex",
+      "[0:v]scale=800:450:force_original_aspect_ratio=decrease,pad=800:450[s0];[s0]concat=n=1:v=1:a=0,untile=5x5,select='eq(n\\,0)+eq(n\\,1)+eq(n\\,2)+eq(n\\,3)+eq(n\\,4)+eq(n\\,5)+eq(n\\,6)+eq(n\\,7)+eq(n\\,8)',scale=160:90,tile=8x2",
+      "-frames:v",
+      "1",
+      "-q:v",
+      "4",
+      "o.jpg",
+    ])
+  })
+
+  it("refuses no picks", () => {
+    expect(() =>
+      storyboardSheetArgs({
+        sheets: ["s0.jpg"],
+        storyboard: board(),
+        picks: [],
+        output: "o.jpg",
+      })
+    ).toThrow()
   })
 })

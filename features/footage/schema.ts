@@ -24,6 +24,8 @@ export const footageOriginSchema = z.object({
   channelUrl: z.url().nullable(),
   // Where the asset starts in its source, for credits and for trimming later.
   sourceStartMs: z.number().int().nonnegative().nullable(),
+  // The plan's source key, so a source's share holds across its links' variants.
+  sourceKey: z.string().min(1).max(200).optional(),
   prompt: z.string().max(1000).optional(),
 })
 export type FootageOrigin = z.infer<typeof footageOriginSchema>

@@ -14,6 +14,7 @@ import {
   saveScript,
   startAiVideo,
 } from "@/features/ai/service"
+import { FakeDownloader } from "@/features/downloads/fake"
 import { createBudget } from "@/features/footage/budget"
 import { FakeShotJudge } from "@/features/footage/fake-judge"
 import { chooseShotAction } from "@/features/footage/actions"
@@ -25,6 +26,7 @@ import { footageRepository } from "@/features/footage/repository"
 import type { ShotPick } from "@/features/footage/schema"
 import { chooseShot } from "@/features/footage/service"
 import type { MatchInput } from "@/features/footage/sources"
+import { youtubeSource } from "@/features/footage/youtube-source"
 import { jobQueue } from "@/features/jobs/queue"
 import {
   assetRepository,
@@ -34,6 +36,7 @@ import { defaultProjectSettings } from "@/features/projects/schema"
 import type { ProjectKind, ProjectStatus } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
+import { relayUnavailable } from "@/features/relay/session"
 import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import type { Db } from "@/lib/db"
@@ -41,6 +44,7 @@ import {
   account,
   aiShots,
   aiVoiceovers,
+  assets as assetsTable,
   jobs,
   projects,
   user,
@@ -477,6 +481,195 @@ describe("tier 1, the workspace's own recordings", () => {
   })
 })
 
+describe("tiers 2 and 3, Creative Commons and official YouTube", () => {
+  const scenes = [scene("a", ["footage"]), scene("b", ["official footage"])]
+
+  class Downloader extends FakeDownloader {
+    listings: string[] = []
+    detailed: string[] = []
+    sections: { videoId: string; startMs: number; endMs: number }[] = []
+
+    constructor(
+      private readonly fail: {
+        listing?: number
+        details?: string
+        license?: string
+        section?: boolean
+      } = {}
+    ) {
+      super(fixtures.wide)
+    }
+
+    override async listing(url: string) {
+      this.listings.push(url)
+      if (this.fail.listing === this.listings.length) throw relayUnavailable()
+      return super.listing(url)
+    }
+
+    override async details(videoId: string) {
+      this.detailed.push(videoId)
+      if (this.fail.details === videoId) throw relayUnavailable()
+      const details = await super.details(videoId)
+      return this.fail.license === videoId
+        ? { ...details, license: null }
+        : details
+    }
+
+    override async downloadSection(
+      section: Parameters<FakeDownloader["downloadSection"]>[0]
+    ) {
+      const { videoId, startMs, endMs } = section
+      this.sections.push({ videoId, startMs, endMs })
+      if (this.fail.section) throw relayUnavailable()
+      return super.downloadSection(section)
+    }
+  }
+
+  it("finds Creative Commons and official matches on storyboards and fetches only those seconds", async () => {
+    const downloader = new Downloader()
+    const source = youtubeSource(downloader, { relayed: false })
+    const vision = createBudget(40)
+    const { matches, skipped } = await source.matches(
+      await input({ scenes, judge: new FakeShotJudge(), vision })
+    )
+    expect(skipped).toBe(false)
+    expect(downloader.listings).toEqual([
+      "https://www.youtube.com/results?search_query=GTA%206%20lore&sp=EgIwAQ%253D%253D",
+      "https://www.youtube.com/results?search_query=footage&sp=EgIwAQ%253D%253D",
+      "https://www.youtube.com/results?search_query=official%20footage&sp=EgIwAQ%253D%253D",
+      "https://www.youtube.com/@RockstarGames/search?query=GTA%206%20lore",
+      "https://www.youtube.com/@RockstarGames/search?query=footage",
+    ])
+    expect(downloader.detailed[0]).toBe("yt-cc-1")
+    expect(vision.used).toBe(5)
+    expect(matches.find((m) => m.key === "yt:yt-cc-1")).toMatchObject({
+      tier: 2,
+      sourceKey: "yt-cc-1",
+      origin: {
+        licence: "cc_by",
+        sourceUrl: "https://www.youtube.com/watch?v=yt-cc-1",
+        title: "Fake footage yt-cc-1",
+        channel: "Fake Creator",
+        channelUrl: "https://www.youtube.com/channel/UC-yt-cc-1",
+      },
+    })
+    expect(matches.find((m) => m.key === "yt:yt-official-1")).toMatchObject({
+      tier: 3,
+      origin: {
+        licence: "official",
+        channel: "Rockstar Games",
+        channelUrl: "https://www.youtube.com/@RockstarGames",
+      },
+    })
+    expect(
+      matches.filter((m) => m.key === "yt:yt-cc-1").map((m) => m.sceneId)
+    ).toEqual(["a", "b"])
+
+    const match = matches.find((m) => m.key === "yt:yt-cc-1")!
+    const fetched = await source.fetch({
+      match,
+      windows: [
+        { startMs: 1_000, endMs: 4_000 },
+        { startMs: 8_000, endMs: 12_000 },
+      ],
+      projectId,
+      scratch: env.scratchDir,
+      signal,
+    })
+    expect(downloader.sections).toEqual([
+      { videoId: "yt-cc-1", startMs: 0, endMs: 6_000 },
+      { videoId: "yt-cc-1", startMs: 6_000, endMs: 14_000 },
+    ])
+    expect(fetched).toHaveLength(2)
+    expect(fetched![1]).toMatchObject({
+      offsetMs: 6_000,
+      asset: {
+        kind: "footage",
+        durationMs: expect.closeTo(8_000, -3) as number,
+        origin: { licence: "cc_by", sourceStartMs: 6_000 },
+      },
+    })
+  })
+
+  it("drops a CC-filtered hit whose own licence isn't Creative Commons", async () => {
+    const downloader = new Downloader({ license: "yt-cc-2" })
+    const vision = createBudget(40)
+    const { matches } = await youtubeSource(downloader, {
+      relayed: false,
+    }).matches(await input({ scenes, vision }))
+    expect(downloader.detailed).toContain("yt-cc-2")
+    expect(matches.some((m) => m.key === "yt:yt-cc-2")).toBe(false)
+    expect(vision.used).toBe(4)
+  })
+
+  it("stops judging when the vision budget runs out", async () => {
+    const vision = createBudget(1)
+    const { matches } = await youtubeSource(new Downloader(), {
+      relayed: false,
+    }).matches(await input({ scenes, vision }))
+    expect(vision.used).toBe(1)
+    expect(new Set(matches.map((m) => m.key))).toEqual(new Set(["yt:yt-cc-1"]))
+  })
+
+  it("skips both tiers when the relay doesn't answer the first search", async () => {
+    const downloader = new Downloader({ listing: 1 })
+    expect(
+      await youtubeSource(downloader, { relayed: true }).matches(
+        await input({ scenes })
+      )
+    ).toEqual({ matches: [], skipped: true })
+    expect(downloader.listings).toHaveLength(1)
+  })
+
+  it("keeps what it judged when the relay goes away later", async () => {
+    const downloader = new Downloader({ details: "yt-cc-2" })
+    const { matches, skipped } = await youtubeSource(downloader, {
+      relayed: true,
+    }).matches(await input({ scenes }))
+    expect(skipped).toBe(true)
+    expect(new Set(matches.map((m) => m.key))).toEqual(new Set(["yt:yt-cc-1"]))
+    expect(downloader.detailed).toEqual(["yt-cc-1", "yt-cc-2"])
+  })
+
+  it("returns no matches without a judge", async () => {
+    const downloader = new Downloader()
+    expect(
+      await youtubeSource(downloader, { relayed: false }).matches(
+        await input({ scenes, judge: null })
+      )
+    ).toEqual({ matches: [], skipped: false })
+    expect(downloader.listings).toEqual([])
+  })
+
+  it("declines a window it can't fetch and seconds it wasn't asked for", async () => {
+    const downloader = new Downloader({ section: true })
+    const source = youtubeSource(downloader, { relayed: true })
+    const { matches } = await source.matches(await input({ scenes }))
+    const match = matches.find((m) => m.key === "yt:yt-cc-1")!
+    const fetch = (startMs: number, endMs: number) =>
+      source.fetch({
+        match,
+        windows: [{ startMs, endMs }],
+        projectId,
+        scratch: env.scratchDir,
+        signal,
+      })
+    expect(await fetch(0, 30_000)).toBeNull()
+    expect(downloader.sections).toEqual([])
+    expect(await fetch(1_000, 4_000)).toBeNull()
+    expect(downloader.sections).toHaveLength(1)
+    expect(
+      await source.fetch({
+        match: { ...match, key: "yt:elsewhere", sourceKey: "elsewhere" },
+        windows: [{ startMs: 1_000, endMs: 4_000 }],
+        projectId,
+        scratch: env.scratchDir,
+        signal,
+      })
+    ).toBeNull()
+  })
+})
+
 describe("sourcing an AI video", () => {
   function setEnv(vars: Record<string, string | undefined>) {
     for (const [key, value] of Object.entries(vars)) {
@@ -549,6 +742,9 @@ describe("sourcing an AI video", () => {
     const footage = [...assets.values()].filter((a) => a.kind === "footage")
     expect(footage[0]).toMatchObject({ mime: "video/mp4" })
     expect(footage[0]!.audioTracks?.length).toBeGreaterThan(0)
+    for (const asset of footage) {
+      expect(asset.origin?.sourceKey).toMatch(/^pexels:/)
+    }
     expect((await mediaFiles()).sort()).toEqual(
       [...assets.values()]
         .filter((a) => a.kind !== "voiceover")
@@ -671,6 +867,47 @@ describe("sourcing an AI video", () => {
     expect(
       (await footageRepository(db).getShot(projectId, shot!.id))!.chosen
     ).toEqual(shot!.chosen)
+  })
+
+  it("counts one source's share by its key, whatever its link says", async () => {
+    const scriptId = await sourcedToComposingFailure()
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const [shot, ...others] = shots
+    const alt = shot!.alternatives[0]!
+    const other = (await assetRepository(db).listForProject(projectId)).find(
+      (asset) => asset.kind === "footage" && asset.id !== alt.assetId
+    )!
+    for (const [assetId, sourceUrl] of [
+      [other.id, "https://www.youtube.com/watch?v=shared"],
+      [alt.assetId, "https://www.youtube.com/watch?v=shared&t=30"],
+    ] as const) {
+      const asset = (await assetRepository(db).get(assetId))!
+      await db
+        .update(assetsTable)
+        .set({
+          kind: "footage",
+          origin: { ...asset.origin!, sourceUrl, sourceKey: "shared" },
+        })
+        .where(eq(assetsTable.id, assetId))
+    }
+    for (const rest of others) {
+      await db
+        .update(aiShots)
+        .set({
+          chosen: {
+            assetId: other.id,
+            startMs: 0,
+            endMs: rest.endMs - rest.startMs,
+          },
+        })
+        .where(eq(aiShots.id, rest.id))
+    }
+    await expect(
+      chooseShot(db, projectId, shot!.id, alt.assetId)
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      message: "At most 15% of the video can come from one source",
+    })
   })
 
   it("refuses a swap while footage is being found", async () => {

@@ -13,11 +13,16 @@ import { sourceShareMs } from "./plan"
 import { footageRepository } from "./repository"
 import { shotsEditable } from "./schema"
 
-// Stills aren't limited by share. A recording's copied seconds carry no URL, so they count by its name.
+// Stills aren't limited by share. Footage saved before origins kept their
+// source key counts by its link, or a recording's by its name.
 function sourceOf(asset: Asset | undefined) {
   if (asset?.kind !== "footage" || !asset.origin) return null
   const { origin } = asset
-  return origin.sourceUrl ?? `${origin.licence}:${origin.title ?? asset.id}`
+  return (
+    origin.sourceKey ??
+    origin.sourceUrl ??
+    `${origin.licence}:${origin.title ?? asset.id}`
+  )
 }
 
 export async function chooseShot(
