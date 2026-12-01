@@ -16,7 +16,13 @@ if (!member) throw new Error("The e2e user has no workspace")
 const seeded = await seedHorizontalClip(db)
 await db
   .update(projects)
-  .set({ workspaceId: member.workspaceId })
+  .set({
+    workspaceId: member.workspaceId,
+    ...(process.argv.includes("--ai") && {
+      kind: "ai",
+      brief: { topic: "GTA 6", lengthMinutes: 5, language: "en" },
+    }),
+  })
   .where(eq(projects.id, seeded.projectId))
 await db
   .update(clips)

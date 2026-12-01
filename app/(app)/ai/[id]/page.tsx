@@ -8,5 +8,12 @@ export default async function AiProjectPage({ params }: PageProps<"/ai/[id]">) {
   const data = await getAiProject(id)
   if (!data) notFound()
   const { status, failedStep } = data.project
-  redirect(`/ai/${id}/${aiPageFor(status, failedStep)}`, RedirectType.replace)
+  const page = aiPageFor(status, failedStep)
+  if (page !== "draft") redirect(`/ai/${id}/${page}`, RedirectType.replace)
+  redirect(
+    data.draftClipId
+      ? `/projects/${id}/clips/${data.draftClipId}`
+      : `/ai/${id}/script`,
+    RedirectType.replace
+  )
 }

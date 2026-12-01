@@ -4,7 +4,7 @@ import { expect, test } from "@playwright/test"
 
 import { expectNoSeriousA11yViolations } from "./utils/axe"
 
-function seedHorizontal() {
+function seedHorizontal(...flags: string[]) {
   const out = execFileSync(
     "pnpm",
     [
@@ -12,6 +12,7 @@ function seedHorizontal() {
       "tsx",
       "--conditions=react-server",
       "tests/e2e/seed-horizontal.ts",
+      ...flags,
     ],
     {
       encoding: "utf8",
@@ -57,4 +58,15 @@ test("approve and render a horizontal clip", async ({ page }) => {
     )
   }).toPass({ timeout: 120_000, intervals: [1_000, 2_000, 3_000] })
   await expectNoSeriousA11yViolations(page)
+})
+
+test("opens an AI video in review on its draft in the clip editor", async ({
+  page,
+}) => {
+  const { projectId, clipId } = seedHorizontal("--ai")
+  await page.goto(`/ai/${projectId}`)
+  await expect(page).toHaveURL(`/projects/${projectId}/clips/${clipId}`)
+  await expect(
+    page.getByRole("group", { name: "Shots" }).getByRole("button")
+  ).toHaveCount(3)
 })

@@ -23,6 +23,13 @@ describe("aiPageFor", () => {
     expect(aiPageFor("failed", "composing")).toBe("script")
     expect(aiPageFor("cancelled", null)).toBe("research")
   })
+
+  it("sends a composed AI video to its draft", () => {
+    expect(aiPageFor("ready_for_review", null)).toBe("draft")
+    expect(aiPageFor("rendering", null)).toBe("draft")
+    expect(aiPageFor("done", null)).toBe("draft")
+    expect(aiPageFor("failed", "composing")).toBe("script")
+  })
 })
 
 describe("aiBriefSchema", () => {

@@ -63,12 +63,19 @@ export const AI_DRAFT_STEPS = [
 
 export type AiDraftStep = (typeof AI_DRAFT_STEPS)[number]
 
+const DRAFT_STATUSES: readonly ProjectStatus[] = [
+  "ready_for_review",
+  "rendering",
+  "done",
+]
+
 export function aiPageFor(
   status: ProjectStatus,
   failedStep: ProjectStatus | null
-): "research" | "script" {
+): "research" | "script" | "draft" {
   const step =
     status === "failed" || status === "cancelled" ? failedStep : status
+  if (step && DRAFT_STATUSES.includes(step)) return "draft"
   return step && SCRIPT_STATUSES.includes(step) ? "script" : "research"
 }
 

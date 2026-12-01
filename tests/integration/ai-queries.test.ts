@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { accountRepository } from "@/features/accounts/repository"
 import { getAiProject } from "@/features/ai/queries"
 import { aiRepository } from "@/features/ai/repository"
+import { storedParts } from "@/features/clips/parts"
+import { clipRepository } from "@/features/clips/repository"
 import { footageRepository } from "@/features/footage/repository"
 import {
   assetRepository,
@@ -251,6 +253,33 @@ describe("getAiProject", () => {
 
     await ai.addScript(project.id, { angleIndex: 1, origin: "claude", scenes })
     expect((await getAiProject(project.id))?.shots).toBeNull()
+  })
+
+  it("points at the horizontal clip as the draft", async () => {
+    const workspaceId = await seedWorkspace()
+    const project = await seedProject(workspaceId)
+    testViewer.workspaceId = workspaceId
+    expect((await getAiProject(project.id))?.draftClipId).toBeNull()
+
+    const voiceover = await assetRepository(db).create({
+      projectId: project.id,
+      kind: "voiceover",
+      storageKey: `${project.id}/voiceover-1.m4a`,
+      mime: "audio/mp4",
+      bytes: 1,
+      durationMs: 6_000,
+    })
+    const parts = storedParts([
+      { assetId: voiceover.id, startMs: 0, endMs: 6_000 },
+    ])
+    const clips = clipRepository(db)
+    await clips.addCandidates(project.id, [{ ...parts, title: "Vertical" }])
+    expect((await getAiProject(project.id))?.draftClipId).toBeNull()
+
+    const [draft] = await clips.addCandidates(project.id, [
+      { ...parts, format: "horizontal", title: "GTA 6" },
+    ])
+    expect((await getAiProject(project.id))?.draftClipId).toBe(draft!.id)
   })
 
   it("hides another workspace's AI video", async () => {

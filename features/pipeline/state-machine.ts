@@ -41,7 +41,7 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   awaiting_script: ["voicing", "awaiting_angle"],
   voicing: ["sourcing", "awaiting_script"],
   sourcing: ["composing", "awaiting_script"],
-  composing: ["awaiting_script"],
+  composing: ["awaiting_script", "ready_for_review"],
 }
 
 const BACK_TO_SCRIPT: readonly ProjectStatus[] = [
@@ -91,6 +91,9 @@ export const KIND_STATUSES: Record<ProjectKind, readonly ProjectStatus[]> = {
     "voicing",
     "sourcing",
     "composing",
+    "ready_for_review",
+    "rendering",
+    "done",
     "failed",
     "cancelled",
   ],
@@ -138,9 +141,8 @@ export function cancelTarget(
   status: RunningStatus,
   { hasAngles }: { hasAngles: boolean }
 ): ProjectStatus {
-  if (kind === "stream") {
-    return status === "rendering" ? "ready_for_review" : "cancelled"
-  }
+  if (status === "rendering") return "ready_for_review"
+  if (kind === "stream") return "cancelled"
   if (status === "scripting") return "awaiting_angle"
   if (status === "researching" && hasAngles) return "awaiting_angle"
   if (BACK_TO_SCRIPT.includes(status)) return "awaiting_script"
@@ -239,6 +241,11 @@ export const AI_PIPELINE_STEPS = [
   { id: "voice", label: "Voice", statuses: ["voicing"] },
   { id: "footage", label: "Find footage", statuses: ["sourcing"] },
   { id: "compose", label: "Assemble the video", statuses: ["composing"] },
+  {
+    id: "draft",
+    label: "Review the draft",
+    statuses: ["ready_for_review", "rendering", "done"],
+  },
 ] as const satisfies readonly PipelineStep[]
 
 export type AiPipelineStep = (typeof AI_PIPELINE_STEPS)[number]

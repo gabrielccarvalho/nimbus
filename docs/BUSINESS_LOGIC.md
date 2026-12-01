@@ -102,6 +102,12 @@ stateDiagram-v2
   voicing --> awaiting_script: cancel
   sourcing --> awaiting_script: cancel
   composing --> awaiting_script: cancel
+  composing --> ready_for_review
+  ready_for_review --> rendering: Approve + Render
+  rendering --> done
+  rendering --> ready_for_review: cancel
+  done --> rendering
+  done --> ready_for_review
   researching --> failed
   scripting --> failed
   voicing --> failed
@@ -116,12 +122,12 @@ stateDiagram-v2
 
 The source of truth is `features/pipeline/state-machine.ts` (`forward`, `RUNNING_STATUSES`, `KIND_STATUSES`, `RERUN`); its unit test covers every pair for each kind. Change the code, the test and these diagrams together.
 
-- Every transition is checked against the project's `kind`: `assertTransition(from, to, kind)`. A kind only moves between its own statuses (`KIND_STATUSES`): a recording never enters an AI status and an AI video never enters a recording one; `failed` and `cancelled` belong to both.
+- Every transition is checked against the project's `kind`: `assertTransition(from, to, kind)`. A kind only moves between its own statuses (`KIND_STATUSES`): a recording never enters an AI status and an AI video never enters a recording one; `ready_for_review`, `rendering`, `done`, `failed` and `cancelled` belong to both. A composed AI video waits for review in the clip editor on its horizontal clip and renders through the recording's flow; `/ai/{id}` opens that clip from `ready_for_review`, `rendering` and `done` (`aiPageFor` → `draft`), and the research page is locked from there (ADR-0118).
 - Illegal transitions throw `AppError("INVALID_TRANSITION")`.
 - "Running" states: `downloading`, `probing`, `transcribing`, `analyzing`, `selecting`, `rendering`, `researching`, `scripting`, `voicing`, `sourcing`, `composing`. Only these can go to `failed` or `cancelled`, except that an AI video's `voicing`, `sourcing` and `composing` never go to `cancelled`: their cancel returns to `awaiting_script`. `awaiting_angle` and `awaiting_script` wait for a person and show as "Needs you".
 - On failure the project stores `failedStep`. Retry is legal only from `failed` and returns to `failedStep`.
-- Re-run: from `ready_for_review`, `done`, `failed` or `cancelled` a recording can go back to `transcribing` or `selecting`, which is how a settings change ("Transcribe again?", "Find highlights again?") takes effect. An AI video re-runs only from `failed` or `cancelled`, and only into `researching`.
-- Cancel (`cancelTarget`): a recording's `rendering` returns to `ready_for_review`, any other step goes to `cancelled`. An AI video's `scripting` returns to `awaiting_angle`, `researching` does too when it already has angles and otherwise goes to `cancelled`, and `voicing`, `sourcing` and `composing` return to the script (`awaiting_script`, ADR-0108).
+- Re-run: from `ready_for_review`, `done`, `failed` or `cancelled` a recording can go back to `transcribing` or `selecting`, which is how a settings change ("Transcribe again?", "Find highlights again?") takes effect. An AI video re-runs only from `failed` or `cancelled`, and only into `researching`; from `ready_for_review`, `rendering` and `done` it never re-runs, goes back to the angles or gives the AI video back.
+- Cancel (`cancelTarget`): `rendering` returns to `ready_for_review` for both kinds; any other step of a recording goes to `cancelled`. An AI video's `scripting` returns to `awaiting_angle`, `researching` does too when it already has angles and otherwise goes to `cancelled`, and `voicing`, `sourcing` and `composing` return to the script (`awaiting_script`, ADR-0108).
 - Back to the angles (`backToAnglesAllowed`): an AI video returns to `awaiting_angle` from `awaiting_script`, or from `failed` when its research has angles (a failed script, a failed voicing, or a failed research re-run that kept the last angles). It is free; `scripting → awaiting_angle` is the cancel's move.
 - `done → rendering` covers re-rendering an edited clip. `done → ready_for_review` covers approving more clips.
 - A manual selection pauses in `selecting` with `awaitingManualSelection` set; the UI shows it as "Needs you".

@@ -9,6 +9,7 @@ import { getLocale } from "@/lib/i18n/server"
 
 import { planFor } from "../accounts/schema"
 import { getSession, requireViewer } from "../accounts/session"
+import { clipRepository } from "../clips/repository"
 import { footageRepository } from "../footage/repository"
 import {
   shotsEditable,
@@ -108,11 +109,12 @@ export const getAiProject = cache(async (id: string) => {
     return undefined
   }
   const ai = aiRepository(db)
-  const [research, script, snapshot, left] = await Promise.all([
+  const [research, script, snapshot, left, clips] = await Promise.all([
     ai.getResearch(id),
     ai.latestScript(id),
     getProjectSnapshot(db, id),
     aiVideosLeft(db, viewer.workspace.id),
+    clipRepository(db).listForProject(id),
   ])
   if (!snapshot) return undefined
   const voiced = script ? await ai.voiceoverFor(id, script.id) : undefined
@@ -169,6 +171,7 @@ export const getAiProject = cache(async (id: string) => {
         : null,
     shots: shots.length > 0 ? shots : null,
     shotsEditable: shotsEditable(project),
+    draftClipId: clips.find((clip) => clip.format === "horizontal")?.id ?? null,
   }
 })
 

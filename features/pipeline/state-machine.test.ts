@@ -67,6 +67,12 @@ const aiForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["sourcing", "composing"],
   ["sourcing", "awaiting_script"],
   ["composing", "awaiting_script"],
+  ["composing", "ready_for_review"],
+  ["ready_for_review", "rendering"],
+  ["rendering", "done"],
+  ["rendering", "ready_for_review"],
+  ["done", "rendering"],
+  ["done", "ready_for_review"],
   ["failed", "awaiting_angle"],
 ]
 
@@ -149,8 +155,26 @@ describe("pipeline state machine", () => {
 
   it("never moves an AI video into a recording status", () => {
     expect(canTransition("uploaded", "probing", "ai")).toBe(false)
-    expect(canTransition("rendering", "cancelled", "ai")).toBe(false)
-    expect(allowedTransitions("done", "ai")).toEqual([])
+    expect(canTransition("probing", "failed", "ai")).toBe(false)
+    expect(allowedTransitions("selecting", "ai")).toEqual([])
+  })
+
+  it("lets an AI video go from composing to review, render and done", () => {
+    expect(canTransition("composing", "ready_for_review", "ai")).toBe(true)
+    expect(canTransition("ready_for_review", "rendering", "ai")).toBe(true)
+    expect(canTransition("rendering", "done", "ai")).toBe(true)
+    expect(canTransition("done", "rendering", "ai")).toBe(true)
+    expect(canTransition("ready_for_review", "researching", "ai")).toBe(false)
+    expect(canTransition("ready_for_review", "awaiting_angle", "ai")).toBe(
+      false
+    )
+    expect(canTransition("composing", "cancelled", "ai")).toBe(false)
+  })
+
+  it("returns an AI video's cancelled render to review", () => {
+    expect(cancelTarget("ai", "rendering", { hasAngles: true })).toBe(
+      "ready_for_review"
+    )
   })
 
   it("only re-runs failed and cancelled projects from transcribe or select", () => {
@@ -303,6 +327,7 @@ describe("pipeline state machine", () => {
         "voice",
         "footage",
         "compose",
+        "draft",
       ])
       expect(stepStates("awaiting_script", null, AI_PIPELINE_STEPS)).toEqual([
         "complete",
@@ -312,7 +337,11 @@ describe("pipeline state machine", () => {
         "upcoming",
         "upcoming",
         "upcoming",
+        "upcoming",
       ])
+      expect(stepStates("rendering", null, AI_PIPELINE_STEPS).at(-1)).toBe(
+        "current"
+      )
       expect(stepStates("failed", "scripting", AI_PIPELINE_STEPS)[2]).toBe(
         "failed"
       )

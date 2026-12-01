@@ -82,7 +82,7 @@ export function ResearchView({ data }: { data: AiProjectPage }) {
 
   const { status, failedStep } = snapshot
   const angles = research?.angles ?? []
-  const locked = aiPageFor(status, failedStep) === "script"
+  const locked = aiPageFor(status, failedStep) !== "research"
   const chosen = research?.chosenAngle ?? null
   const fallback = chosen ?? (angles.length > 0 ? 0 : null)
   const selected = locked
