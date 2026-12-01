@@ -31,7 +31,7 @@ import type {
   ClipStatus,
 } from "@/features/clips/schema"
 import type { Beat, ClipEffects } from "@/features/effects/schema"
-import type { FootageOrigin } from "@/features/footage/schema"
+import type { FootageOrigin, ShotPick } from "@/features/footage/schema"
 import type { JobStatus, JobType } from "@/features/jobs/schema"
 import type {
   RelayRequest,
@@ -359,6 +359,32 @@ export const aiVoiceovers = pgTable(
   (t) => [
     index("ai_voiceovers_script_idx").on(t.scriptId),
     index("ai_voiceovers_asset_idx").on(t.assetId),
+  ]
+)
+
+export const aiShots = pgTable(
+  "ai_shots",
+  {
+    id: text("id").primaryKey(),
+    projectId: text("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    scriptId: text("script_id")
+      .notNull()
+      .references(() => aiScripts.id, { onDelete: "cascade" }),
+    sceneId: text("scene_id").notNull(),
+    slot: integer("slot").notNull(),
+    startMs: integer("start_ms").notNull(),
+    endMs: integer("end_ms").notNull(),
+    chosen: jsonb("chosen").$type<ShotPick>().notNull(),
+    alternatives: jsonb("alternatives").$type<ShotPick[]>().notNull(),
+    youtubePending: boolean("youtube_pending").notNull().default(false),
+    editedAt: timestamptz("edited_at"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("ai_shots_slot_idx").on(t.projectId, t.sceneId, t.slot),
+    index("ai_shots_script_idx").on(t.scriptId),
   ]
 )
 

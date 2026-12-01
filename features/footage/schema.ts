@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import type { Project } from "../projects/repository"
+
 export const FOOTAGE_TIERS = [1, 2, 3, 4, 5] as const
 export type FootageTier = (typeof FOOTAGE_TIERS)[number]
 
@@ -25,3 +27,14 @@ export const footageOriginSchema = z.object({
   prompt: z.string().max(1000).optional(),
 })
 export type FootageOrigin = z.infer<typeof footageOriginSchema>
+
+export const shotPickSchema = z.object({
+  assetId: z.string().min(1),
+  startMs: z.number().int().nonnegative(),
+  endMs: z.number().int().positive(),
+})
+export type ShotPick = z.infer<typeof shotPickSchema>
+
+export function shotsEditable(project: Pick<Project, "status" | "failedStep">) {
+  return project.status === "failed" && project.failedStep === "composing"
+}

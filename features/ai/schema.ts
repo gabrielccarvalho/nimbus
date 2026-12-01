@@ -40,11 +40,13 @@ const SCRIPT_STATUSES: readonly ProjectStatus[] = [
   "awaiting_script",
   "voicing",
   "sourcing",
+  "composing",
 ]
 
 export const AI_DRAFT_STEPS = [
   "voicing",
   "sourcing",
+  "composing",
 ] as const satisfies readonly ProjectStatus[]
 
 export type AiDraftStep = (typeof AI_DRAFT_STEPS)[number]

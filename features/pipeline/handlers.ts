@@ -16,6 +16,7 @@ import { ACTIVE_PUBLICATION_STATUSES } from "../publishing/schema"
 import { releaseRenderAsset } from "../publishing/service"
 import { analyzeStep } from "./steps/analyze"
 import { analyzePerformanceStep } from "./steps/analyze-performance"
+import { composeStep } from "./steps/compose"
 import { downloadStep } from "./steps/download"
 import { settleRendering } from "../render/service"
 import { jobTypeForStep, statusForJobType } from "./state-machine"
@@ -55,6 +56,7 @@ export const pipelineHandlers: JobHandlers = {
   write_script: writeScriptStep,
   voice: voiceStep,
   source: sourceStep,
+  compose: composeStep,
 }
 
 export const AI_DRAFT_JOB_TYPES: ReadonlySet<JobType> = new Set(
@@ -79,6 +81,7 @@ export function jobStallTimeoutMs(job: Job): number {
     case "analyze_performance":
     case "sync_uploads":
     case "research":
+    case "source":
       return 15 * MINUTE
     case "sweep":
     case "sync_stats_batch":
@@ -87,7 +90,7 @@ export function jobStallTimeoutMs(job: Job): number {
     case "sync_channel":
     case "probe_music":
     case "voice":
-    case "source":
+    case "compose":
       return 5 * MINUTE
   }
 }

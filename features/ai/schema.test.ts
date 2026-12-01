@@ -13,6 +13,8 @@ describe("aiPageFor", () => {
     expect(aiPageFor("failed", "voicing")).toBe("script")
     expect(aiPageFor("sourcing", null)).toBe("script")
     expect(aiPageFor("failed", "sourcing")).toBe("script")
+    expect(aiPageFor("composing", null)).toBe("script")
+    expect(aiPageFor("failed", "composing")).toBe("script")
     expect(aiPageFor("cancelled", null)).toBe("research")
   })
 })

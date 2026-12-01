@@ -25,6 +25,7 @@ const PROJECT_TONES: Record<ProjectStatus, Tone> = {
   awaiting_script: "amber",
   voicing: "lav",
   sourcing: "lav",
+  composing: "lav",
 }
 
 export type ProjectSignalInput = {

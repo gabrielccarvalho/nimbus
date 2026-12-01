@@ -32,7 +32,7 @@ const exits = (
 ): Array<[ProjectStatus, ProjectStatus]> =>
   RUNNING_STATUSES.filter((s) => statuses.includes(s)).flatMap(
     (s): Array<[ProjectStatus, ProjectStatus]> =>
-      s === "voicing" || s === "sourcing"
+      s === "voicing" || s === "sourcing" || s === "composing"
         ? [[s, "failed"]]
         : [
             [s, "failed"],
@@ -64,7 +64,9 @@ const aiForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["awaiting_script", "awaiting_angle"],
   ["voicing", "sourcing"],
   ["voicing", "awaiting_script"],
+  ["sourcing", "composing"],
   ["sourcing", "awaiting_script"],
+  ["composing", "awaiting_script"],
   ["failed", "awaiting_angle"],
 ]
 
@@ -129,7 +131,10 @@ describe("pipeline state machine", () => {
         const targets = allowedTransitions(status, kind)
         const running =
           isRunning(status) && KIND_STATUSES[kind].includes(status)
-        const afterGo = status === "voicing" || status === "sourcing"
+        const afterGo =
+          status === "voicing" ||
+          status === "sourcing" ||
+          status === "composing"
         expect(targets.includes("failed")).toBe(running)
         expect(targets.includes("cancelled")).toBe(running && !afterGo)
       }
@@ -238,8 +243,16 @@ describe("pipeline state machine", () => {
     expect(statusForJobType("source")).toBe("sourcing")
   })
 
+  it("maps composing to the compose job", () => {
+    expect(jobTypeForStep("composing")).toBe("compose")
+    expect(statusForJobType("compose")).toBe("composing")
+    expect(cancelTarget("ai", "composing", { hasAngles: true })).toBe(
+      "awaiting_script"
+    )
+  })
+
   it("cancels an AI video after Go back to its script", () => {
-    for (const step of ["voicing", "sourcing"] as const) {
+    for (const step of ["voicing", "sourcing", "composing"] as const) {
       expect(cancelTarget("ai", step, { hasAngles: true })).toBe(
         "awaiting_script"
       )
@@ -289,12 +302,14 @@ describe("pipeline state machine", () => {
         "review",
         "voice",
         "footage",
+        "compose",
       ])
       expect(stepStates("awaiting_script", null, AI_PIPELINE_STEPS)).toEqual([
         "complete",
         "complete",
         "complete",
         "current",
+        "upcoming",
         "upcoming",
         "upcoming",
       ])

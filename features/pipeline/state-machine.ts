@@ -18,6 +18,7 @@ export const RUNNING_STATUSES = [
   "scripting",
   "voicing",
   "sourcing",
+  "composing",
 ] as const satisfies readonly ProjectStatus[]
 
 export type RunningStatus = (typeof RUNNING_STATUSES)[number]
@@ -39,10 +40,15 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   scripting: ["awaiting_script", "awaiting_angle"],
   awaiting_script: ["voicing", "awaiting_angle"],
   voicing: ["sourcing", "awaiting_script"],
-  sourcing: ["awaiting_script"],
+  sourcing: ["composing", "awaiting_script"],
+  composing: ["awaiting_script"],
 }
 
-const BACK_TO_SCRIPT: readonly ProjectStatus[] = ["voicing", "sourcing"]
+const BACK_TO_SCRIPT: readonly ProjectStatus[] = [
+  "voicing",
+  "sourcing",
+  "composing",
+]
 
 export function isRunning(status: ProjectStatus): status is RunningStatus {
   return (RUNNING_STATUSES as readonly ProjectStatus[]).includes(status)
@@ -84,6 +90,7 @@ export const KIND_STATUSES: Record<ProjectKind, readonly ProjectStatus[]> = {
     "awaiting_script",
     "voicing",
     "sourcing",
+    "composing",
     "failed",
     "cancelled",
   ],
@@ -175,6 +182,7 @@ const statusForJob: Record<JobType, RunningStatus | null> = {
   write_script: "scripting",
   voice: "voicing",
   source: "sourcing",
+  compose: "composing",
   sweep: null,
   publish_clip: null,
   sync_stats: null,
@@ -200,6 +208,7 @@ const jobForStatus: Record<RunningStatus, JobType | null> = {
   scripting: "write_script",
   voicing: "voice",
   sourcing: "source",
+  composing: "compose",
 }
 
 export function jobTypeForStep(status: RunningStatus): JobType | null {
@@ -229,6 +238,7 @@ export const AI_PIPELINE_STEPS = [
   { id: "review", label: "Review the script", statuses: ["awaiting_script"] },
   { id: "voice", label: "Voice", statuses: ["voicing"] },
   { id: "footage", label: "Find footage", statuses: ["sourcing"] },
+  { id: "compose", label: "Assemble the video", statuses: ["composing"] },
 ] as const satisfies readonly PipelineStep[]
 
 export type AiPipelineStep = (typeof AI_PIPELINE_STEPS)[number]
