@@ -1,0 +1,276 @@
+import { describe, expect, it } from "vitest"
+
+import { CLIP_PART_MIN_MS, partsDuration } from "../clips/parts"
+import { fitTimeline, shotTargets, swapPart, type ShotTarget } from "./timeline"
+
+const files = { a: 10_000, b: 10_000, short: 3_000, two: 2_000 } as Record<
+  string,
+  number
+>
+const durationOf = (id: string) => files[id]!
+const fit = (targets: ShotTarget[]) => fitTimeline(targets, durationOf)
+const t = (
+  shotId: string,
+  assetId: string,
+  startMs: number,
+  endMs: number,
+  targetMs: number
+): ShotTarget => ({ shotId, pick: { assetId, startMs, endMs }, targetMs })
+
+function random(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+    return ((x ^ (x >>> 14)) >>> 0) / 4_294_967_296
+  }
+}
+
+describe("fitTimeline", () => {
+  it("has nothing to fit without shots", () => {
+    expect(fit([])).toEqual([])
+  })
+
+  it("cuts a long pick to its shot's length", () => {
+    expect(fit([t("s1", "a", 1_000, 9_000, 3_000)])).toEqual([
+      { shotId: "s1", assetId: "a", startMs: 1_000, endMs: 4_000 },
+    ])
+  })
+
+  it("extends a short pick within its file, end first", () => {
+    expect(fit([t("s1", "a", 0, 4_000, 6_000)])).toEqual([
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 6_000 },
+    ])
+    expect(fit([t("s1", "b", 8_000, 10_000, 4_000)])).toEqual([
+      { shotId: "s1", assetId: "b", startMs: 6_000, endMs: 10_000 },
+    ])
+  })
+
+  it("carries what a file can't give to the next shot", () => {
+    expect(
+      fit([t("s1", "short", 0, 3_000, 5_000), t("s2", "a", 0, 5_000, 5_000)])
+    ).toEqual([
+      { shotId: "s1", assetId: "short", startMs: 0, endMs: 3_000 },
+      { shotId: "s2", assetId: "a", startMs: 0, endMs: 7_000 },
+    ])
+  })
+
+  it("back-fills a short last shot into the ones before it", () => {
+    expect(
+      fit([t("s1", "a", 0, 5_000, 5_000), t("s2", "two", 0, 2_000, 5_000)])
+    ).toEqual([
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 8_000 },
+      { shotId: "s2", assetId: "two", startMs: 0, endMs: 2_000 },
+    ])
+  })
+
+  it("back-fills from a file's start once its end is used up", () => {
+    expect(
+      fit([t("s1", "a", 4_000, 10_000, 6_000), t("s2", "two", 0, 2_000, 4_000)])
+    ).toEqual([
+      { shotId: "s1", assetId: "a", startMs: 2_000, endMs: 10_000 },
+      { shotId: "s2", assetId: "two", startMs: 0, endMs: 2_000 },
+    ])
+  })
+
+  it("repeats the last shot when every file is used up", () => {
+    expect(
+      fit([t("s1", "two", 0, 2_000, 5_000)]).map((p) => [p.startMs, p.endMs])
+    ).toEqual([
+      [0, 2_000],
+      [0, 2_000],
+      [0, 1_000],
+    ])
+    expect(
+      fit([t("s1", "two", 0, 2_000, 2_500)]).map((p) => [p.startMs, p.endMs])
+    ).toEqual([
+      [0, 2_000],
+      [0, 1_000],
+    ])
+  })
+
+  it("keeps the shot on every repeat", () => {
+    expect(
+      fit([t("s1", "a", 0, 4_000, 4_000), t("s2", "two", 0, 2_000, 9_000)]).map(
+        (p) => p.shotId
+      )
+    ).toEqual(["s1", "s2", "s2"])
+  })
+
+  it("keeps every part at least 1 s long and inside its file", () => {
+    const next = random(42)
+    const assets = Object.keys(files)
+    for (let run = 0; run < 200; run++) {
+      const targets = Array.from(
+        { length: 1 + Math.floor(next() * 12) },
+        (_, i) => {
+          const assetId = assets[Math.floor(next() * assets.length)]!
+          const startMs = Math.floor(next() * files[assetId]!)
+          const endMs = Math.min(
+            files[assetId]!,
+            startMs + 1 + Math.floor(next() * 8_000)
+          )
+          const targetMs = CLIP_PART_MIN_MS + Math.floor(next() * 12_000)
+          return t(`s${i}`, assetId, startMs, endMs, targetMs)
+        }
+      )
+      const parts = fit(targets)
+      const totalMs = targets.reduce((sum, x) => sum + x.targetMs, 0)
+      const order = targets.map((x) => x.shotId)
+
+      expect(partsDuration(parts)).toBeGreaterThanOrEqual(totalMs)
+      expect(partsDuration(parts)).toBeLessThanOrEqual(totalMs + 999)
+      expect(parts.map((p) => order.indexOf(p.shotId!))).toEqual(
+        parts.map((p) => order.indexOf(p.shotId!)).sort((x, y) => x - y)
+      )
+      for (const part of parts) {
+        expect(part.endMs - part.startMs).toBeGreaterThanOrEqual(
+          CLIP_PART_MIN_MS
+        )
+        expect(part.startMs).toBeGreaterThanOrEqual(0)
+        expect(part.endMs).toBeLessThanOrEqual(files[part.assetId!]!)
+      }
+    }
+  })
+})
+
+describe("shotTargets", () => {
+  const shot = (id: string, startMs: number, endMs: number, assetId = "a") => ({
+    id,
+    startMs,
+    endMs,
+    chosen: { assetId, startMs: 0, endMs: endMs - startMs },
+  })
+
+  it("has no targets without shots", () => {
+    expect(shotTargets([], 5_000)).toEqual([])
+  })
+
+  it("starts at 0 and ends at the narration's end, merging sub-second shots", () => {
+    const shots = [
+      {
+        id: "s1",
+        startMs: 400,
+        endMs: 6_000,
+        chosen: { assetId: "a", startMs: 0, endMs: 5_600 },
+      },
+      {
+        id: "s2",
+        startMs: 6_000,
+        endMs: 6_500,
+        chosen: { assetId: "b", startMs: 0, endMs: 500 },
+      },
+      {
+        id: "s3",
+        startMs: 6_500,
+        endMs: 12_000,
+        chosen: { assetId: "b", startMs: 0, endMs: 5_500 },
+      },
+    ]
+    expect(
+      shotTargets(shots, 12_500).map((x) => [x.shotId, x.targetMs])
+    ).toEqual([
+      ["s1", 6_500],
+      ["s3", 6_000],
+    ])
+  })
+
+  it("gives a single shot the whole narration", () => {
+    expect(shotTargets([shot("s1", 2_000, 4_000)], 9_000)).toEqual([
+      {
+        shotId: "s1",
+        pick: { assetId: "a", startMs: 0, endMs: 2_000 },
+        targetMs: 9_000,
+      },
+    ])
+  })
+
+  it("merges a sub-second first shot into the next one", () => {
+    expect(
+      shotTargets([shot("s1", 0, 600), shot("s2", 600, 5_000, "b")], 5_000).map(
+        (x) => [x.shotId, x.pick.assetId, x.targetMs]
+      )
+    ).toEqual([["s2", "b", 5_000]])
+  })
+
+  it("sorts the shots and drops the ones past the narration's end", () => {
+    expect(
+      shotTargets(
+        [
+          shot("s3", 9_000, 12_000),
+          shot("s1", 0, 4_000),
+          shot("s2", 4_000, 9_000),
+        ],
+        8_000
+      ).map((x) => [x.shotId, x.targetMs])
+    ).toEqual([
+      ["s1", 4_000],
+      ["s2", 4_000],
+    ])
+  })
+
+  it("covers the narration when every shot is short", () => {
+    const targets = shotTargets(
+      [shot("s1", 0, 300), shot("s2", 300, 600), shot("s3", 600, 900)],
+      900
+    )
+    expect(targets.map((x) => [x.shotId, x.targetMs])).toEqual([["s3", 900]])
+  })
+})
+
+describe("swapPart", () => {
+  it("swaps a part for an alternative and keeps its length", () => {
+    const parts = [{ shotId: "s1", assetId: "a", startMs: 0, endMs: 4_000 }]
+    expect(
+      swapPart(
+        parts,
+        0,
+        { assetId: "b", startMs: 9_000, endMs: 10_000 },
+        durationOf
+      )
+    ).toEqual([{ shotId: "s1", assetId: "b", startMs: 6_000, endMs: 10_000 }])
+  })
+
+  it("leaves the other parts alone", () => {
+    const parts = [
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 4_000 },
+      { shotId: "s2", assetId: "b", startMs: 2_000, endMs: 5_000 },
+    ]
+    expect(
+      swapPart(
+        parts,
+        1,
+        { assetId: "a", startMs: 5_000, endMs: 7_000 },
+        durationOf
+      )
+    ).toEqual([
+      parts[0],
+      { shotId: "s2", assetId: "a", startMs: 5_000, endMs: 8_000 },
+    ])
+  })
+
+  it("refits the clip when the new file is too short", () => {
+    const parts = [
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 5_000 },
+      { shotId: "s2", assetId: "b", startMs: 0, endMs: 3_000 },
+    ]
+    expect(
+      swapPart(
+        parts,
+        0,
+        { assetId: "two", startMs: 0, endMs: 2_000 },
+        durationOf
+      )
+    ).toEqual([
+      { shotId: "s1", assetId: "two", startMs: 0, endMs: 2_000 },
+      { shotId: "s2", assetId: "b", startMs: 0, endMs: 6_000 },
+    ])
+  })
+
+  it("ignores an index outside the clip", () => {
+    const parts = [{ shotId: "s1", assetId: "a", startMs: 0, endMs: 4_000 }]
+    expect(
+      swapPart(parts, 3, { assetId: "b", startMs: 0, endMs: 1_000 }, durationOf)
+    ).toEqual(parts)
+  })
+})

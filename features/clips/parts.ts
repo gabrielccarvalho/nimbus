@@ -5,7 +5,7 @@ export const CLIP_PART_MIN_MS = 1000
 export const CLIP_MAX_PARTS = 12
 export const CLIP_MAX_PARTS_HORIZONTAL = 300
 
-export type ClipPart = TimeRange & { assetId?: string }
+export type ClipPart = TimeRange & { assetId?: string; shotId?: string }
 
 export type Parted = TimeRange & { parts?: readonly ClipPart[] | null }
 
@@ -237,7 +237,8 @@ export function movePart(
   return next
 }
 
-// Two neighbours that continue each other in the recording are one part.
+// Two neighbours of one shot that continue each other in the recording are
+// one part.
 export function mergeParts(parts: readonly ClipPart[], gapMs = 0): ClipPart[] {
   const merged: ClipPart[] = []
   for (const part of parts) {
@@ -246,6 +247,7 @@ export function mergeParts(parts: readonly ClipPart[], gapMs = 0): ClipPart[] {
     if (
       previous &&
       previous.assetId === part.assetId &&
+      previous.shotId === part.shotId &&
       gap >= 0 &&
       gap <= gapMs
     )

@@ -101,6 +101,7 @@ export type ClipFormat = z.infer<typeof clipFormatSchema>
 
 export const clipPartSchema = timeRangeSchema.extend({
   assetId: z.string().min(1).optional(),
+  shotId: z.string().min(1).max(64).optional(),
 })
 
 export const clipPartsSchema = z

@@ -8,6 +8,16 @@ describe("clip parts schema", () => {
     expect(clipPartsSchema.parse(parts)).toEqual(parts)
   })
 
+  it("keeps the shot a part belongs to", () => {
+    const parts = [{ shotId: "s1", assetId: "a", startMs: 0, endMs: 2_000 }]
+    expect(clipPartsSchema.parse(parts)).toEqual(parts)
+    for (const shotId of ["", "x".repeat(65)]) {
+      expect(clipPartsSchema.safeParse([{ ...parts[0], shotId }]).success).toBe(
+        false
+      )
+    }
+  })
+
   it("rejects an empty file id", () => {
     expect(
       clipPartsSchema.safeParse([{ assetId: "", startMs: 0, endMs: 2_000 }])

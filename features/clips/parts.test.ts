@@ -324,4 +324,28 @@ describe("parts from several files", () => {
       { assetId: "b", startMs: 2_000, endMs: 6_000 },
     ])
   })
+
+  it("doesn't merge two contiguous parts of one file that belong to different shots", () => {
+    const parts = [
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 2_000 },
+      { shotId: "s2", assetId: "a", startMs: 2_000, endMs: 4_000 },
+      { shotId: "s2", assetId: "a", startMs: 4_000, endMs: 6_000 },
+    ]
+    expect(mergeParts(parts)).toEqual([
+      parts[0],
+      { shotId: "s2", assetId: "a", startMs: 2_000, endMs: 6_000 },
+    ])
+  })
+
+  it("keeps the shot on both halves of a split", () => {
+    expect(
+      splitPartAt(
+        [{ shotId: "s1", assetId: "a", startMs: 0, endMs: 4_000 }],
+        2_000
+      )
+    ).toEqual([
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 2_000 },
+      { shotId: "s1", assetId: "a", startMs: 2_000, endMs: 4_000 },
+    ])
+  })
 })
