@@ -23,6 +23,7 @@ import {
   stageTitleCard,
   type StagedAsset,
 } from "./media"
+import { cardTexts } from "./media-args"
 import {
   assignShots,
   clampPick,
@@ -454,7 +455,9 @@ async function designCards({
       )
       .catch(designFailed({ scenes: batch.length }))
     for (const [sceneId, layout] of designed ?? []) {
-      if (cardFontsRender(layout)) layouts.set(sceneId, layout)
+      if (cardFontsRender(layout) && cardTexts(layout)) {
+        layouts.set(sceneId, layout)
+      }
     }
   }
   return layouts

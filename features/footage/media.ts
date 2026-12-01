@@ -234,14 +234,19 @@ export async function stageCard({
   scratch: string
   signal: AbortSignal
 }) {
+  const fitted = cardTexts(layout)
+  if (!fitted) throw new Error(`Card text doesn't fit: ${layout.kind}`)
   const dir = await mkdtemp(path.join(scratch, "card-"))
   try {
-    const entries = Object.entries(cardTexts(layout))
+    const entries = Object.entries(fitted)
     const texts = Object.fromEntries(
-      entries.map(([key], i) => [key, path.join(dir, `${i}.txt`)])
+      entries.map(([key, { size }], i) => [
+        key,
+        { file: path.join(dir, `${i}.txt`), size },
+      ])
     )
     await Promise.all(
-      entries.map(([key, text]) => writeFile(texts[key]!, text))
+      entries.map(([key, { text }]) => writeFile(texts[key]!.file, text))
     )
     return await stage({
       projectId,

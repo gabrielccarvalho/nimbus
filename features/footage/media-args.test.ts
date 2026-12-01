@@ -5,6 +5,7 @@ import { CARD_ICON_CODEPOINTS, type CardLayout } from "./cards"
 import {
   cardArgs,
   cardTexts,
+  cardTextWidth,
   cutArgs,
   kenBurnsArgs,
   textColumns,
@@ -152,11 +153,13 @@ const drawtexts = (args: string[]) =>
 const drawn = (args: string[], file: string) =>
   drawtexts(args).find((filter) => filter.includes(`textfile=${file}:`))!
 
+const at = (file: string, size = 72) => ({ file, size })
+
 describe("cardArgs", () => {
   it("draws every card text from its own file, never inline", () => {
     const args = cardArgs({
       layout: { kind: "quote", text: "100% a:b\\c 'x'", source: null },
-      texts: { text: "/s/t.txt" },
+      texts: { text: at("/s/t.txt") },
       fonts,
       output: "o.jpg",
     })
@@ -172,7 +175,7 @@ describe("cardArgs", () => {
   it("uses the caption tokens and fonts for each layout", () => {
     const number = cardArgs({
       layout: { kind: "number", value: "42", label: "fans" },
-      texts: { value: "/s/v.txt", label: "/s/l.txt" },
+      texts: { value: at("/s/v.txt", 240), label: at("/s/l.txt") },
       fonts,
       output: "o.jpg",
     })
@@ -180,6 +183,7 @@ describe("cardArgs", () => {
       `color=c=0x${hex(CAPTION_TOKENS.foreground)}:s=1920x1080`
     )
     expect(drawn(number, "/s/v.txt")).toContain("fontfile=/f/Oxanium.ttf")
+    expect(drawn(number, "/s/v.txt")).toContain("fontsize=240")
     expect(drawn(number, "/s/v.txt")).toContain(
       `fontcolor=0x${hex(CAPTION_TOKENS.primary)}`
     )
@@ -190,7 +194,11 @@ describe("cardArgs", () => {
 
     const icon = cardArgs({
       layout: { kind: "icon", icon: "trophy", title: "Won", subtitle: "x" },
-      texts: { icon: "/s/i.txt", title: "/s/t.txt", subtitle: "/s/s.txt" },
+      texts: {
+        icon: at("/s/i.txt", 220),
+        title: at("/s/t.txt"),
+        subtitle: at("/s/s.txt"),
+      },
       fonts,
       output: "o.jpg",
     })
@@ -210,10 +218,10 @@ describe("cardArgs", () => {
         right: { label: "GTA 6", value: "$2B" },
       },
       texts: {
-        "left.label": "/s/ll.txt",
-        "left.value": "/s/lv.txt",
-        "right.label": "/s/rl.txt",
-        "right.value": "/s/rv.txt",
+        "left.label": at("/s/ll.txt"),
+        "left.value": at("/s/lv.txt"),
+        "right.label": at("/s/rl.txt"),
+        "right.value": at("/s/rv.txt"),
       },
       fonts,
       output: "o.jpg",
@@ -233,7 +241,7 @@ describe("cardArgs", () => {
     expect(() =>
       cardArgs({
         layout: { kind: "number", value: "42", label: "fans" },
-        texts: { value: "/s/v.txt" },
+        texts: { value: at("/s/v.txt") },
         fonts,
         output: "o.jpg",
       })
@@ -242,31 +250,77 @@ describe("cardArgs", () => {
 })
 
 describe("cardTexts", () => {
-  it("wraps each text to its width and leaves out empty fields", () => {
-    const quote: CardLayout = {
-      kind: "quote",
-      text: "word ".repeat(40).trim(),
-      source: null,
-    }
-    const texts = cardTexts(quote)
+  const wide = (length: number) =>
+    "MWMWMWMW ".repeat(20).slice(0, length).trim()
+  const side = { label: wide(24), value: "W".repeat(12) }
+  const widest: CardLayout[] = [
+    { kind: "number", value: "W".repeat(10), label: wide(60) },
+    { kind: "quote", text: wide(140), source: wide(40) },
+    { kind: "icon", icon: "star", title: wide(48), subtitle: wide(80) },
+    { kind: "comparison", title: wide(48), left: side, right: side },
+  ]
+
+  it("wraps each text to its box and leaves out empty fields", () => {
+    const words = "word ".repeat(40).trim()
+    const texts = cardTexts({ kind: "quote", text: words, source: null })!
     expect(Object.keys(texts)).toEqual(["text"])
-    const lines = texts.text!.split("\n")
-    expect(lines).toHaveLength(5)
-    for (const line of lines) expect(line.length).toBeLessThanOrEqual(40)
+    expect(texts.text!.size).toBe(72)
+    const lines = texts.text!.text.split("\n")
+    expect(lines.length).toBeLessThanOrEqual(5)
+    expect(lines.join(" ")).toBe(words)
+    for (const line of lines) {
+      expect(cardTextWidth("body", line) * 72).toBeLessThanOrEqual(1600)
+    }
+  })
+
+  it("shrinks the widest all-caps texts until every line fits its half or the frame", () => {
+    for (const layout of widest) {
+      for (const [key, { text, size }] of Object.entries(cardTexts(layout)!)) {
+        if (key === "icon") continue
+        const font = /value|title|source/.test(key) ? "display" : "body"
+        const box = key.includes(".") ? 880 : 1760
+        for (const line of text.split("\n")) {
+          expect(cardTextWidth(font, line) * size).toBeLessThanOrEqual(box)
+        }
+      }
+    }
+    const number = cardTexts(widest[0]!)!
+    expect(number.value!.size).toBeLessThan(300)
+    expect(number.value!.text).toBe("W".repeat(10))
+    expect(cardTexts(widest[3]!)!["left.value"]!.size).toBeLessThan(120)
+  })
+
+  it("keeps a text that fits at its full size", () => {
+    const texts = cardTexts({
+      kind: "number",
+      value: "10 MILHÕES",
+      label: "de cópias vendidas",
+    })!
+    expect(texts.value).toEqual({ text: "10 MILHÕES", size: 300 })
+    expect(texts.label).toEqual({ text: "de cópias vendidas", size: 72 })
+  })
+
+  it("gives up on a text too wide at the smallest size or a character the fonts lack", () => {
+    expect(
+      cardTexts({ kind: "number", value: "‰".repeat(10), label: "per mille" })
+    ).toBeNull()
+    expect(
+      cardTexts({ kind: "quote", text: "ゲーム", source: null })
+    ).toBeNull()
   })
 
   it("never cuts a quote or a subtitle at its cap", () => {
     const words = (length: number) =>
       "a cartographer's extraordinarily ".repeat(10).slice(0, length).trim()
-    const quote = cardTexts({ kind: "quote", text: words(140), source: null })
-    expect(quote.text).not.toContain("…")
+    const quote = cardTexts({ kind: "quote", text: words(140), source: null })!
+    expect(quote.text!.text.replaceAll("\n", " ")).toBe(words(140))
     const icon = cardTexts({
       kind: "icon",
       icon: "star",
       title: "Title",
       subtitle: words(80),
-    })
-    expect(icon.subtitle).not.toContain("…")
+    })!
+    expect(icon.subtitle!.text.replaceAll("\n", " ")).toBe(words(80))
   })
 
   it("writes an icon as its font's character", () => {
@@ -278,9 +332,9 @@ describe("cardTexts", () => {
         subtitle: "Out now",
       })
     ).toEqual({
-      icon: CARD_ICON_CODEPOINTS.sword,
-      title: "The longest title anyone\ncould write here",
-      subtitle: "Out now",
+      icon: { text: CARD_ICON_CODEPOINTS.sword, size: 220 },
+      title: { text: "The longest title anyone\ncould write here", size: 96 },
+      subtitle: { text: "Out now", size: 56 },
     })
   })
 })

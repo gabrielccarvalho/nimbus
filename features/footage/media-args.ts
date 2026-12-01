@@ -4,6 +4,7 @@ import {
   type CaptionColorToken,
 } from "../captions/styles"
 import { escapeFilterPath, seconds } from "../render/filtergraph"
+import { CARD_ADVANCES, CARD_GLYPH_RANGES } from "./card-glyphs"
 import { cardFields, type CardLayout } from "./cards"
 import { FOOTAGE } from "./config"
 
@@ -123,25 +124,33 @@ const WIDE =
 export const textColumns = (text: string) =>
   [...text].reduce((sum, char) => sum + (WIDE.test(char) ? 2 : 1), 0)
 
-function hardBreak(word: string, maxChars: number) {
+type Measure = (text: string) => number
+
+function hardBreak(word: string, measure: Measure, max: number) {
   const pieces = [""]
   for (const char of word) {
-    if (textColumns(pieces.at(-1)! + char) > maxChars) pieces.push("")
+    const piece = pieces.at(-1)!
+    if (piece && measure(piece + char) > max) pieces.push("")
     pieces[pieces.length - 1] += char
   }
   return pieces
 }
 
-export function wrapCardLines(text: string, maxChars = 34, maxLines = 4) {
+function breakLines(text: string, measure: Measure, max: number) {
   const lines: string[] = []
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const last = lines.at(-1)
-    if (last !== undefined && textColumns(`${last} ${word}`) <= maxChars) {
+    if (last !== undefined && measure(`${last} ${word}`) <= max) {
       lines[lines.length - 1] = `${last} ${word}`
     } else {
-      lines.push(...hardBreak(word, maxChars))
+      lines.push(...hardBreak(word, measure, max))
     }
   }
+  return lines
+}
+
+export function wrapCardLines(text: string, maxChars = 34, maxLines = 4) {
+  const lines = breakLines(text, textColumns, maxChars)
   if (lines.length <= maxLines) return lines
   const kept = lines.slice(0, maxLines)
   let tail = kept[maxLines - 1]!
@@ -194,6 +203,8 @@ type CardElement = {
   key: string
   font: CardFont
   size: number
+  // Widest a line may be, in pixels, and how many lines the text may take.
+  box?: { width: number; lines: number }
   color: CaptionColorToken
   x: string
   y: string
@@ -202,6 +213,8 @@ type CardElement = {
 const CENTRE = "(w-text_w)/2"
 const LEFT_HALF = "(w/2-text_w)/2"
 const RIGHT_HALF = "w/2+(w/2-text_w)/2"
+const FULL = 1760
+const HALF = 880
 
 const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
   number: [
@@ -209,6 +222,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "value",
       font: "display",
       size: 300,
+      box: { width: FULL, lines: 1 },
       color: "primary",
       x: CENTRE,
       y: "430-text_h",
@@ -217,6 +231,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "label",
       font: "body",
       size: 72,
+      box: { width: 1400, lines: 2 },
       color: "background",
       x: CENTRE,
       y: "520",
@@ -227,6 +242,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "text",
       font: "body",
       size: 72,
+      box: { width: 1600, lines: 5 },
       color: "background",
       x: CENTRE,
       y: "(h-text_h)/2-60",
@@ -235,6 +251,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "source",
       font: "display",
       size: 48,
+      box: { width: FULL, lines: 1 },
       color: "primary",
       x: CENTRE,
       y: "860",
@@ -253,6 +270,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "title",
       font: "display",
       size: 96,
+      box: { width: 1400, lines: 2 },
       color: "background",
       x: CENTRE,
       y: "480",
@@ -261,6 +279,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "subtitle",
       font: "body",
       size: 56,
+      box: { width: 1440, lines: 3 },
       color: "background",
       x: CENTRE,
       y: "740",
@@ -271,6 +290,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "title",
       font: "display",
       size: 72,
+      box: { width: 1400, lines: 2 },
       color: "background",
       x: CENTRE,
       y: "140",
@@ -279,6 +299,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "left.value",
       font: "display",
       size: 120,
+      box: { width: HALF, lines: 1 },
       color: "primary",
       x: LEFT_HALF,
       y: "560-text_h",
@@ -287,6 +308,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "left.label",
       font: "body",
       size: 56,
+      box: { width: HALF, lines: 2 },
       color: "background",
       x: LEFT_HALF,
       y: "640",
@@ -295,6 +317,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "right.value",
       font: "display",
       size: 120,
+      box: { width: HALF, lines: 1 },
       color: "primary",
       x: RIGHT_HALF,
       y: "560-text_h",
@@ -303,6 +326,7 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
       key: "right.label",
       font: "body",
       size: 56,
+      box: { width: HALF, lines: 2 },
       color: "background",
       x: RIGHT_HALF,
       y: "640",
@@ -310,20 +334,54 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
   ],
 }
 
-// Columns and lines per text; a text not listed fits on one line by its cap.
-const CARD_WRAP: Record<string, [number, number]> = {
-  label: [34, 2],
-  text: [40, 5],
-  title: [26, 2],
-  subtitle: [46, 3],
+const CARD_SHRINK = [1, 0.9, 0.8, 0.7, 0.6]
+
+const ADVANCE_INDEX = new Map<number, number>()
+for (const [start, end] of CARD_GLYPH_RANGES) {
+  for (let code = start; code <= end; code++) {
+    ADVANCE_INDEX.set(code, ADVANCE_INDEX.size)
+  }
 }
 
-export function cardTexts(layout: CardLayout): Record<string, string> {
-  const texts: Record<string, string> = {}
-  for (const [key, value] of Object.entries(cardFields(layout))) {
+// Without kerning, so a line measures a little wider than drawtext sets it.
+export function cardTextWidth(font: "display" | "body", text: string) {
+  let width = 0
+  for (const char of text) {
+    const at = ADVANCE_INDEX.get(char.codePointAt(0)!)
+    if (at === undefined) return Infinity
+    width += CARD_ADVANCES[font][at]!
+  }
+  return width / 1000
+}
+
+function fitCardText(value: string, element: CardElement) {
+  const { font, box } = element
+  if (font === "icons" || !box) return { text: value, size: element.size }
+  for (const scale of CARD_SHRINK) {
+    const size = Math.round(element.size * scale)
+    const measure = (line: string) => cardTextWidth(font, line) * size
+    const lines = breakLines(value, measure, box.width)
+    if (
+      lines.length <= box.lines &&
+      lines.every((line) => measure(line) <= box.width)
+    ) {
+      return { text: lines.join("\n"), size }
+    }
+  }
+  return null
+}
+
+export type CardText = { text: string; size: number }
+
+export function cardTexts(layout: CardLayout): Record<string, CardText> | null {
+  const fields = cardFields(layout)
+  const texts: Record<string, CardText> = {}
+  for (const element of CARD_ELEMENTS[layout.kind]) {
+    const value = fields[element.key]
     if (!value) continue
-    const wrap = CARD_WRAP[key]
-    texts[key] = wrap ? wrapCardLines(value, ...wrap).join("\n") : value
+    const fitted = fitCardText(value, element)
+    if (!fitted) return null
+    texts[element.key] = fitted
   }
   return texts
 }
@@ -335,21 +393,21 @@ export function cardArgs({
   output,
 }: {
   layout: CardLayout
-  texts: Record<string, string>
+  texts: Record<string, { file: string; size: number }>
   fonts: Record<CardFont, string>
   output: string
 }): string[] {
   const fields = cardFields(layout)
   const filters = CARD_ELEMENTS[layout.kind].flatMap((element) => {
     if (!fields[element.key]) return []
-    const file = texts[element.key]
-    if (!file) throw new Error(`Card text file missing: ${element.key}`)
+    const text = texts[element.key]
+    if (!text) throw new Error(`Card text file missing: ${element.key}`)
     return [
       [
         `drawtext=fontfile=${escapeFilterPath(fonts[element.font])}`,
-        `textfile=${escapeFilterPath(file)}`,
+        `textfile=${escapeFilterPath(text.file)}`,
         `fontcolor=0x${hexColor(CAPTION_TOKENS[element.color])}`,
-        `fontsize=${element.size}`,
+        `fontsize=${text.size}`,
         "line_spacing=16",
         "text_align=C",
         `x=${element.x}`,

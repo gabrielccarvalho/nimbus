@@ -527,7 +527,7 @@ describe("sourceFootage", () => {
     expect(failing.byTier).toMatchObject({ card: 0, titleCard: 7 })
   })
 
-  it("gives a title card for a scene left out, one that can't render and one in a script the card fonts lack", async () => {
+  it("gives a title card for a scene left out, one that can't render, one in a script the card fonts lack and one too wide at any size", async () => {
     media.designed.mockRejectedValueOnce(
       new AppError("EXTERNAL", "ffmpeg exited with code 1")
     )
@@ -536,6 +536,7 @@ describe("sourceFootage", () => {
         new Map<string, CardLayout>([
           ["s1", fact],
           ["s2", { kind: "quote", text: "ゲーム", source: null }],
+          ["s3", { kind: "number", value: "‰".repeat(10), label: "per mille" }],
         ])
     )
     const sourced = await run([], { stills: [], cards })

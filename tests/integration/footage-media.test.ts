@@ -11,7 +11,7 @@ import {
   type CardLayout,
 } from "@/features/footage/cards"
 import type { FootageOrigin } from "@/features/footage/schema"
-import { cardArgs } from "@/features/footage/media-args"
+import { cardArgs, cardTexts } from "@/features/footage/media-args"
 import {
   removeStaged,
   stageCard,
@@ -380,10 +380,11 @@ const cardFonts = {
 }
 
 async function drawCard(layout: CardLayout, texts: Record<string, string>) {
-  const files: Record<string, string> = {}
+  const files: Record<string, { file: string; size: number }> = {}
   for (const [key, text] of Object.entries(texts)) {
-    files[key] = path.join(scratch, `${key}.txt`)
-    await writeFile(files[key], text)
+    const file = path.join(scratch, `${key}.txt`)
+    await writeFile(file, text)
+    files[key] = { file, size: cardTexts(layout)![key]!.size }
   }
   const output = path.join(
     scratch,
@@ -469,29 +470,28 @@ it("draws a different glyph for every icon", async () => {
   expect(contrast(unmapped)).toBeLessThan(10)
 })
 
-it("keeps the longest quote and subtitle whole and inside the frame", async () => {
+it("keeps the widest all-caps text of every layout inside its box", async () => {
   const words = (length: number) =>
     "WE MADE THE BIGGEST WORLD WE HAVE EVER MADE ".repeat(4).slice(0, length)
-  const quote: CardLayout = {
-    kind: "quote",
-    text: words(140).toLowerCase().trim(),
-    source: null,
-  }
-  const icon: CardLayout = {
-    kind: "icon",
-    icon: "star",
-    title: "Title",
-    subtitle: words(80).trim(),
-  }
-  for (const layout of [quote, icon]) {
+  const wide = (length: number) =>
+    "MWMWMWMW ".repeat(20).slice(0, length).trim()
+  const side = { label: wide(24), value: "W".repeat(12) }
+  const layouts: [CardLayout, string[]][] = [
+    [{ kind: "quote", text: words(140).trim(), source: wide(40) }, []],
+    [{ kind: "quote", text: wide(140), source: null }, []],
+    [{ kind: "number", value: "W".repeat(10), label: wide(60) }, []],
+    [{ kind: "icon", icon: "star", title: wide(48), subtitle: wide(80) }, []],
+    [
+      { kind: "comparison", title: wide(48), left: side, right: side },
+      ["40:700:940:380"],
+    ],
+  ]
+  for (const [layout, gaps] of layouts) {
     const card = await stageCard({ projectId, layout, scratch, signal })
     const file = path.join(env.dataDir, card.storageKey)
-    const edges = [
-      framePixels(file, 0, "40:1080:0:0", "gray"),
-      framePixels(file, 0, "40:1080:1880:0", "gray"),
-    ]
-    for (const edge of edges) {
-      expect(Math.max(...edge) - Math.min(...edge)).toBeLessThan(10)
+    for (const crop of ["40:1080:0:0", "40:1080:1880:0", ...gaps]) {
+      const strip = framePixels(file, 0, crop, "gray")
+      expect(Math.max(...strip) - Math.min(...strip)).toBeLessThan(10)
     }
   }
 })
