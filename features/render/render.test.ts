@@ -45,7 +45,7 @@ describe("audioGraph", () => {
       audioGraph({
         from: "2.000",
         to: "17.000",
-        audio: { sourceDb: -3, music: [music] },
+        audio: { sourceDb: -3, music: [music], voice: null },
       })
     ).toBe(
       [
@@ -72,6 +72,7 @@ describe("audioGraph", () => {
             lengthMs: 3_000,
           },
         ],
+        voice: null,
       },
     })
     expect(graph.split(";\n")).toEqual([
@@ -90,7 +91,7 @@ describe("audioGraph", () => {
       audioGraph({
         from: "2.000",
         to: "17.000",
-        audio: { sourceDb: 0, music: [] },
+        audio: { sourceDb: 0, music: [], voice: null },
       })
     ).toBe(today)
   })
@@ -103,6 +104,7 @@ describe("audioGraph", () => {
         audio: {
           sourceDb: 0,
           music: [{ ...music, duck: [{ startMs: 0, endMs: 1_000 }] }],
+          voice: null,
         },
       })
     ).toContain(
@@ -113,7 +115,11 @@ describe("audioGraph", () => {
     const graph = audioGraph({
       from: "2.000",
       to: "17.000",
-      audio: { sourceDb: 0, music: [{ ...music, duck: [], fadeInMs: 0 }] },
+      audio: {
+        sourceDb: 0,
+        music: [{ ...music, duck: [], fadeInMs: 0 }],
+        voice: null,
+      },
     })
     expect(graph).not.toContain("eval=frame")
     expect(graph).not.toContain("afade=t=in")
@@ -128,7 +134,7 @@ describe("audioGraph", () => {
       audioGraph({
         from: "2.000",
         to: "17.000",
-        audio: { sourceDb, music: [] },
+        audio: { sourceDb, music: [], voice: null },
       })
     expect(source(-3)).toBe(
       "[0:a]atrim=start=2.000:end=17.000,asetpts=PTS-STARTPTS,volume=-3dB[a]"
@@ -138,11 +144,45 @@ describe("audioGraph", () => {
     )
   })
 
+  it("mixes the narration after the music inputs", () => {
+    const voice = {
+      ...music,
+      trackId: "voiceover",
+      musicDb: 0,
+      fadeInMs: 0,
+      fadeOutMs: 0,
+      duck: [],
+    }
+    const graph = audioGraph({
+      from: "0",
+      to: "60",
+      audio: { sourceDb: null, music: [music], voice },
+    })
+    expect(graph).toContain("[1:a]atrim")
+    expect(graph).toContain("[2:a]atrim")
+    expect(graph).toContain("amix=inputs=3")
+    expect(graph).toContain("volume=0")
+    expect(graph.split(";\n")[2]).toBe(
+      "[2:a]atrim=end=15.000,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=0dB[m1]"
+    )
+    expect(
+      audioGraph({
+        from: "0",
+        to: "60",
+        audio: { sourceDb: null, music: [], voice },
+      })
+    ).toContain("[1:a]atrim=end=15.000")
+  })
+
   it("pins the mixes", async () => {
     const from = "2.000"
     const to = "17.000"
     await expect(
-      audioGraph({ from, to, audio: { sourceDb: -3, music: [music] } })
+      audioGraph({
+        from,
+        to,
+        audio: { sourceDb: -3, music: [music], voice: null },
+      })
     ).toMatchFileSnapshot("./__golden__/audio-duck.txt")
     await expect(
       audioGraph({
@@ -160,11 +200,12 @@ describe("audioGraph", () => {
               ],
             },
           ],
+          voice: null,
         },
       })
     ).toMatchFileSnapshot("./__golden__/audio-ends-early.txt")
     await expect(
-      audioGraph({ from, to, audio: { sourceDb: 6, music: [] } })
+      audioGraph({ from, to, audio: { sourceDb: 6, music: [], voice: null } })
     ).toMatchFileSnapshot("./__golden__/audio-source-only.txt")
   })
 })
@@ -224,7 +265,7 @@ describe("verticalGraph", () => {
       endMs: 41_500,
       fps: 30,
       subtitles,
-      audio: { sourceDb: 0, music: [music] },
+      audio: { sourceDb: 0, music: [music], voice: null },
     })
     await expect(graph).toMatchFileSnapshot("./__golden__/cam-top-music.txt")
   })
@@ -327,7 +368,7 @@ describe("effectsGraph", () => {
   it("builds zoom+shake+focus on cam-top with music", async () => {
     const graph = effectsGraph({
       ...zoomShakeFocus,
-      audio: { sourceDb: 0, music: [music] },
+      audio: { sourceDb: 0, music: [music], voice: null },
     })
     await expect(graph).toMatchFileSnapshot("./__golden__/effects-music.txt")
   })
@@ -745,7 +786,7 @@ describe("a clip joined from parts", () => {
       ),
       ...range,
       subtitles,
-      audio: { sourceDb: -3, music: [music] },
+      audio: { sourceDb: -3, music: [music], voice: null },
       parts,
     })
     await expect(graph).toMatchFileSnapshot("./__golden__/joined-fill.txt")

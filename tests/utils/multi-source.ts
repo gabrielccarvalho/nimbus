@@ -4,6 +4,7 @@ import path from "node:path"
 
 import { eq } from "drizzle-orm"
 
+import { aiRepository } from "@/features/ai/repository"
 import type { ClipPart } from "@/features/clips/parts"
 import { storedParts } from "@/features/clips/parts"
 import { clipRepository } from "@/features/clips/repository"
@@ -11,7 +12,10 @@ import {
   assetRepository,
   projectRepository,
 } from "@/features/projects/repository"
+import { DEFAULT_AUDIO_MIX } from "@/features/music/schema"
 import { defaultProjectSettings } from "@/features/projects/schema"
+import { buildSegments } from "@/features/transcription/normalize"
+import { transcriptRepository } from "@/features/transcription/repository"
 import type { Db } from "@/lib/db"
 import { projects } from "@/lib/db/schema"
 import { getEnv } from "@/lib/env"
@@ -61,11 +65,15 @@ function probeFootage(file: string) {
 
 export async function seedHorizontalClip(
   db: Db,
-  opts: { parts?: ClipPart[] } = {}
+  opts: { parts?: ClipPart[]; kind?: "ai" } = {}
 ) {
   const project = await projectRepository(db).create({
     name: "Horizontal",
     settings: defaultProjectSettings,
+    ...(opts.kind === "ai" && {
+      kind: "ai",
+      brief: { topic: "GTA 6", lengthMinutes: 5, language: "en" },
+    }),
   })
   await db
     .update(projects)
@@ -100,7 +108,65 @@ export async function seedHorizontalClip(
       format: "horizontal",
       title: "Three files",
       status: "approved",
+      ...(opts.kind === "ai" && {
+        audioMix: { ...DEFAULT_AUDIO_MIX, sourceMuted: true },
+      }),
     },
   ])
   return { projectId: project.id, clipId: clip!.id, assetIds }
+}
+
+const NARRATED_SCENES = [
+  {
+    id: "s1",
+    narration: "GTA 6 ends with a twist.",
+    visual: "The ending",
+    searchTerms: ["gta 6"],
+  },
+]
+
+export async function seedNarration(
+  db: Db,
+  projectId: string,
+  { durationMs = 30_000 }: { durationMs?: number } = {}
+) {
+  const ai = aiRepository(db)
+  const script = await ai.addScript(projectId, {
+    angleIndex: 0,
+    origin: "claude",
+    scenes: NARRATED_SCENES,
+  })
+  await ai.approve(script.id, null)
+  const data = await readFile(fixtures.tone)
+  const storageKey = storageKeys.voiceover(projectId, Date.now())
+  await getStorage().writeBuffer(storageKey, data)
+  const asset = await assetRepository(db).create({
+    projectId,
+    kind: "voiceover",
+    storageKey,
+    mime: "audio/mp4",
+    bytes: data.length,
+    durationMs,
+  })
+  await ai.saveVoiceover({
+    projectId,
+    scriptId: script.id,
+    assetId: asset.id,
+    voice: "alice",
+    durationMs,
+    characters: NARRATED_SCENES[0]!.narration.length,
+    scenes: [{ sceneId: "s1", startMs: 0, endMs: durationMs }],
+  })
+  const words = [
+    { text: "GTA", startMs: 500, endMs: 900, confidence: 1 },
+    { text: "6", startMs: 900, endMs: 1_200, confidence: 1 },
+  ]
+  await transcriptRepository(db).save(projectId, {
+    language: "en",
+    languageSource: "setting",
+    words,
+    segments: buildSegments(words),
+    partial: null,
+  })
+  return { scriptId: script.id, asset, words }
 }

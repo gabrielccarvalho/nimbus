@@ -88,7 +88,7 @@ import {
   usesWebcam,
   type LayoutInput,
 } from "@/features/layout/schema"
-import { planAudio } from "@/features/music/envelope"
+import { planAudio, VOICE_TRACK_ID } from "@/features/music/envelope"
 import {
   DEFAULT_AUDIO_MIX,
   musicInClip,
@@ -177,6 +177,7 @@ type ClipEditorProps = {
   musicTracks: MusicTrackSummary[]
   trendingMusic: Promise<TrendingMusic>
   loudness: SourceLoudness | null
+  narration: { url: string; durationMs: number } | null
 }
 
 export function ClipEditor(props: ClipEditorProps) {
@@ -219,6 +220,7 @@ function Editor({
   musicTracks,
   trendingMusic,
   loudness,
+  narration,
   editor: { edit, patch, undo, redo },
 }: ClipEditorProps & { editor: ReturnType<typeof useClipEdit> }) {
   const router = useRouter()
@@ -398,15 +400,20 @@ function Editor({
     return () => clearInterval(timer)
   }, [musicProcessing, router])
   const audioPlan = React.useMemo(
-    () => planAudio(audioMix, readyTracks, durationMs, clipWords),
-    [audioMix, readyTracks, durationMs, clipWords]
+    () => planAudio(audioMix, readyTracks, durationMs, clipWords, narration),
+    [audioMix, readyTracks, durationMs, clipWords, narration]
   )
-  const voices = (audioPlan?.music ?? []).flatMap((plan, index) => {
-    const track = readyTracks.get(plan.trackId)
-    return track
-      ? [{ key: `${index}:${plan.trackId}`, src: track.url, plan }]
-      : []
-  })
+  const voices = [
+    ...(audioPlan?.music ?? []).flatMap((plan, index) => {
+      const track = readyTracks.get(plan.trackId)
+      return track
+        ? [{ key: `${index}:${plan.trackId}`, src: track.url, plan }]
+        : []
+    }),
+    ...(narration && audioPlan?.voice
+      ? [{ key: VOICE_TRACK_ID, src: narration.url, plan: audioPlan.voice }]
+      : []),
+  ]
   const frame = FRAMES[format]
   const output = horizontal ? FILL_LAYOUT : renderableLayout(layout)
   const baseline = captionBaseline(style, output, frame)

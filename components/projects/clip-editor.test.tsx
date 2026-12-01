@@ -140,6 +140,7 @@ function renderEditor(
       musicTracks={[]}
       trendingMusic={Promise.resolve({ status: "no_channel" })}
       loudness={null}
+      narration={null}
       {...props}
     />
   )
@@ -745,6 +746,18 @@ describe("ClipEditor for a horizontal clip", () => {
       ok: true,
       value: { effects: null },
     } as never)
+  })
+
+  it("plays an AI video's narration with the shots", () => {
+    const { container } = renderEditor(horizontalClip, {
+      format: "horizontal",
+      partSources,
+      narration: { url: "/media/voiceover-1.m4a", durationMs: 30_000 },
+    })
+    expect(container.querySelector("audio")).toHaveAttribute(
+      "src",
+      "/media/voiceover-1.m4a"
+    )
   })
 
   it("shows a 16:9 stage and a Shots lane for a horizontal clip", async () => {

@@ -6,6 +6,7 @@ import { getDb, type Db } from "@/lib/db"
 import { mediaUrl, slugify } from "@/lib/format"
 
 import { getSession, requireViewer } from "../accounts/session"
+import { narrationFor } from "../ai/narration"
 import { isYouTubeUrl } from "../downloads/url"
 import { claudeAvailable, transcriptionAvailable } from "../accounts/usage"
 import { normalizeLoudness } from "../analysis/loudness"
@@ -348,10 +349,12 @@ export async function getClipEditor(projectId: string, clipId: string) {
     clipRepository(db).get(clipId),
   ])
   if (!project || !clip || clip.projectId !== project.id) return undefined
-  const [assets, transcript, snapshot, clips, musicTracks, signals] =
+  const ai = project.kind === "ai"
+  const [assets, transcript, narration, snapshot, clips, musicTracks, signals] =
     await Promise.all([
       assetRepository(db).listForProject(projectId),
-      transcriptRepository(db).get(projectId),
+      ai ? undefined : transcriptRepository(db).get(projectId),
+      ai ? narrationFor(db, projectId) : null,
       getProjectSnapshot(db, projectId),
       clipRepository(db).listForProject(projectId),
       project.workspaceId ? musicTracksFor(db, project.workspaceId) : [],
@@ -385,7 +388,13 @@ export async function getClipEditor(projectId: string, clipId: string) {
     partSources,
     source,
     video,
-    words: speakerTranscriptWords(transcript),
+    words: ai ? (narration?.words ?? []) : speakerTranscriptWords(transcript),
+    narration: narration
+      ? {
+          url: mediaUrl(narration.asset.storageKey),
+          durationMs: narration.voiceover.durationMs,
+        }
+      : null,
     siblings: {
       index: position,
       count: order.length,

@@ -68,6 +68,7 @@ export default async function ClipEditorPage({
       musicTracks={data.musicTracks}
       trendingMusic={getTrendingMusic()}
       loudness={data.loudness}
+      narration={data.narration}
     />
   )
 }

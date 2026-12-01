@@ -116,7 +116,10 @@ export function audioGraph({
   joined?: Joined
 }) {
   const sourceDb = audio ? audio.sourceDb : 0
-  const music = audio?.music ?? []
+  const tracks = [
+    ...(audio?.music ?? []),
+    ...(audio?.voice ? [audio.voice] : []),
+  ]
   const source = [
     ...(joined
       ? [joined.audio]
@@ -127,20 +130,20 @@ export function audioGraph({
         ? [`volume=${sourceDb}dB`]
         : []),
   ]
-  if (music.length === 0) {
+  if (tracks.length === 0) {
     return (
       [...source, ...(sourceDb !== null && sourceDb > 0 ? [LIMITER] : [])].join(
         ","
       ) + "[a]"
     )
   }
-  const labels = music.map((_, i) => `[m${i}]`).join("")
+  const labels = tracks.map((_, i) => `[m${i}]`).join("")
   return [
     `${[...source, STEREO_48K].join(",")}[src]`,
-    ...music.map(
+    ...tracks.map(
       (plan, i) => `${musicBranch(plan, i + (joined?.inputs ?? 1))}[m${i}]`
     ),
-    `[src]${labels}amix=inputs=${music.length + 1}:duration=first:dropout_transition=0:normalize=0,${LIMITER}[a]`,
+    `[src]${labels}amix=inputs=${tracks.length + 1}:duration=first:dropout_transition=0:normalize=0,${LIMITER}[a]`,
   ].join(";\n")
 }
 

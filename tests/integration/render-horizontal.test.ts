@@ -1,10 +1,12 @@
-import { execFileSync } from "node:child_process"
+import { execFileSync, spawnSync } from "node:child_process"
 import { writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 
+import { aiRepository } from "@/features/ai/repository"
+import { NARRATION_MISSING_MESSAGE } from "@/features/ai/service"
 import { partsDuration } from "@/features/clips/parts"
 import { clipRepository } from "@/features/clips/repository"
 import { FRAMES } from "@/features/layout/geometry"
@@ -18,7 +20,7 @@ import { getStorage } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
 
-import { seedHorizontalClip } from "../utils/multi-source"
+import { seedHorizontalClip, seedNarration } from "../utils/multi-source"
 import { runJobs } from "../utils/pipeline"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 
@@ -53,6 +55,7 @@ function probe(file: string) {
   const audio = info.streams.find((s) => s.codec_type === "audio")!
   const [num, den] = video.r_frame_rate!.split("/").map(Number)
   return {
+    audioStreams: info.streams.filter((s) => s.codec_type === "audio").length,
     width: video.width,
     height: video.height,
     fps: num! / den!,
@@ -97,6 +100,53 @@ describe("render_clip for a horizontal clip", () => {
     const asset = await assetRepository(env.db).get(seeded.assetIds[1]!)
     await getStorage().remove(asset!.storageKey)
     expect((await render(seeded)).error).toBe(shotMissing)
+  })
+})
+
+function meanVolume(file: string) {
+  const { stderr } = spawnSync(getEnv().FFMPEG_PATH, [
+    "-hide_banner",
+    "-i",
+    file,
+    "-af",
+    "volumedetect",
+    "-f",
+    "null",
+    "-",
+  ])
+  return Number(/mean_volume: (-?[\d.]+) dB/.exec(stderr.toString())?.[1])
+}
+
+describe("render_clip for an AI video", () => {
+  it("renders an AI clip with its narration as the only voice", async () => {
+    const seeded = await seedHorizontalClip(env.db, { kind: "ai" })
+    await seedNarration(env.db, seeded.projectId)
+    const clip = await render(seeded)
+    expect(clip.error).toBeNull()
+    expect(clip.status).toBe("rendered")
+    const asset = (await assetRepository(env.db).get(clip.renderAssetId!))!
+    const file = path.join(env.dataDir, asset.storageKey)
+    const info = probe(file)
+    expect(info.audioStreams).toBe(1)
+    expect(Math.abs(info.audioMs - partsDuration(clip.parts!))).toBeLessThan(34)
+    expect(meanVolume(file)).toBeGreaterThan(-40)
+  })
+
+  it("refuses to render an AI clip whose script has no narration", async () => {
+    const seeded = await seedHorizontalClip(env.db, { kind: "ai" })
+    expect((await render(seeded)).error).toBe(NARRATION_MISSING_MESSAGE)
+  })
+
+  it("refuses a narration of an older script", async () => {
+    const seeded = await seedHorizontalClip(env.db, { kind: "ai" })
+    await seedNarration(env.db, seeded.projectId)
+    const ai = aiRepository(env.db)
+    const latest = await ai.saveEdit(
+      seeded.projectId,
+      (await ai.latestScript(seeded.projectId))!.scenes
+    )
+    await ai.approve(latest.id, null)
+    expect((await render(seeded)).error).toBe(NARRATION_MISSING_MESSAGE)
   })
 })
 

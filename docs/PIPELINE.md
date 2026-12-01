@@ -161,7 +161,7 @@ Each music clip in `audioMix.music` gets its track as another input, input-seeke
 [src][m0]amix=inputs=2:duration=first:dropout_transition=0:normalize=0,alimiter=limit=0.95:level=0:latency=1[a]
 ```
 
-Each branch's `atrim` ends at the shorter of the music clip and what's left of the track, so a short track stops early with its fade-out fitted inside it, and `duration=first` keeps the output at the clip length. The `volume` expression is the duck envelope in the music clip's own time (−10 dB under each merged speech interval, 200 ms ramps; omitted when ducking is off or nobody speaks). `normalize=0` keeps every level as set, and the limiter only stops clipping. A muted original audio gets `volume=0`. A null `audioMix`, or one without music, keeps the plain `[0:a]atrim` chain, with `volume=` when `sourceDb` isn't 0 and the limiter when it's above 0. `render_edit` never gets music.
+Each branch's `atrim` ends at the shorter of the music clip and what's left of the track, so a short track stops early with its fade-out fitted inside it, and `duration=first` keeps the output at the clip length. The `volume` expression is the duck envelope in the music clip's own time (−10 dB under each merged speech interval, 200 ms ramps; omitted when ducking is off or nobody speaks). `normalize=0` keeps every level as set, and the limiter only stops clipping. A muted original audio gets `volume=0`. A null `audioMix`, or one without music or narration, keeps the plain `[0:a]atrim` chain, with `volume=` when `sourceDb` isn't 0 and the limiter when it's above 0. `render_edit` never gets music. An AI video's narration (`narrationFor`: the voiceover of the latest approved script, its asset in the project) is one more input after the music, from 0 s, planned by `planAudio` as the `voice` track: 0 dB, no fades, never ducked, cut at the clip's end. The browser preview plays it through the same plan.
 
 Every caption lane writes its pages on its own layer (the lane's index) at its own `\pos` height. Every text in `textOverlays` adds one `Dialogue` above the caption layers in the `Title` style, from its start to its end, wrapped by libass (`\q0`) inside 90 px side margins, 240 px from the top or centred (`\an5`). They're burned with the captions, or alone when captions are off (golden `features/captions/__golden__/overlay.ass`).
 
@@ -206,6 +206,7 @@ ffmpeg -f concat -safe 0 -i <list.txt> [-i <music>…] -/filter_complex <graph.t
 - Each file is copied locally once, however many parts use it. Segments take 2–60% of the progress, the final pass 60–98%.
 - The free-space check doubles the render estimate for the segments, which are removed when the job ends, whether it succeeded or not.
 - The project's transcript words are already on the clip's timeline, so they go into the captions and the duck envelope without a remap.
+- An AI video reads its words and voiceover only through `narrationFor`; without a narration for the latest approved script it fails with `CONFLICT` ("The narration is missing for this script").
 - A part whose file was deleted, or belongs to another project, fails with `CONFLICT` ("A shot in this clip is missing. Remove or replace it, then render again.").
 
 ## 7. render_edit (horizontal silence-cut edit)

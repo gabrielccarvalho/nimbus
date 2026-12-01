@@ -9,6 +9,7 @@ import type { AudioMix } from "./schema"
 export const SPEECH_MERGE_GAP_MS = 400
 export const DUCK_DB = -10
 export const DUCK_RAMP_MS = 200
+export const VOICE_TRACK_ID = "voiceover"
 
 export type MusicPlan = {
   trackId: string
@@ -20,7 +21,11 @@ export type MusicPlan = {
   fadeOutMs: number
   duck: TimeRange[]
 }
-export type AudioPlan = { sourceDb: number | null; music: MusicPlan[] }
+export type AudioPlan = {
+  sourceDb: number | null
+  music: MusicPlan[]
+  voice: MusicPlan | null
+}
 
 export function dbToGain(db: number) {
   return 10 ** (db / 20)
@@ -65,9 +70,22 @@ export function planAudio(
   mix: AudioMix | null,
   tracks: ReadonlyMap<string, { durationMs: number }>,
   clipDurationMs: number,
-  words: readonly CaptionWord[]
+  words: readonly CaptionWord[],
+  voice?: { durationMs: number } | null
 ): AudioPlan | null {
-  if (!mix) return null
+  const voicePlan: MusicPlan | null = voice
+    ? {
+        trackId: VOICE_TRACK_ID,
+        startMs: 0,
+        inMs: 0,
+        musicDb: 0,
+        lengthMs: Math.min(voice.durationMs, clipDurationMs),
+        fadeInMs: 0,
+        fadeOutMs: 0,
+        duck: [],
+      }
+    : null
+  if (!mix) return voicePlan && { sourceDb: 0, music: [], voice: voicePlan }
   const speech = mix.duck ? speechIntervals(words, clipDurationMs) : []
   const music = mix.music.flatMap((clip): MusicPlan[] => {
     const track = tracks.get(clip.trackId)
@@ -95,7 +113,11 @@ export function planAudio(
       },
     ]
   })
-  return { sourceDb: mix.sourceMuted ? null : mix.sourceDb, music }
+  return {
+    sourceDb: mix.sourceMuted ? null : mix.sourceDb,
+    music,
+    voice: voicePlan,
+  }
 }
 
 export function musicGainAt(plan: MusicPlan, tMs: number) {

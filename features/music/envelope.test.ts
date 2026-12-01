@@ -56,7 +56,7 @@ describe("planAudio", () => {
     expect(planAudio(null, new Map(), 15_000, [])).toBeNull()
     expect(
       planAudio({ ...DEFAULT_AUDIO_MIX, sourceDb: 4 }, new Map(), 15_000, [])
-    ).toEqual({ sourceDb: 4, music: [] })
+    ).toEqual({ sourceDb: 4, music: [], voice: null })
     expect(
       planAudio(
         { ...DEFAULT_AUDIO_MIX, sourceMuted: true },
@@ -64,7 +64,7 @@ describe("planAudio", () => {
         15_000,
         []
       )
-    ).toEqual({ sourceDb: null, music: [] })
+    ).toEqual({ sourceDb: null, music: [], voice: null })
   })
   it("ends the music with the track and fits the fades into what is left", () => {
     const plan = planAudio(
@@ -103,7 +103,7 @@ describe("planAudio", () => {
         15_000,
         []
       )
-    ).toEqual({ sourceDb: 0, music: [] })
+    ).toEqual({ sourceDb: 0, music: [], voice: null })
   })
   it("plays each clip from its start until its end or the clip's end", () => {
     const plan = planAudio(
@@ -141,6 +141,46 @@ describe("planAudio", () => {
       planAudio({ ...mix, duck: false }, tracks(60_000), 15_000, words)
         ?.music[0]?.duck
     ).toEqual([])
+  })
+  it("adds the narration as a full-volume track that isn't ducked", () => {
+    const words = [w(5000, 5300)]
+    const plan = planAudio(null, new Map(), 60_000, words, {
+      durationMs: 61_000,
+    })
+    expect(plan).toEqual({
+      sourceDb: 0,
+      music: [],
+      voice: {
+        trackId: "voiceover",
+        startMs: 0,
+        inMs: 0,
+        musicDb: 0,
+        lengthMs: 60_000,
+        fadeInMs: 0,
+        fadeOutMs: 0,
+        duck: [],
+      },
+    })
+    expect(
+      planAudio(null, new Map(), 60_000, words, { durationMs: 20_000 })?.voice
+        ?.lengthMs
+    ).toBe(20_000)
+  })
+  it("still ducks the music under the narration's words", () => {
+    const plan = planAudio(
+      { ...mix, sourceMuted: true },
+      tracks(60_000),
+      15_000,
+      [w(5000, 5300)],
+      { durationMs: 15_000 }
+    )
+    expect(plan?.sourceDb).toBeNull()
+    expect(plan?.music[0]?.duck).toEqual([{ startMs: 5000, endMs: 5300 }])
+    expect(plan?.voice).toMatchObject({
+      musicDb: 0,
+      lengthMs: 15_000,
+      duck: [],
+    })
   })
 })
 

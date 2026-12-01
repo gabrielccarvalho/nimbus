@@ -10,6 +10,8 @@ import { getFfmpegCapabilities } from "@/lib/media/capabilities"
 import { getStorage, storageKeys } from "@/lib/storage"
 import { assertDiskSpace } from "@/lib/storage/disk"
 
+import { narrationFor } from "../../ai/narration"
+import { NARRATION_MISSING_MESSAGE } from "../../ai/service"
 import { buildAss } from "../../captions/ass"
 import { overlaysInClip } from "../../captions/overlay"
 import {
@@ -84,6 +86,11 @@ export const renderClipStep: JobHandler = async ({
     throw new AppError("CONFLICT", "The source hasn't been probed")
   }
 
+  const narration =
+    project.kind === "ai" ? await narrationFor(db, project.id) : undefined
+  if (narration === null) {
+    throw new AppError("CONFLICT", NARRATION_MISSING_MESSAGE)
+  }
   const { audioMix } = clip
   const durationMs = clip.endMs - clip.startMs
   const overlays = overlaysInClip(clip.textOverlays, durationMs)
@@ -134,12 +141,17 @@ export const renderClipStep: JobHandler = async ({
     env.SCRATCH_DIR,
     estimateRenderBytes(durationMs, frame) * (footage ? 2 : 1) +
       storage.localCopyCost(
-        [...inputs, ...tracks.values()].reduce((sum, f) => sum + f.bytes, 0)
+        [
+          ...inputs,
+          ...tracks.values(),
+          ...(narration ? [narration.asset] : []),
+        ].reduce((sum, f) => sum + f.bytes, 0)
       )
   )
 
-  const transcriptWords =
-    captions || audioMix?.duck
+  const transcriptWords = narration
+    ? narration.words
+    : captions || audioMix?.duck
       ? speakerTranscriptWords(await transcriptRepository(db).get(project.id))
       : []
   // A multi-source clip's transcript is already on the clip's own timeline.
@@ -150,7 +162,8 @@ export const renderClipStep: JobHandler = async ({
     audioMix,
     tracks,
     durationMs,
-    wordsInRange(words, clip.startMs, clip.endMs)
+    wordsInRange(words, clip.startMs, clip.endMs),
+    narration?.voiceover
   )
 
   const stamp = Date.now()
@@ -257,6 +270,16 @@ export const renderClipStep: JobHandler = async ({
       file: files.get(plan.trackId)!,
       seekMs: plan.inMs,
     }))
+    if (narration && audio?.voice) {
+      music.push({
+        file: await storage.localCopy(
+          narration.asset.storageKey,
+          scratch,
+          signal
+        ),
+        seekMs: 0,
+      })
+    }
     await produceFile(scratch, outputKey, async (output) => {
       await runFfmpeg(
         renderArgs({

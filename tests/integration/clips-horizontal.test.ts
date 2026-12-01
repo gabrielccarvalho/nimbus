@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+import { aiRepository } from "@/features/ai/repository"
 import { clipRepository } from "@/features/clips/repository"
 import type { ClipEdit } from "@/features/clips/schema"
 import { planClipEffects, updateClip } from "@/features/clips/service"
@@ -9,8 +10,9 @@ import { getClipEditor, getProjectClips } from "@/features/projects/queries"
 import { transcriptRepository } from "@/features/transcription/repository"
 
 import { projects, workspaces } from "@/lib/db/schema"
+import { mediaUrl } from "@/lib/format"
 
-import { seedHorizontalClip } from "../utils/multi-source"
+import { seedHorizontalClip, seedNarration } from "../utils/multi-source"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 
 const viewer: { workspaceId: string } = { workspaceId: "" }
@@ -129,6 +131,45 @@ describe("getClipEditor on a horizontal clip", () => {
       url: expect.stringContaining("/"),
       durationMs: expect.any(Number),
     })
+  })
+})
+
+describe("getClipEditor on an AI video", () => {
+  it("plays the narration and captions its words", async () => {
+    const { projectId, clipId } = await seedHorizontalClip(env.db, {
+      kind: "ai",
+    })
+    await ownProject(projectId)
+    const { asset, words } = await seedNarration(env.db, projectId)
+    const data = await getClipEditor(projectId, clipId)
+    expect(data?.narration).toEqual({
+      url: mediaUrl(asset.storageKey),
+      durationMs: 30_000,
+    })
+    expect(data?.words.map((w) => w.text)).toEqual(words.map((w) => w.text))
+  })
+
+  it("leaves out the narration of an older script", async () => {
+    const { projectId, clipId } = await seedHorizontalClip(env.db, {
+      kind: "ai",
+    })
+    await ownProject(projectId)
+    await seedNarration(env.db, projectId)
+    const ai = aiRepository(env.db)
+    const edited = await ai.saveEdit(
+      projectId,
+      (await ai.latestScript(projectId))!.scenes
+    )
+    await ai.approve(edited.id, null)
+    const data = await getClipEditor(projectId, clipId)
+    expect(data?.narration).toBeNull()
+    expect(data?.words).toEqual([])
+  })
+
+  it("has no narration on a stream clip", async () => {
+    const { projectId, clipId } = await seedHorizontalClip(env.db)
+    await ownProject(projectId)
+    expect((await getClipEditor(projectId, clipId))?.narration).toBeNull()
   })
 })
 
