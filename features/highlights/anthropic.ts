@@ -33,10 +33,14 @@ const NON_STREAMING_MAX_TOKENS = 16000
 
 type JsonFormat<T extends z.ZodType> = ReturnType<typeof betaZodOutputFormat<T>>
 
-export function createClient(apiKey = getEnv().ANTHROPIC_API_KEY) {
+export function createClient(
+  apiKey = getEnv().ANTHROPIC_API_KEY,
+  maxRetries?: number
+) {
   return new Anthropic({
     apiKey,
     baseURL: getEnv().ANTHROPIC_BASE_URL,
+    maxRetries,
   })
 }
 

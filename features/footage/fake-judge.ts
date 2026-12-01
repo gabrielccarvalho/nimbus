@@ -11,7 +11,8 @@ export class FakeShotJudge implements ShotJudge {
     const range = framesToRange(
       sheet.frames,
       0,
-      Math.min(5, sheet.frames.length - 1)
+      Math.min(5, sheet.frames.length - 1),
+      sheet
     )
     if (!range) return []
     return scenes.map((scene) => ({

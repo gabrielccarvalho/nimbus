@@ -65,9 +65,31 @@ describe("framesToRange", () => {
     expect(framesToRange([0, 1_000], 2, 1)).toBeNull()
   })
 
+  it("keeps a pick inside the sheet's range", () => {
+    const { frames } = rangeSheetArgs({
+      input: "i",
+      output: "o",
+      startMs: 10_000,
+      endMs: 22_000,
+      frames: 12,
+    })
+    const sheet = { startMs: 10_000, endMs: 22_000 }
+    expect(framesToRange(frames, 0, 2, sheet)).toEqual({
+      startMs: 10_000,
+      endMs: 13_500,
+    })
+    expect(framesToRange(frames, 9, 11, sheet)).toEqual({
+      startMs: 19_500,
+      endMs: 22_000,
+    })
+    expect(framesToRange(frames, 0, 11, sheet)).toEqual(sheet)
+  })
+
   it("refuses frames outside the sheet", () => {
     expect(framesToRange([0, 1_000], -1, 0)).toBeNull()
     expect(framesToRange([0, 1_000], 0, 2)).toBeNull()
     expect(framesToRange([500], 0, 0)).toBeNull()
+    expect(framesToRange([0, 1_000, 2_000], 0.5, 1)).toBeNull()
+    expect(framesToRange([0, 1_000, 2_000], 0, 1.5)).toBeNull()
   })
 })

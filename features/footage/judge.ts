@@ -5,7 +5,12 @@ import { getEnv } from "@/lib/env"
 import { AnthropicShotJudge } from "./anthropic-judge"
 import { FakeShotJudge } from "./fake-judge"
 
-export type ContactSheet = { image: Buffer; frames: number[] }
+export type ContactSheet = {
+  image: Buffer
+  frames: number[]
+  startMs: number
+  endMs: number
+}
 export type JudgeScene = { sceneId: string; visual: string; narration: string }
 export type JudgeMatch = {
   sceneId: string

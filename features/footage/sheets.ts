@@ -50,12 +50,15 @@ export function rangeSheetArgs({
 export function framesToRange(
   frames: readonly number[],
   first: number,
-  last: number
+  last: number,
+  sheet?: { startMs: number; endMs: number }
 ): { startMs: number; endMs: number } | null {
+  if (!Number.isInteger(first) || !Number.isInteger(last)) return null
   if (first < 0 || last < first || last >= frames.length) return null
   if (frames.length < 2) return null
-  const startMs = frames[first]!
+  const startMs = first === 0 && sheet ? sheet.startMs : frames[first]!
   const next =
     frames[last + 1] ?? frames[last]! + (frames[last]! - frames[last - 1]!)
-  return next > startMs ? { startMs, endMs: next } : null
+  const endMs = sheet ? Math.min(next, sheet.endMs) : next
+  return endMs > startMs ? { startMs, endMs } : null
 }

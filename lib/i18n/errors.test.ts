@@ -126,6 +126,12 @@ describe("translateError", () => {
     expect(translateError("Claude declined to pick highlights", "pt-BR")).toBe(
       "O Claude se recusou a escolher destaques"
     )
+    expect(translateError("Claude declined to judge footage", "pt-BR")).toBe(
+      "O Claude se recusou a avaliar as imagens"
+    )
+    expect(
+      translateError("Claude returned invalid footage JSON twice", "pt-BR")
+    ).toBe("O Claude retornou um JSON de imagens inválido duas vezes")
     expect(translateError("the API returned an error", "pt-BR")).toBe(
       "a API retornou um erro"
     )

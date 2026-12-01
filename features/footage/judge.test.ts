@@ -38,6 +38,8 @@ describe("FakeShotJudge", () => {
   const sheet = {
     image: Buffer.from("jpg"),
     frames: Array.from({ length: 12 }, (_, i) => i * 1_000),
+    startMs: 0,
+    endMs: 12_000,
   }
   const scenes = [
     { sceneId: "a", visual: "v", narration: "n" },

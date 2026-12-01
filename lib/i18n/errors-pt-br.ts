@@ -244,6 +244,7 @@ const pipeline: Record<string, string> = {
   "OpenAI didn't answer. Generated stills are skipped for now.":
     "A OpenAI não respondeu. As imagens geradas ficam de fora por enquanto.",
   "Image generation was cancelled": "A geração de imagens foi cancelada",
+  "Footage judging was cancelled": "A avaliação das imagens foi cancelada",
   "OpenAI refused the server's key. Generated stills are skipped.":
     "A OpenAI recusou a chave do servidor. As imagens geradas ficam de fora.",
   "The image was refused": "A imagem foi recusada",

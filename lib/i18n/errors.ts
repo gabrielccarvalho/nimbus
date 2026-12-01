@@ -30,6 +30,7 @@ const claudeTasks: Record<string, string> = {
   "pick search queries": "escolher termos de busca",
   "suggest angles": "sugerir ângulos",
   "write the script": "escrever o roteiro",
+  "judge footage": "avaliar as imagens",
 }
 
 const claudeSubjects: Record<string, string> = {
@@ -38,6 +39,7 @@ const claudeSubjects: Record<string, string> = {
   query: "buscas",
   angle: "ângulos",
   script: "roteiros",
+  footage: "imagens",
 }
 
 const diskActions: Record<string, string> = {
