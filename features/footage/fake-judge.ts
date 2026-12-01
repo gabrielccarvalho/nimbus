@@ -21,4 +21,12 @@ export class FakeShotJudge implements ShotJudge {
       score: 0.7,
     }))
   }
+
+  async choosePhotos({ scenes }: Parameters<ShotJudge["choosePhotos"]>[0]) {
+    return scenes.flatMap((scene) =>
+      scene.visual.includes("noimage") || scene.tiles.length === 0
+        ? []
+        : [{ sceneId: scene.sceneId, tile: scene.tiles[0]!, score: 0.7 }]
+    )
+  }
 }

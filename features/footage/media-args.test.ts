@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import { CAPTION_TOKENS, oklchToRgb } from "../captions/styles"
 import {
   cutArgs,
+  kenBurnsArgs,
   stillArgs,
   textColumns,
   titleCardArgs,
@@ -148,5 +149,47 @@ describe("titleCardArgs", () => {
       `fontcolor=0x${hex(CAPTION_TOKENS.background)}`
     )
     expect(args.slice(-1)).toEqual(["c.jpg"])
+  })
+})
+
+describe("kenBurnsArgs", () => {
+  const clip = { input: "in.jpg", durationMs: 7_500, output: "out.mp4" }
+  const motion = (seed: number) => {
+    const args = kenBurnsArgs({ ...clip, seed })
+    const vf = args[args.indexOf("-vf") + 1]!
+    return {
+      x: /:x='([^']+)'/.exec(vf)![1]!,
+      y: /:y='([^']+)'/.exec(vf)![1]!,
+    }
+  }
+
+  it("moves a still over exactly the asked frames", () => {
+    const args = kenBurnsArgs({ ...clip, seed: 1 })
+    const vf = args[args.indexOf("-vf") + 1]
+    expect(vf).toContain(
+      "scale=3840:2160:force_original_aspect_ratio=increase:out_range=tv,crop=3840:2160,"
+    )
+    expect(vf).toContain("zoompan=z='1+0.08*on/224'")
+    expect(vf).toContain(":d=225:s=1920x1080:fps=30,format=yuv420p")
+    expect(args).toContain("-an")
+    expect(args[args.indexOf("-frames:v") + 1]).toBe("225")
+    expect(args.slice(0, 2)).toEqual(["-i", "in.jpg"])
+    expect(args.slice(-3)).toEqual(["-movflags", "+faststart", "out.mp4"])
+  })
+
+  it("drifts by seed and never goes outside the frame", () => {
+    const centre = { x: "(iw-iw/zoom)/2", y: "(ih-ih/zoom)/2" }
+    expect(motion(0)).toEqual(centre)
+    expect(motion(1)).toEqual({ ...centre, x: "(iw-iw/zoom)*on/224" })
+    expect(motion(2)).toEqual({ ...centre, x: "(iw-iw/zoom)*(1-on/224)" })
+    expect(motion(3)).toEqual({ ...centre, y: "(ih-ih/zoom)*on/224" })
+    expect(motion(6)).toEqual(motion(2))
+  })
+
+  it("refuses a clip under half a second", () => {
+    expect(() => kenBurnsArgs({ ...clip, durationMs: 499, seed: 0 })).toThrow()
+    expect(() =>
+      kenBurnsArgs({ ...clip, durationMs: 500, seed: 0 })
+    ).not.toThrow()
   })
 })

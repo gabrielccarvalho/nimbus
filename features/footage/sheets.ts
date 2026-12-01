@@ -4,8 +4,17 @@ import { seconds } from "../render/filtergraph"
 export const SHEET_COLUMNS = 8
 export const SHEET_TILE = { width: 160, height: 90 }
 
+export const PHOTO_SHEET = {
+  columns: 6,
+  tile: { width: 212, height: 120 },
+  scenes: 8,
+} as const
+
+const fitTile = ({ width, height }: { width: number; height: number }) =>
+  `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`
+
 const { width, height } = SHEET_TILE
-const TILE = `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2`
+const TILE = fitTile(SHEET_TILE)
 
 export function rangeSheetArgs({
   input,
@@ -128,6 +137,39 @@ export function storyboardSheetArgs({
     ...sheets.flatMap((sheet) => ["-framerate", "1", "-i", sheet]),
     "-filter_complex",
     `${fit.join(";")};${joined},untile=${columns}x${rows},select='${select}',scale=${width}:${height},tile=${SHEET_COLUMNS}x${tileRows}`,
+    "-frames:v",
+    "1",
+    "-q:v",
+    "4",
+    output,
+  ]
+}
+
+// One input per photo: a concat list of differently sized images resets the
+// filtergraph on every size change and loses the tiles gathered so far.
+export function photoSheetArgs({
+  tiles,
+  output,
+}: {
+  tiles: readonly (string | null)[]
+  output: string
+}): string[] {
+  const { columns, tile, scenes } = PHOTO_SHEET
+  if (!tiles.some(Boolean) || tiles.length > columns * scenes) {
+    throw new Error(`Can't lay out ${tiles.length} photos on one sheet`)
+  }
+  const inputs = tiles.filter((file): file is string => file !== null)
+  let input = 0
+  const fitted = tiles.map((file, i) =>
+    file === null
+      ? `color=c=black:s=${tile.width}x${tile.height}:r=1:d=1[t${i}]`
+      : `[${input++}:v]${fitTile(tile)},setsar=1[t${i}]`
+  )
+  const joined = `${tiles.map((_, i) => `[t${i}]`).join("")}concat=n=${tiles.length}:v=1:a=0`
+  return [
+    ...inputs.flatMap((file) => ["-i", file]),
+    "-filter_complex",
+    `${fitted.join(";")};${joined},tile=${columns}x${Math.ceil(tiles.length / columns)}`,
     "-frames:v",
     "1",
     "-q:v",

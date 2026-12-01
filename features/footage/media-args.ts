@@ -1,5 +1,6 @@
 import { CAPTION_TOKENS, oklchToRgb } from "../captions/styles"
 import { escapeFilterPath, seconds } from "../render/filtergraph"
+import { FOOTAGE } from "./config"
 
 const CAP_WIDTH = "scale='min(1920,iw)':-2"
 
@@ -59,6 +60,53 @@ export function stillArgs({
   output: string
 }): string[] {
   return ["-i", input, "-vf", CAP_WIDTH, "-frames:v", "1", "-q:v", "3", output]
+}
+
+export function kenBurnsArgs({
+  input,
+  durationMs,
+  seed,
+  output,
+}: {
+  input: string
+  durationMs: number
+  seed: number
+  output: string
+}): string[] {
+  if (durationMs < 500) {
+    throw new Error(`Ken Burns clip too short: ${durationMs} ms`)
+  }
+  const { zoomTo, fps } = FOOTAGE.kenBurns
+  const frames = Math.round((durationMs * fps) / 1000)
+  const last = frames - 1
+  const centreX = "(iw-iw/zoom)/2"
+  const centreY = "(ih-ih/zoom)/2"
+  const [x, y] = [
+    [centreX, centreY],
+    [`(iw-iw/zoom)*on/${last}`, centreY],
+    [`(iw-iw/zoom)*(1-on/${last})`, centreY],
+    [centreX, `(ih-ih/zoom)*on/${last}`],
+  ][((seed % 4) + 4) % 4]!
+  const zoom = Number((zoomTo - 1).toFixed(4))
+  // Supersampled at 2× so zoompan's whole-pixel steps don't read as jitter.
+  return [
+    "-i",
+    input,
+    "-vf",
+    `scale=3840:2160:force_original_aspect_ratio=increase:out_range=tv,crop=3840:2160,zoompan=z='1+${zoom}*on/${last}':x='${x}':y='${y}':d=${frames}:s=1920x1080:fps=${fps},format=yuv420p`,
+    "-frames:v",
+    String(frames),
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-crf",
+    "20",
+    "-an",
+    "-movflags",
+    "+faststart",
+    output,
+  ]
 }
 
 const WIDE =

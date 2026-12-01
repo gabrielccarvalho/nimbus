@@ -65,3 +65,23 @@ describe("FakeShotJudge", () => {
     ).toEqual([])
   })
 })
+
+describe("FakeShotJudge.choosePhotos", () => {
+  it("picks each scene's first tile unless its visual says noimage", async () => {
+    expect(
+      await new FakeShotJudge().choosePhotos({
+        sheet: Buffer.from("jpg"),
+        scenes: [
+          { sceneId: "a", visual: "v", narration: "n", tiles: [3, 4] },
+          {
+            sceneId: "b",
+            visual: "a noimage topic",
+            narration: "n",
+            tiles: [6],
+          },
+          { sceneId: "c", visual: "v", narration: "n", tiles: [] },
+        ],
+      })
+    ).toEqual([{ sceneId: "a", tile: 3, score: 0.7 }])
+  })
+})

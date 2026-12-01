@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import type { Storyboard } from "../downloads/downloader"
 import {
   framesToRange,
+  photoSheetArgs,
   rangeSheetArgs,
   storyboardFrames,
   storyboardSheetArgs,
@@ -215,6 +216,57 @@ describe("storyboardSheetArgs", () => {
         sheets: ["s0.jpg"],
         storyboard: board(),
         picks: [],
+        output: "o.jpg",
+      })
+    ).toThrow()
+  })
+})
+
+describe("photoSheetArgs", () => {
+  const tile =
+    "scale=212:120:force_original_aspect_ratio=decrease,pad=212:120:(ow-iw)/2:(oh-ih)/2,setsar=1"
+
+  it("tiles photos six to a row and fills a gap with black", () => {
+    expect(
+      photoSheetArgs({
+        tiles: ["a.jpg", null, "b.jpg", ...Array<null>(4).fill(null), "c.jpg"],
+        output: "o.jpg",
+      })
+    ).toEqual([
+      "-i",
+      "a.jpg",
+      "-i",
+      "b.jpg",
+      "-i",
+      "c.jpg",
+      "-filter_complex",
+      [
+        `[0:v]${tile}[t0]`,
+        "color=c=black:s=212x120:r=1:d=1[t1]",
+        `[1:v]${tile}[t2]`,
+        "color=c=black:s=212x120:r=1:d=1[t3]",
+        "color=c=black:s=212x120:r=1:d=1[t4]",
+        "color=c=black:s=212x120:r=1:d=1[t5]",
+        "color=c=black:s=212x120:r=1:d=1[t6]",
+        `[2:v]${tile}[t7]`,
+        "[t0][t1][t2][t3][t4][t5][t6][t7]concat=n=8:v=1:a=0,tile=6x2",
+      ].join(";"),
+      "-frames:v",
+      "1",
+      "-q:v",
+      "4",
+      "o.jpg",
+    ])
+  })
+
+  it("refuses an empty sheet or more scenes than one sheet holds", () => {
+    expect(() => photoSheetArgs({ tiles: [], output: "o.jpg" })).toThrow()
+    expect(() =>
+      photoSheetArgs({ tiles: [null, null], output: "o.jpg" })
+    ).toThrow()
+    expect(() =>
+      photoSheetArgs({
+        tiles: Array<string>(6 * 8 + 1).fill("a.jpg"),
         output: "o.jpg",
       })
     ).toThrow()

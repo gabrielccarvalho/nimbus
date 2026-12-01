@@ -8,11 +8,14 @@ import type { FootageOrigin } from "@/features/footage/schema"
 import {
   removeStaged,
   stageFootage,
+  stageKenBurns,
   stageStill,
   stageTitleCard,
 } from "@/features/footage/media"
+import { photoSheetArgs } from "@/features/footage/sheets"
 import { FRAMES } from "@/features/layout/geometry"
 import { segmentArgs } from "@/features/render/segments"
+import { runFfmpeg, runFfprobe } from "@/features/render/ffmpeg-runner"
 import { getEnv } from "@/lib/env"
 import { getStorage } from "@/lib/storage"
 
@@ -188,4 +191,92 @@ it("removes an upload the storage can't find again", async () => {
     stageTitleCard({ projectId, text: "Scene one", scratch, signal })
   ).rejects.toThrow("Stored file not found")
   expect(await storage.list(`projects/${projectId}/media/`)).toEqual([])
+})
+
+function makeImage(name: string, size: string) {
+  const file = path.join(scratch, name)
+  execFileSync(getEnv().FFMPEG_PATH, [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    `testsrc2=s=${size}`,
+    "-frames:v",
+    "1",
+    file,
+  ])
+  return file
+}
+
+it("stages a 1280×853 photo as a 7.5 s 1920×1080 clip without audio", async () => {
+  const photo: FootageOrigin = {
+    tier: 5,
+    licence: "pixabay",
+    sourceUrl: "https://pixabay.com/photos/harbour-1/",
+    title: "Harbour",
+    channel: "someone",
+    channelUrl: null,
+    sourceStartMs: null,
+  }
+  const clip = await stageKenBurns({
+    projectId,
+    image: await readFile(makeImage("photo.jpg", "1280x853")),
+    durationMs: 7_500,
+    seed: 1,
+    origin: photo,
+    scratch,
+    signal,
+  })
+  expect(clip).toMatchObject({
+    kind: "footage",
+    mime: "video/mp4",
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    codec: "h264",
+    audioTracks: [],
+    origin: photo,
+  })
+  expect(Math.abs(clip.durationMs! - 7_500)).toBeLessThanOrEqual(34)
+  expect(clip.storageKey).toMatch(
+    /^projects\/[\w-]+\/media\/footage-[\w-]+\.mp4$/
+  )
+})
+
+it("fills the frame with a portrait photo", async () => {
+  const clip = await stageKenBurns({
+    projectId,
+    image: makeImage("portrait.jpg", "640x960"),
+    durationMs: 1_000,
+    seed: 3,
+    origin,
+    scratch,
+    signal,
+  })
+  expect(clip).toMatchObject({ width: 1920, height: 1080, durationMs: 1_000 })
+})
+
+it("lays photos of any shape out on one 6-across sheet", async () => {
+  const output = path.join(scratch, "sheet.jpg")
+  await runFfmpeg(
+    photoSheetArgs({
+      tiles: [
+        makeImage("wide.jpg", "1280x720"),
+        null,
+        makeImage("tall.jpg", "600x900"),
+        makeImage("square.jpg", "300x300"),
+        null,
+        null,
+        makeImage("small.jpg", "160x90"),
+      ],
+      output,
+    }),
+    { signal }
+  )
+  const probe = JSON.parse(await runFfprobe(output, signal)) as {
+    streams: { width: number; height: number }[]
+  }
+  expect(probe.streams[0]).toMatchObject({ width: 1272, height: 240 })
 })

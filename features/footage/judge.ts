@@ -19,6 +19,8 @@ export type JudgeMatch = {
   score: number
 }
 
+export type PhotoChoice = { sceneId: string; tile: number; score: number }
+
 export interface ShotJudge {
   readonly id: "anthropic" | "fake"
   judge(
@@ -29,6 +31,13 @@ export interface ShotJudge {
     },
     signal?: AbortSignal
   ): Promise<JudgeMatch[]>
+  choosePhotos(
+    input: {
+      sheet: Buffer
+      scenes: readonly (JudgeScene & { tiles: readonly number[] })[]
+    },
+    signal?: AbortSignal
+  ): Promise<PhotoChoice[]>
 }
 
 export function getShotJudge(): ShotJudge | null {

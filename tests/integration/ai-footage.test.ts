@@ -475,6 +475,7 @@ describe("tier 1, the workspace's own recordings", () => {
     const failing: ShotJudge = {
       id: "fake",
       judge: () => Promise.reject(new Error("socket hang up")),
+      choosePhotos: () => Promise.reject(new Error("socket hang up")),
     }
     expect(
       await ownMediaSource(db).matches(await input({ judge: failing }))
@@ -483,6 +484,10 @@ describe("tier 1, the workspace's own recordings", () => {
     const cancelled: ShotJudge = {
       id: "fake",
       judge: () =>
+        Promise.reject(
+          new AppError("CANCELLED", "Footage judging was cancelled")
+        ),
+      choosePhotos: () =>
         Promise.reject(
           new AppError("CANCELLED", "Footage judging was cancelled")
         ),

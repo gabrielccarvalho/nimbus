@@ -14,7 +14,13 @@ import { parseStagedProbe } from "../pipeline/steps/probe-parse"
 import type { AudioTrack } from "../projects/schema"
 import { runFfmpeg, runFfprobe } from "../render/ffmpeg-runner"
 import { captionFontPath } from "../render/fonts"
-import { cutArgs, stillArgs, titleCardArgs, wrapCardLines } from "./media-args"
+import {
+  cutArgs,
+  kenBurnsArgs,
+  stillArgs,
+  titleCardArgs,
+  wrapCardLines,
+} from "./media-args"
 import type { FootageOrigin } from "./schema"
 
 export type StagedAsset = {
@@ -175,6 +181,37 @@ export function stageStill({
   return typeof image === "string"
     ? fromInput(image)
     : withScratchFile(scratch, "image", image, fromInput)
+}
+
+export function stageKenBurns({
+  projectId,
+  image,
+  durationMs,
+  seed,
+  origin,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  image: Buffer | string
+  durationMs: number
+  seed: number
+  origin: FootageOrigin
+  scratch: string
+  signal: AbortSignal
+}) {
+  const fromInput = (input: string) =>
+    stage({
+      projectId,
+      kind: "footage",
+      origin,
+      scratch,
+      signal,
+      args: (output) => kenBurnsArgs({ input, durationMs, seed, output }),
+    })
+  return typeof image === "string"
+    ? fromInput(image)
+    : withScratchFile(scratch, "photo", image, fromInput)
 }
 
 export function stageTitleCard({
