@@ -71,10 +71,14 @@ export class FakeDownloader implements Downloader {
   }
 
   async listing(url: string): Promise<SearchHit[]> {
+    const { searchParams } = new URL(url)
+    const query = searchParams.get("search_query") ?? searchParams.get("query")
     return url.includes(CC_FILTER)
-      ? [1, 2, 3].map((n) => footageHit(`yt-cc-${n}`, `Fake CC footage ${n}`))
+      ? [1, 2, 3].map((n) =>
+          footageHit(`yt-cc-${n}`, `${query}: Fake CC footage ${n}`)
+        )
       : [1, 2].map((n) =>
-          footageHit(`yt-official-${n}`, `Fake official footage ${n}`)
+          footageHit(`yt-official-${n}`, `${query}: Fake official footage ${n}`)
         )
   }
 
@@ -93,6 +97,7 @@ export class FakeDownloader implements Downloader {
         height: 90,
         columns: 5,
         rows: 5,
+        fps: 0.5,
         sheets: [
           {
             url: "https://i.ytimg.com/sb/fake/0.jpg",

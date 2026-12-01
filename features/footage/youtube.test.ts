@@ -3,11 +3,13 @@ import { describe, expect, it } from "vitest"
 import type { Scene } from "../ai/schema"
 import type { SearchHit } from "../downloads/downloader"
 import { OFFICIAL_CHANNELS, officialChannelsFor } from "./official-channels"
+import type { Assignment, Match, Pick, ShotSlot } from "./plan"
 import {
   ccSearchUrl,
   channelSearchUrl,
   isCcLicence,
   judgeOrder,
+  pendingSlots,
   poolQueries,
   rankPool,
 } from "./youtube"
@@ -118,6 +120,10 @@ describe("licences and official channels", () => {
       isCcLicence("Creative Commons Attribution license (reuse allowed)")
     ).toBe(true)
     expect(isCcLicence("Standard YouTube License")).toBe(false)
+    expect(isCcLicence("Creative Commons Attribution-NonCommercial")).toBe(
+      false
+    )
+    expect(isCcLicence("Not Creative Commons")).toBe(false)
     expect(isCcLicence(null)).toBe(false)
   })
 
@@ -143,5 +149,81 @@ describe("licences and official channels", () => {
       expect(channel.handle).toMatch(/^@\w+$/)
       expect(channel.topics.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe("pendingSlots", () => {
+  const a0: ShotSlot = { sceneId: "a", slot: 0, startMs: 0, endMs: 6_000 }
+  const b0: ShotSlot = { sceneId: "b", slot: 0, startMs: 6_000, endMs: 12_000 }
+  const footage = (
+    key: string,
+    tier: Match["tier"],
+    sceneId: string
+  ): Match => ({
+    key,
+    sourceKey: key,
+    tier,
+    kind: "footage",
+    sceneId,
+    startMs: 0,
+    endMs: 20_000,
+    score: 0.8,
+    origin: {
+      tier,
+      licence: tier === 2 ? "cc_by" : "pexels",
+      sourceUrl: null,
+      title: null,
+      channel: null,
+      channelUrl: null,
+      sourceStartMs: 0,
+    },
+  })
+  const yt = (sceneId: string) => footage("yt:v1", 2, sceneId)
+  const stock = (sceneId: string) => footage(`pexels:${sceneId}`, 4, sceneId)
+  const stockPick: Pick = { matchKey: "pexels:a", startMs: 0, endMs: 6_000 }
+  const ytPick: Pick = { matchKey: "yt:v1", startMs: 0, endMs: 6_000 }
+  const matches = [yt("a"), stock("a"), stock("b")]
+  const matchesByKey = new Map(matches.map((m) => [m.key, m]))
+  const assigned = (slot: ShotSlot, chosen: Pick | null): Assignment => ({
+    sceneId: slot.sceneId,
+    slot: slot.slot,
+    chosen,
+    alternatives: [],
+  })
+
+  it("marks every slot pending when YouTube was skipped", () => {
+    expect(
+      pendingSlots({
+        slots: [a0, b0],
+        planned: [assigned(a0, stockPick), assigned(b0, null)],
+        final: [assigned(a0, stockPick), assigned(b0, null)],
+        matchesByKey,
+        youtubeSkipped: true,
+      })
+    ).toEqual(new Set(["a:0", "b:0"]))
+  })
+
+  it("marks a slot whose YouTube match couldn't be fetched", () => {
+    expect(
+      pendingSlots({
+        slots: [a0, b0],
+        planned: [assigned(a0, ytPick), assigned(b0, stockPick)],
+        final: [assigned(a0, stockPick), assigned(b0, stockPick)],
+        matchesByKey,
+        youtubeSkipped: false,
+      })
+    ).toEqual(new Set(["a:0"]))
+  })
+
+  it("leaves a slot that got its YouTube match, or wasn't planned to get one", () => {
+    expect(
+      pendingSlots({
+        slots: [a0, b0],
+        planned: [assigned(a0, ytPick), assigned(b0, stockPick)],
+        final: [assigned(a0, ytPick), assigned(b0, null)],
+        matchesByKey,
+        youtubeSkipped: false,
+      })
+    ).toEqual(new Set())
   })
 })

@@ -1,6 +1,7 @@
 import type { Scene } from "../ai/schema"
 import type { SearchHit } from "../downloads/downloader"
 import { searchTokens } from "./own-media"
+import type { Assignment, Match, ShotSlot } from "./plan"
 
 export const CC_FILTER = "EgIwAQ%253D%253D"
 
@@ -80,6 +81,38 @@ export function judgeOrder(
     .sort((a, b) => b.sceneIds.length - a.sceneIds.length)
 }
 
+// YouTube offers CC BY only; anything narrower isn't ours to reuse.
 export function isCcLicence(license: string | null) {
-  return license !== null && /creative commons/i.test(license)
+  return (
+    license !== null && /^creative commons attribution(?![-\w])/i.test(license)
+  )
+}
+
+const fromYouTube = (tier: number | undefined) => tier === 2 || tier === 3
+
+export function pendingSlots(input: {
+  slots: readonly ShotSlot[]
+  planned: readonly Assignment[]
+  final: readonly Assignment[]
+  matchesByKey: ReadonlyMap<string, Match>
+  youtubeSkipped: boolean
+}): Set<string> {
+  const { slots, planned, final, matchesByKey, youtubeSkipped } = input
+  const tierIn = (assignments: readonly Assignment[], slot: ShotSlot) => {
+    const chosen = assignments.find(
+      (assignment) =>
+        assignment.sceneId === slot.sceneId && assignment.slot === slot.slot
+    )?.chosen
+    return chosen ? matchesByKey.get(chosen.matchKey)?.tier : undefined
+  }
+  return new Set(
+    slots
+      .filter(
+        (slot) =>
+          youtubeSkipped ||
+          (fromYouTube(tierIn(planned, slot)) &&
+            !fromYouTube(tierIn(final, slot)))
+      )
+      .map((slot) => `${slot.sceneId}:${slot.slot}`)
+  )
 }

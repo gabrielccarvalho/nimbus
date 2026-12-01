@@ -177,6 +177,9 @@ export const aiVideo = defineMessages({
       alternatives: "Alternatives",
       use: "Use this",
       locked: "Footage can change once it's found.",
+      pending: "Better match on YouTube",
+      pendingNote:
+        "YouTube wasn't searched because Nimbus wasn't open with the extension.",
       shot: (n: number) => `Shot ${n}`,
     },
     notFound: {
@@ -359,6 +362,9 @@ export const aiVideo = defineMessages({
       alternatives: "Alternativas",
       use: "Usar esta",
       locked: "As imagens podem mudar depois de encontradas.",
+      pending: "Melhor opção no YouTube",
+      pendingNote:
+        "O YouTube não foi buscado porque o Nimbus não estava aberto com a extensão.",
       shot: (n: number) => `Imagem ${n}`,
     },
     notFound: {

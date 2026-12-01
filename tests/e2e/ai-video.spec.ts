@@ -91,13 +91,11 @@ test("researches, scripts, voices and sources an AI video", async ({
     .click()
   const footage = page.getByRole("region", { name: "Footage" })
   const chosen = footage.locator("[data-slot=shot-chosen]").first()
+  await expect(chosen.getByText("Creative Commons")).toBeVisible()
   await expect(
-    chosen.getByText(/Pexels licence|Generated illustration/)
-  ).toBeVisible()
-  await expect(footage.getByText("Stock").first()).toBeVisible()
-  await expect(
-    footage.getByText("Pexels licence: free to use").first()
-  ).toBeVisible()
+    chosen.getByRole("link", { name: "Fake footage yt-cc-1" })
+  ).toHaveAttribute("href", "https://www.youtube.com/watch?v=yt-cc-1")
+  await expect(footage.getByText("Better match on YouTube")).toHaveCount(0)
   const shotMedia = chosen.locator("video, img")
   const before = (await shotMedia.getAttribute("src"))!
   expect((await page.request.get(before.split("#")[0]!)).ok()).toBe(true)

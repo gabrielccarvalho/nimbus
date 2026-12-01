@@ -186,6 +186,12 @@ export function FootageInspector({
               <ShotThumb media={shot.chosen} className={thumb} />
               <ShotOrigin media={shot.chosen} />
             </div>
+            {shot.youtubePending && (
+              <div className="grid gap-1.5">
+                <StatusPill tone="neutral">{t.pending}</StatusPill>
+                <p className="text-[13px] text-tertiary">{t.pendingNote}</p>
+              </div>
+            )}
             {shot.alternatives.length > 0 && (
               <div className="grid gap-2">
                 <h3 className="mono-label">{t.alternatives}</h3>

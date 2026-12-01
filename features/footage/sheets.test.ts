@@ -12,15 +12,18 @@ const board = ({
   columns = 5,
   rows = 5,
   sheets = [50_000, 50_000],
+  fps = 0.5,
 }: {
   columns?: number
   rows?: number
   sheets?: number[]
+  fps?: number
 } = {}): Storyboard => ({
   width: 160,
   height: 90,
   columns,
   rows,
+  fps,
   sheets: sheets.map((durationMs, i) => ({
     url: `https://i.ytimg.com/sb/v/${i}.jpg`,
     durationMs,
@@ -141,6 +144,19 @@ describe("storyboardFrames", () => {
       { sheet: 0, index: 10, atMs: 20_000 },
       { sheet: 1, index: 5, atMs: 60_000 },
       { sheet: 2, index: 0, atMs: 100_000 },
+    ])
+  })
+
+  it("times a single, partial sheet by the storyboard's frame rate", () => {
+    expect(
+      storyboardFrames(
+        board({ columns: 10, rows: 10, sheets: [120_000], fps: 0.5 }),
+        3
+      )
+    ).toEqual([
+      { sheet: 0, index: 10, atMs: 20_000 },
+      { sheet: 0, index: 30, atMs: 60_000 },
+      { sheet: 0, index: 50, atMs: 100_000 },
     ])
   })
 

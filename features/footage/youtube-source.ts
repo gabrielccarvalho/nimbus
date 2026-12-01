@@ -59,10 +59,11 @@ function originOf(pooled: Pooled, details: VideoDetails): FootageOrigin | null {
   const tier =
     pooled.cc && isCcLicence(details.license) ? 2 : official ? 3 : null
   if (!tier) return null
-  const channelUrl = details.channelHandle
-    ? `https://www.youtube.com/${details.channelHandle}`
-    : details.channelId
-      ? `https://www.youtube.com/channel/${details.channelId}`
+  // A channel's id outlives its handle.
+  const channelUrl = details.channelId
+    ? `https://www.youtube.com/channel/${details.channelId}`
+    : details.channelHandle
+      ? `https://www.youtube.com/${details.channelHandle}`
       : null
   return {
     tier,

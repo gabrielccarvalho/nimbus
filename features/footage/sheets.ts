@@ -70,9 +70,7 @@ export function storyboardFrames(
 ): { sheet: number; index: number; atMs: number }[] {
   const { columns, rows, sheets } = storyboard
   const perSheet = columns * rows
-  // A shorter last sheet holds fewer frames, at the full sheets' interval.
-  const intervalMs =
-    Math.max(...sheets.map((sheet) => sheet.durationMs)) / perSheet
+  const intervalMs = 1000 / storyboard.fps
   const counts = sheets.map((sheet) =>
     Math.min(
       perSheet,

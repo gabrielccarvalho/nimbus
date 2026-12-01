@@ -242,7 +242,11 @@ export function createWorker(options: WorkerOptions) {
         )
       }
     } finally {
-      if (job.type === "download" || job.type === "research") {
+      if (
+        job.type === "download" ||
+        job.type === "research" ||
+        job.type === "source"
+      ) {
         await relayRepository(db)
           .deleteForJob(job.id)
           .catch((error: unknown) =>

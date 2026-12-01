@@ -136,6 +136,12 @@ function parseStoryboard(formats: unknown): Storyboard | null {
     const height = size(fields.height)
     const columns = size(fields.columns)
     const rows = size(fields.rows)
+    const fps =
+      typeof fields.fps === "number" &&
+      Number.isFinite(fields.fps) &&
+      fields.fps > 0
+        ? fields.fps
+        : null
     if (
       format_note !== "storyboard" ||
       !Array.isArray(fragments) ||
@@ -143,6 +149,7 @@ function parseStoryboard(formats: unknown): Storyboard | null {
       !height ||
       !columns ||
       !rows ||
+      !fps ||
       width > STORYBOARD_MAX_WIDTH ||
       (best && width <= best.width)
     ) {
@@ -159,7 +166,7 @@ function parseStoryboard(formats: unknown): Storyboard | null {
         : []
     })
     if (sheets.length > 0 && sheets.length === fragments.length) {
-      best = { width, height, columns, rows, sheets }
+      best = { width, height, columns, rows, fps, sheets }
     }
   }
   return best

@@ -230,6 +230,7 @@ describe("FakeDownloader footage", () => {
       "yt-cc-2",
       "yt-cc-3",
     ])
+    expect(hits[0]!.title).toBe("gta: Fake CC footage 1")
     expect(hits.every((hit) => hit.durationMs === 20_000)).toBe(true)
   })
 
@@ -242,6 +243,7 @@ describe("FakeDownloader footage", () => {
       "yt-official-1",
       "yt-official-2",
     ])
+    expect(hits[1]!.title).toBe("gta: Fake official footage 2")
   })
 
   it("gives CC videos the CC licence and official ones the channel handle", async () => {
@@ -260,6 +262,7 @@ describe("FakeDownloader footage", () => {
       height: 90,
       columns: 5,
       rows: 5,
+      fps: 0.5,
       sheets: [
         { url: "https://i.ytimg.com/sb/fake/0.jpg", durationMs: 20_000 },
       ],

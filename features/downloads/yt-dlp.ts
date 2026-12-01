@@ -243,7 +243,7 @@ export class YtDlpDownloader implements Downloader {
         "--dump-single-json",
         "--skip-download",
         "--playlist-end",
-        String(limit),
+        String(Number.isFinite(limit) ? Math.max(1, Math.floor(limit)) : 1),
         listingUrl(url),
       ],
       { signal, timeoutMs: this.infoTimeoutMs(), stderrTailBytes: 8192 }

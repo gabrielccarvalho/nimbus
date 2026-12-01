@@ -185,6 +185,17 @@ describe("YtDlpDownloader", () => {
     )
   })
 
+  it("asks for at least one whole result", async () => {
+    const url = "https://www.youtube.com/results?search_query=gta+6"
+    await downloader().listing(url, 0)
+    await downloader().listing(url, 2.7)
+    await downloader().listing(url, Number.NaN)
+    const lines = (await readFile(calls, "utf8")).trim().split("\n")
+    expect(
+      lines.map((line) => line.match(/--playlist-end (\S+)/)?.[1])
+    ).toEqual(["1", "2", "1"])
+  })
+
   it("lists only YouTube pages", async () => {
     await expect(
       downloader().listing("https://example.com/results", 20)
@@ -310,6 +321,7 @@ describe("parseDetails", () => {
         height: 90,
         columns: 5,
         rows: 5,
+        fps: 0.5,
         sheets: expect.arrayContaining([
           {
             url: expect.stringMatching(/^https:\/\/i\.ytimg\.com\//),
@@ -334,13 +346,18 @@ describe("parseDetails", () => {
     )
   })
 
-  it("skips storyboards wider than 320 and sheets off ytimg.com", () => {
-    const storyboard = (width: number, url: string) => ({
+  it("skips storyboards wider than 320, sheets off ytimg.com and ones without a frame rate", () => {
+    const storyboard = (
+      width: number,
+      url: string,
+      fps: number | null = 0.9
+    ) => ({
       format_note: "storyboard",
       width,
       height: (width * 9) / 16,
       columns: 3,
       rows: 3,
+      fps,
       fragments: [{ url, duration: 10 }],
     })
     const details = parseDetails(
@@ -350,6 +367,7 @@ describe("parseDetails", () => {
           storyboard(160, "https://i.ytimg.com/sb/abc/L2/M0.jpg"),
           storyboard(160, "https://evil.example/sb/abc/L2/M1.jpg"),
           storyboard(480, "https://i.ytimg.com/sb/abc/L4/M0.jpg"),
+          storyboard(200, "https://i.ytimg.com/sb/abc/L3/M0.jpg", null),
         ],
       })
     )
@@ -358,6 +376,7 @@ describe("parseDetails", () => {
       height: 90,
       columns: 3,
       rows: 3,
+      fps: 0.9,
       sheets: [
         { url: "https://i.ytimg.com/sb/abc/L2/M0.jpg", durationMs: 10_000 },
       ],

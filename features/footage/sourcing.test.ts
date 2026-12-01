@@ -215,6 +215,42 @@ describe("sourceFootage", () => {
     expect(stock.matches).toHaveBeenCalledTimes(1)
   })
 
+  it("drops a skipped YouTube search's matches and marks every shot pending", async () => {
+    const youtube: FootageSource = {
+      ...source("youtube", []),
+      matches: vi.fn(async () => ({
+        matches: [match("yt:v1", "s1", { tier: 2 })],
+        skipped: true,
+      })),
+    }
+    const stock = source("stock", [
+      match("pexels:1", "s1", { tier: 4, startMs: 0, endMs: 20_000 }),
+    ])
+    const sourced = await run([youtube, stock])
+    expect(youtube.fetch).not.toHaveBeenCalled()
+    expect(sourced.shots[0]!.chosen.assetId).toBe("pexels:1@0")
+    expect(sourced.shots.every((shot) => shot.youtubePending)).toBe(true)
+  })
+
+  it("marks a shot pending when its YouTube match can't be fetched", async () => {
+    const youtube = source(
+      "youtube",
+      [match("yt:v1", "s1", { tier: 2 })],
+      async () => null
+    )
+    const stock = source("stock", [
+      match("pexels:1", "s1", { tier: 4, startMs: 0, endMs: 20_000 }),
+    ])
+    const sourced = await run([youtube, stock])
+    expect(sourced.shots[0]).toMatchObject({
+      chosen: { assetId: "pexels:1@0" },
+      youtubePending: true,
+    })
+    expect(sourced.shots.slice(1).some((shot) => shot.youtubePending)).toBe(
+      false
+    )
+  })
+
   it("gives each empty scene one generated still shared by its slots", async () => {
     const images = generator()
     const sourced = await run([], { images })

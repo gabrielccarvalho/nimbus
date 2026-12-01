@@ -653,7 +653,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] The source job: each shot slot takes the first tier with a good match, stills then title cards fill the rest, and the video holds at composing (ADR-0110)
 - [x] Footage on the script page: a Footage lane in the dock, the selected scene's shots with their source, tier and licence in the inspector, and a swap for an alternative that re-checks the 15% share
 - [x] End to end: Go to sourced footage, a swap that survives a reload, and the video ends failed at composing
-- [~] YouTube tiers 2 and 3 (part 2): the pool, the rights checks and storyboard matching are in `youtubeSource`; the source job doesn't run it yet
+- [x] YouTube tiers 2 and 3 (part 2, Phase 58)
 - [ ] Composition replaces the compose stub (step 5); until then every Go ends failed and refunded at composing
 - [ ] Swap and trim in the editor's shots lane, and the shot keys (step 5)
 - [ ] Tier 3's workspace allowlist and its settings (step 6)
@@ -661,10 +661,19 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Pixabay as a second stock library if Pexels leaves gaps
 - [x] Store the plan's sourceKey on footage origins (needed before YouTube tiers rely on the swap share check)
 - [ ] A swap can repeat seconds already used by another shot from the same source
-- [ ] Fetch progress says "stock" while copying own recordings
+- [x] Fetch progress names the source being fetched
 - [ ] The stills phase label shows when only title cards are made
 - [ ] The first moments before scene 1 have no shot (compose, step 5)
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
+
+### Phase 58: AI video footage, part 2 (ADR-0113)
+
+- [x] The downloader lists YouTube searches and channel pages, reads a video's licence, channel and storyboard, fetches `ytimg.com` images and cuts sections, relayed on the hosted app
+- [x] Tiers 2 and 3: one pool of yt-dlp searches per video, rights checked on each video, judged on its storyboard, and only the chosen seconds fetched
+- [x] The source job runs the YouTube tiers between own media and stock, gives the relay 20 s and never waits longer, and marks shots `youtubePending` with a "Better match on YouTube" pill in the inspector
+- [ ] Fetch YouTube matches from the editor (step 5)
+- [ ] Real storyboards, CC search and section downloads through the relay
+- [ ] Check the official channel handles
 
 ### Phase 50: Link previews (ADR-0091)
 
@@ -673,7 +682,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Not verified
 
-- AI video footage: the Pexels and OpenAI adapters, tested against MSW only; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard times assume a shorter last sheet holds frames at the full sheets' interval, and the CC search filter `sp=EgIwAQ%253D%253D` is untested against real YouTube.
+- AI video footage: the Pexels and OpenAI adapters, tested against MSW only; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
 - AI video voice: the ElevenLabs adapter, tested against MSW only; how the Infinity voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.

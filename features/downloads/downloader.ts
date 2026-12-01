@@ -24,6 +24,7 @@ export type Storyboard = {
   height: number
   columns: number
   rows: number
+  fps: number
   sheets: { url: string; durationMs: number }[]
 }
 

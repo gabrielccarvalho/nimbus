@@ -1,4 +1,5 @@
 import { readFile } from "node:fs/promises"
+import path from "node:path"
 
 import { and, eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -14,8 +15,10 @@ import {
   saveScript,
   startAiVideo,
 } from "@/features/ai/service"
+import { getDownloader } from "@/features/downloads"
 import { FakeDownloader } from "@/features/downloads/fake"
 import { createBudget } from "@/features/footage/budget"
+import { FOOTAGE } from "@/features/footage/config"
 import { FakeShotJudge } from "@/features/footage/fake-judge"
 import { chooseShotAction } from "@/features/footage/actions"
 import { FakeStockLibrary } from "@/features/footage/fake-stock"
@@ -25,7 +28,9 @@ import { shotSlots } from "@/features/footage/plan"
 import { footageRepository } from "@/features/footage/repository"
 import type { ShotPick } from "@/features/footage/schema"
 import { chooseShot } from "@/features/footage/service"
-import type { MatchInput } from "@/features/footage/sources"
+import type { FootageSource, MatchInput } from "@/features/footage/sources"
+import { sourceFootage } from "@/features/footage/sourcing"
+import { stockSource } from "@/features/footage/stock-source"
 import { youtubeSource } from "@/features/footage/youtube-source"
 import { jobQueue } from "@/features/jobs/queue"
 import {
@@ -36,7 +41,8 @@ import { defaultProjectSettings } from "@/features/projects/schema"
 import type { ProjectKind, ProjectStatus } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
-import { relayUnavailable } from "@/features/relay/session"
+import { relayRepository } from "@/features/relay/repository"
+import { RELAY_UNAVAILABLE, relayUnavailable } from "@/features/relay/session"
 import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import type { Db } from "@/lib/db"
@@ -47,6 +53,7 @@ import {
   assets as assetsTable,
   jobs,
   projects,
+  relayTasks,
   user,
 } from "@/lib/db/schema"
 import { resetEnvCache } from "@/lib/env"
@@ -55,6 +62,7 @@ import { getStorage, storageKeys } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
 import { runJobs } from "../utils/pipeline"
+import { writeYtDlpStub } from "../utils/relay-fakes"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 import { testViewer } from "../utils/viewer"
 
@@ -558,7 +566,7 @@ describe("tiers 2 and 3, Creative Commons and official YouTube", () => {
       origin: {
         licence: "official",
         channel: "Rockstar Games",
-        channelUrl: "https://www.youtube.com/@RockstarGames",
+        channelUrl: "https://www.youtube.com/channel/UC-yt-official-1",
       },
     })
     expect(
@@ -619,6 +627,58 @@ describe("tiers 2 and 3, Creative Commons and official YouTube", () => {
       )
     ).toEqual({ matches: [], skipped: true })
     expect(downloader.listings).toHaveLength(1)
+  })
+
+  it("gives the relay 20 seconds and no more on the hosted app", async () => {
+    const stub = path.join(env.scratchDir, "yt-dlp")
+    await writeYtDlpStub(stub)
+    vi.stubEnv("CALLS", path.join(env.scratchDir, "calls.txt"))
+    Object.assign(process.env, {
+      DOWNLOADER: "yt-dlp",
+      YTDLP_PATH: stub,
+      STORAGE_BACKEND: "s3",
+      S3_ENDPOINT: "http://127.0.0.1:1",
+      S3_BUCKET: "nimbus",
+      S3_ACCESS_KEY_ID: "key",
+      S3_SECRET_ACCESS_KEY: "secret",
+      YOUTUBE_VIA_EXTENSION: "always",
+    })
+    resetEnvCache()
+    const project = await aiProjectOrThrow(db, projectId)
+    const [job] = await jobQueue(db).listForProject(projectId)
+    const downloader = getDownloader({
+      relayUserId: project.importedBy,
+      jobId: job!.id,
+      firstPickupMs: FOOTAGE.relayProbeMs,
+    })
+    const listing = vi.spyOn(downloader, "listing")
+    vi.useFakeTimers({ toFake: ["Date"] })
+    try {
+      let settled = false
+      const found = youtubeSource(downloader, { relayed: true })
+        .matches(await input({ scenes }))
+        .finally(() => (settled = true))
+      await vi.waitUntil(
+        async () =>
+          (
+            await db
+              .select()
+              .from(relayTasks)
+              .where(eq(relayTasks.jobId, job!.id))
+          ).length > 0,
+        { timeout: 10_000, interval: 20 }
+      )
+      vi.setSystemTime(Date.now() + FOOTAGE.relayProbeMs - 1_000)
+      expect(settled).toBe(false)
+      vi.setSystemTime(Date.now() + 5_000)
+      expect(await found).toEqual({ matches: [], skipped: true })
+      expect(listing).toHaveBeenCalledTimes(1)
+      await expect(listing.mock.results[0]!.value).rejects.toThrow(
+        RELAY_UNAVAILABLE
+      )
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it("keeps what it judged when the relay goes away later", async () => {
@@ -708,7 +768,66 @@ describe("sourcing an AI video", () => {
       (key) => !key.includes("voiceover")
     )
 
-  it("fills every slot from stock, stills and title cards, then holds at composing", async () => {
+  it("never waits for the browser: skips YouTube and marks the shots pending", async () => {
+    const script = await goAndVoice()
+    const offline = {
+      id: "youtube",
+      matches: async () => ({ matches: [], skipped: true }),
+      fetch: async () => [],
+    } satisfies FootageSource
+    const started = Date.now()
+    const sourced = await sourceFootage({
+      project: await aiProjectOrThrow(db, projectId),
+      scenes: script.scenes,
+      voiceover: (await aiRepository(db).voiceoverFor(projectId, script.id))!,
+      sources: [
+        ownMediaSource(db),
+        offline,
+        stockSource(new FakeStockLibrary(fixtures.wide)),
+      ],
+      images: null,
+      judge: new FakeShotJudge(),
+      scratch: env.scratchDir,
+      signal,
+      report: vi.fn(),
+    })
+    expect(Date.now() - started).toBeLessThan(60_000)
+    expect(sourced.shots.length).toBeGreaterThan(0)
+    expect(sourced.shots.every((shot) => shot.youtubePending)).toBe(true)
+  })
+
+  it("sources YouTube footage in the job and deletes its relay tasks when it ends", async () => {
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const { id: scriptId } = await goAndVoice()
+    const listing = FakeDownloader.prototype.listing
+    vi.spyOn(FakeDownloader.prototype, "listing").mockImplementation(
+      async function (this: FakeDownloader, url) {
+        const job = (await jobQueue(db).listForProject(projectId)).find(
+          (candidate) => candidate.type === "source"
+        )!
+        const project = await aiProjectOrThrow(db, projectId)
+        await relayRepository(db).create({
+          jobId: job.id,
+          userId: project.importedBy!,
+          kind: "fetch",
+          request: { url, method: "GET", headers: {}, body: null },
+        })
+        return listing.call(this, url)
+      }
+    )
+    await runJobs(db, ["source"])
+    expect(await status()).toBe("composing")
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const assets = await assetRepository(db).listForProject(projectId)
+    const chosen = shots.map(
+      (shot) => assets.find((a) => a.id === shot.chosen.assetId)!.origin!
+    )
+    expect(chosen.some((origin) => origin.licence === "cc_by")).toBe(true)
+    expect(shots.some((shot) => shot.youtubePending)).toBe(false)
+    expect(await db.select().from(relayTasks)).toEqual([])
+  })
+
+  it("fills every slot from YouTube, stock and stills, then holds at composing", async () => {
     setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
     const { id: scriptId } = await goAndVoice()
     await runJobs(db, ["source", "compose"])
@@ -728,6 +847,7 @@ describe("sourcing an AI video", () => {
       ])
     )
     const licences = await licenceOf(shots)
+    expect(licences).toContain("cc_by")
     expect(licences).toContain("pexels")
     expect(licences).toContain("generated")
     for (const shot of shots) {
@@ -743,7 +863,7 @@ describe("sourcing an AI video", () => {
     expect(footage[0]).toMatchObject({ mime: "video/mp4" })
     expect(footage[0]!.audioTracks?.length).toBeGreaterThan(0)
     for (const asset of footage) {
-      expect(asset.origin?.sourceKey).toMatch(/^pexels:/)
+      expect(asset.origin?.sourceKey).toMatch(/^(pexels:|yt-)/)
     }
     expect((await mediaFiles()).sort()).toEqual(
       [...assets.values()]

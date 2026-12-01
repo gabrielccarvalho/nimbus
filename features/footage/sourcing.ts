@@ -28,6 +28,7 @@ import {
 import { footageRepository, type NewShot } from "./repository"
 import type { FootageTier, ShotPick } from "./schema"
 import type { FetchedWindow, FootageSource } from "./sources"
+import { pendingSlots } from "./youtube"
 
 export type { SourcingDetail }
 
@@ -90,6 +91,7 @@ export async function sourceFootage(input: {
   try {
     const matches: Match[] = []
     const owners = new Map<string, FootageSource>()
+    let youtubeSkipped = false
     for (const source of input.sources) {
       const range = PROGRESS[source.id]
       report({ kind: "source", phase: source.id, done: 0, total: 0 }, range[0])
@@ -108,6 +110,11 @@ export async function sourceFootage(input: {
             )
           },
         })
+        // A skipped source lost its connection, so its matches can't be fetched.
+        if (found.skipped) {
+          if (source.id === "youtube") youtubeSkipped = true
+          continue
+        }
         for (const match of found.matches) {
           if (!owners.has(match.key)) owners.set(match.key, source)
           matches.push(match)
@@ -164,7 +171,7 @@ export async function sourceFootage(input: {
         report(
           {
             kind: "source",
-            phase: "stock",
+            phase: owners.get(key)!.id,
             done: fetchDone,
             total: fetchTotal,
           },
@@ -178,6 +185,7 @@ export async function sourceFootage(input: {
     const assign = () =>
       assignShots({ slots, matches, totalMs: voiceover.durationMs, excluded })
     let assignments: Assignment[] = assign()
+    const planned = assignments
     for (let round = 1; ; round++) {
       const failed = await fetchPicks(
         assignments.flatMap((assignment) =>
@@ -190,6 +198,16 @@ export async function sourceFootage(input: {
     }
     const windowOf = (pick: Pick | null) =>
       pick ? (fetched.get(pickId(pick)) ?? null) : null
+    const pending = pendingSlots({
+      slots,
+      planned,
+      final: assignments.map((assignment) => ({
+        ...assignment,
+        chosen: windowOf(assignment.chosen) ? assignment.chosen : null,
+      })),
+      matchesByKey: new Map(matches.map((match) => [match.key, match])),
+      youtubeSkipped,
+    })
     await fetchPicks(
       assignments.flatMap((assignment) =>
         windowOf(assignment.chosen) ? assignment.alternatives : []
@@ -287,7 +305,7 @@ export async function sourceFootage(input: {
     const shots: NewShot[] = slots.map((slot, i) => ({
       ...slot,
       ...picked.get(i)!,
-      youtubePending: false,
+      youtubePending: pending.has(`${slot.sceneId}:${slot.slot}`),
     }))
     const used = new Set(
       shots.flatMap((shot) =>
