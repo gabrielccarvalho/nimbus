@@ -76,6 +76,26 @@ export function footageRepository(db: Db) {
       return row
     },
 
+    async shotsIn(
+      projectId: string,
+      ids: readonly string[]
+    ): Promise<AiShot[]> {
+      if (ids.length === 0) return []
+      return db
+        .select()
+        .from(aiShots)
+        .where(
+          and(eq(aiShots.projectId, projectId), inArray(aiShots.id, [...ids]))
+        )
+    },
+
+    async markEdited(shotId: string): Promise<void> {
+      await db
+        .update(aiShots)
+        .set({ editedAt: now(), updatedAt: now() })
+        .where(eq(aiShots.id, shotId))
+    },
+
     async swap(
       shotId: string,
       chosen: ShotPick,

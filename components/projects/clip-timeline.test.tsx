@@ -756,4 +756,44 @@ describe("a horizontal clip's shots", () => {
     fireEvent.keyDown(document.body, { key: "{", shiftKey: true })
     expect(latest().selection).toEqual({ type: "part", index: 0 })
   })
+
+  it("draws the narration's scenes on a Voice lane up to the clip's end", () => {
+    setup(horizontal, false, {
+      ...props,
+      scenes: [
+        { id: "s1", startMs: 0, endMs: 5_000 },
+        { id: "s2", startMs: 5_000, endMs: 9_500 },
+        { id: "s3", startMs: 9_500, endMs: 12_000 },
+      ],
+    })
+    const lane = screen.getByRole("group", { name: "Voice" })
+    expect(
+      within(lane)
+        .getAllByRole("button")
+        .map((block) => block.textContent)
+    ).toEqual(["Scene 1", "Scene 2"])
+  })
+
+  it("has no Voice lane without a narration", () => {
+    setup(horizontal, false, props)
+    expect(
+      screen.queryByRole("group", { name: "Voice" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("selects a scene without an item popover or a delete", async () => {
+    const { latest } = setup(horizontal, false, {
+      ...props,
+      scenes: [
+        { id: "s1", startMs: 0, endMs: 5_000 },
+        { id: "s2", startMs: 5_000, endMs: 8_950 },
+      ],
+    })
+    await userEvent.click(screen.getByRole("button", { name: "Scene 2" }))
+    expect(latest().selection).toEqual({ type: "scene", index: 1 })
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Delete selected (Delete)" })
+    ).toBeDisabled()
+  })
 })

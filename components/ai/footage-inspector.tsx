@@ -126,7 +126,13 @@ function Credit({
   )
 }
 
-function ShotOrigin({ media, id }: { media: PageShotMedia; id?: string }) {
+export function ShotOrigin({
+  media,
+  id,
+}: {
+  media: PageShotMedia
+  id?: string
+}) {
   const t = useMessages(aiVideo).footage
   const { origin } = media
   const replace = needsReplacing(media)

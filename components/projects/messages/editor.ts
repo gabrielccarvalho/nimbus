@@ -15,6 +15,8 @@ export const editor = defineMessages({
     },
     header: {
       backToClips: "Back to clips",
+      backToScript: "Back to the script",
+      aiContext: (topic: string) => `AI video · ${topic}`,
       clipOf: (index: number, count: number) => `Clip ${index} of ${count}`,
       parts: (count: number, duration: string) => `${count} parts, ${duration}`,
       shots: (count: number, duration: string) =>
@@ -104,6 +106,8 @@ export const editor = defineMessages({
       shots: "Shots",
       audio: "Audio",
       music: "Music",
+      voice: "Voice",
+      scene: (n: number) => `Scene ${n}`,
       hideCaptions: "Hide captions",
       showCaptions: "Show captions",
       removeCaptionsTrack: (track: number) => `Remove captions track ${track}`,
@@ -220,6 +224,13 @@ export const editor = defineMessages({
         position: (index: number, count: number) => `${index} / ${count}`,
         inOut: (from: string, to: string) => `In ${from} · Out ${to}`,
         seconds: (seconds: number) => `${seconds.toFixed(1)} s`,
+        betterMatch: "Better match on YouTube",
+        alternatives: "Alternatives",
+        use: "Use this",
+      },
+      scene: {
+        label: "Scene",
+        position: (index: number, count: number) => `${index} / ${count}`,
       },
       captions: {
         styles: {
@@ -273,6 +284,7 @@ export const editor = defineMessages({
       nextClip: "Next clip",
       previousShot: "Previous shot",
       nextShot: "Next shot",
+      swapShot: "Swap shot",
       undo: "Undo",
       redo: "Redo",
     },
@@ -285,6 +297,7 @@ export const editor = defineMessages({
       renderingStarted: "Rendering started",
       noRoom: "No room at the playhead. Move the playhead or free a track.",
       noRoomForPart: "No room after the last part. Set a part's times instead.",
+      cantSwap: "That footage can't fill this shot.",
     },
   },
   "pt-BR": {
@@ -294,6 +307,8 @@ export const editor = defineMessages({
     },
     header: {
       backToClips: "Voltar para os cortes",
+      backToScript: "Voltar para o roteiro",
+      aiContext: (topic: string) => `Vídeo com IA · ${topic}`,
       clipOf: (index: number, count: number) => `Corte ${index} de ${count}`,
       parts: (count: number, duration: string) =>
         `${count} partes, ${duration}`,
@@ -384,6 +399,8 @@ export const editor = defineMessages({
       shots: "Cenas",
       audio: "Áudio",
       music: "Música",
+      voice: "Voz",
+      scene: (n: number) => `Cena ${n}`,
       hideCaptions: "Ocultar legendas",
       showCaptions: "Mostrar legendas",
       removeCaptionsTrack: (track: number) =>
@@ -502,6 +519,13 @@ export const editor = defineMessages({
         position: (index: number, count: number) => `${index} / ${count}`,
         inOut: (from: string, to: string) => `Entrada ${from} · Saída ${to}`,
         seconds: (seconds: number) => `${decimal(seconds, 1)} s`,
+        betterMatch: "Melhor opção no YouTube",
+        alternatives: "Alternativas",
+        use: "Usar esta",
+      },
+      scene: {
+        label: "Cena",
+        position: (index: number, count: number) => `${index} / ${count}`,
       },
       captions: {
         styles: {
@@ -556,6 +580,7 @@ export const editor = defineMessages({
       nextClip: "Próximo corte",
       previousShot: "Cena anterior",
       nextShot: "Próxima cena",
+      swapShot: "Trocar cena",
       undo: "Desfazer",
       redo: "Refazer",
     },
@@ -571,6 +596,7 @@ export const editor = defineMessages({
       noRoom: "Sem espaço na agulha. Mova a agulha ou libere uma faixa.",
       noRoomForPart:
         "Sem espaço depois da última parte. Defina os tempos de uma parte.",
+      cantSwap: "Essa imagem não consegue cobrir esta cena.",
     },
   },
 })

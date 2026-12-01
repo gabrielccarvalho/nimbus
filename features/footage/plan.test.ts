@@ -4,6 +4,7 @@ import { FOOTAGE } from "./config"
 import {
   assignShots,
   clampPick,
+  newSourceShareProblem,
   shotSlots,
   type Match,
   type ShotSlot,
@@ -287,5 +288,76 @@ describe("clampPick", () => {
     expect(clampPick(pick, -1)).toBeNull()
     expect(clampPick(pick, 2_999)).toBeNull()
     expect(clampPick(pick, 3_000)).toEqual({ ...pick, endMs: 3_000 })
+  })
+})
+
+describe("newSourceShareProblem", () => {
+  const sources: Record<string, string | null> = {
+    a: "yt:a",
+    a2: "yt:a",
+    b: "yt:b",
+    c: "yt:c",
+    still: null,
+  }
+  const sourceOf = (assetId: string) => sources[assetId] ?? null
+  const part = (assetId: string, ms: number) => ({
+    assetId,
+    shotId: assetId,
+    startMs: 0,
+    endMs: ms,
+  })
+  const before = [part("a", 16_000), part("b", 84_000)]
+
+  it("refuses a source the save adds over its share", () => {
+    expect(
+      newSourceShareProblem(
+        before,
+        [part("a", 16_000), part("b", 68_000), part("c", 16_000)],
+        sourceOf,
+        100_000
+      )
+    ).toBe("At most 15% of the video can come from one source")
+  })
+
+  it("counts every part of an added source", () => {
+    const after = [
+      part("a", 16_000),
+      part("c", 10_000),
+      part("b", 64_000),
+      part("c", 10_000),
+    ]
+    expect(newSourceShareProblem(before, after, sourceOf, 100_000)).toMatch(
+      /15%/
+    )
+  })
+
+  it("lets a source already in the clip keep or grow its share", () => {
+    expect(
+      newSourceShareProblem(
+        before,
+        [part("a", 16_500), part("b", 83_500)],
+        sourceOf,
+        100_000
+      )
+    ).toBeNull()
+    expect(
+      newSourceShareProblem(
+        before,
+        [part("a", 16_000), part("a2", 20_000), part("b", 64_000)],
+        sourceOf,
+        100_000
+      )
+    ).toBeNull()
+  })
+
+  it("allows an added source within its share and ignores stills", () => {
+    expect(
+      newSourceShareProblem(
+        before,
+        [part("a", 16_000), part("c", 15_000), part("still", 69_000)],
+        sourceOf,
+        100_000
+      )
+    ).toBeNull()
   })
 })

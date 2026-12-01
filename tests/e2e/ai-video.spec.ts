@@ -121,6 +121,52 @@ test("researches, scripts, voices and sources an AI video", async ({
       .first()
   ).toBeVisible()
   await expectNoSeriousA11yViolations(page)
+
+  const id = new URL(page.url()).pathname.split("/")[2]
+  await page.goto(`/ai/${id}`)
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/clips\/[^/]+$/)
+  await expect(page.getByText(/^AI video · /)).toBeVisible()
+  const shot = page.getByRole("region", { name: "Shot" })
+  const useThis = shot.getByRole("button", { name: /^Use this/ })
+  // The editor's first visit compiles in dev, so a click can land before hydration.
+  await expect(async () => {
+    await page
+      .getByRole("group", { name: "Shots" })
+      .getByRole("button", { name: /^Shot 1 of/ })
+      .click()
+    await expect(shot).toBeVisible({ timeout: 1_000 })
+  }).toPass({ timeout: 60_000 })
+  for (let i = 0; i < 40 && (await useThis.count()) === 0; i++) {
+    const label = await shot.locator(".mono-label").first().innerText()
+    await page.keyboard.press("}")
+    await expect(shot.locator(".mono-label").first()).not.toHaveText(label)
+  }
+  await expect(useThis.first()).toHaveAttribute("aria-keyshortcuts", "W")
+  const position = (await shot.locator(".mono-label").first().innerText())
+    .split("·")[1]!
+    .trim()
+    .split(" / ")[0]!
+  const next = await shot
+    .getByRole("listitem")
+    .first()
+    .locator("[id]")
+    .first()
+    .innerText()
+  await page.keyboard.press("w")
+  const saveState = page.getByTestId("save-state")
+  await expect(saveState).toHaveText("Saving…")
+  await expect(saveState).toHaveText("Saved", { timeout: 15_000 })
+  await page.reload()
+  await page
+    .getByRole("group", { name: "Shots" })
+    .getByRole("button", { name: new RegExp(`^Shot ${position} of`) })
+    .click()
+  const [tier, title] = next.split("\n").filter(Boolean)
+  await expect(shot.locator("[data-slot=shot-current]")).toContainText(
+    title ?? tier!
+  )
+  await expectNoSeriousA11yViolations(page)
+
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("0 of 1 left this month")).toBeVisible()
 })

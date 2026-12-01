@@ -125,10 +125,13 @@ export const publishClipStep: JobHandler = async ({
     let fresh = false
     let uploadUri = publication.uploadUri
     if (!uploadUri) {
-      const transcript = await transcriptRepository(db).get(project.id)
+      const language =
+        project.kind === "ai"
+          ? project.brief?.language
+          : (await transcriptRepository(db).get(project.id))?.language
       const body = videoResource(
         storedPublishInput(publication.metadata),
-        transcript?.language ?? project.settings.language
+        language ?? project.settings.language
       )
       uploadUri = await authorized((t) => youtube.startUpload(t, body, bytes))
       await publishing.updatePublication(publication.id, { uploadUri })

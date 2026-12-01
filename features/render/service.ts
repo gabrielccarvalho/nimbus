@@ -47,6 +47,9 @@ export async function startClipRenders(
 
 export async function startEditRender(db: Db, projectId: string) {
   const project = await projectRepository(db).getOrThrow(projectId)
+  if (project.kind === "ai") {
+    throw new AppError("CONFLICT", "An AI video has no recording to edit")
+  }
   if (!["ready_for_review", "rendering", "done"].includes(project.status)) {
     throw new AppError(
       "CONFLICT",

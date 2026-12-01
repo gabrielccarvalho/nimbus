@@ -1,4 +1,5 @@
 import type { VoicedScene } from "../ai/schema"
+import type { ClipPart } from "../clips/parts"
 import { FOOTAGE } from "./config"
 import type { FootageOrigin, FootageTier, ShotPick } from "./schema"
 
@@ -33,6 +34,29 @@ type Range = { startMs: number; endMs: number }
 
 export const sourceShareMs = (totalMs: number) =>
   Math.floor(FOOTAGE.sourceMaxShare * totalMs + 1e-6)
+
+export const SOURCE_SHARE_MESSAGE = `At most ${Math.round(FOOTAGE.sourceMaxShare * 100)}% of the video can come from one source`
+
+export function newSourceShareProblem(
+  before: readonly ClipPart[],
+  after: readonly ClipPart[],
+  sourceOf: (assetId: string) => string | null,
+  totalMs: number
+): string | null {
+  const sourceOfPart = (part: ClipPart) =>
+    part.assetId === undefined ? null : sourceOf(part.assetId)
+  const had = new Set(before.map(sourceOfPart))
+  const added = new Map<string, number>()
+  for (const part of after) {
+    const source = sourceOfPart(part)
+    if (source === null || had.has(source)) continue
+    added.set(source, (added.get(source) ?? 0) + part.endMs - part.startMs)
+  }
+  const shareMs = sourceShareMs(totalMs)
+  return [...added.values()].some((ms) => ms > shareMs)
+    ? SOURCE_SHARE_MESSAGE
+    : null
+}
 
 export function shotSlots(
   scenes: readonly VoicedScene[],

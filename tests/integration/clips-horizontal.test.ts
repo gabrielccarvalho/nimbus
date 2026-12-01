@@ -2,14 +2,24 @@ import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { aiRepository } from "@/features/ai/repository"
+import { storedParts, type ClipPart } from "@/features/clips/parts"
 import { clipRepository } from "@/features/clips/repository"
 import type { ClipEdit } from "@/features/clips/schema"
-import { planClipEffects, updateClip } from "@/features/clips/service"
+import {
+  applyManualSelection,
+  createClipFromRange,
+  planClipEffects,
+  updateClip,
+} from "@/features/clips/service"
 import { syncAutoEffects } from "@/features/effects/service"
+import { FOOTAGE } from "@/features/footage/config"
+import { footageRepository } from "@/features/footage/repository"
+import type { FootageOrigin } from "@/features/footage/schema"
 import { getClipEditor, getProjectClips } from "@/features/projects/queries"
+import { startEditRender } from "@/features/render/service"
 import { transcriptRepository } from "@/features/transcription/repository"
 
-import { projects, workspaces } from "@/lib/db/schema"
+import { assets, projects, workspaces } from "@/lib/db/schema"
 import { mediaUrl } from "@/lib/format"
 
 import { seedHorizontalClip, seedNarration } from "../utils/multi-source"
@@ -66,6 +76,70 @@ async function ownProject(projectId: string) {
     .where(eq(projects.id, projectId))
 }
 
+const origin = (sourceKey: string): FootageOrigin => ({
+  tier: 4,
+  licence: "pexels",
+  sourceUrl: `https://www.pexels.com/video/${sourceKey}/`,
+  title: sourceKey,
+  channel: null,
+  channelUrl: null,
+  sourceStartMs: 0,
+  sourceKey,
+})
+
+// wide and standard run 20 s, noAudio 3 s. Every shot can swap to noAudio.
+async function seedAiDraft(
+  layout: (ids: {
+    wide: string
+    standard: string
+    noAudio: string
+  }) => { assetId: string; startMs: number; endMs: number }[]
+) {
+  const { projectId, clipId, assetIds } = await seedHorizontalClip(env.db, {
+    kind: "ai",
+  })
+  const [wide, standard, noAudio] = assetIds as [string, string, string]
+  for (const [id, key] of [
+    [wide, "wide"],
+    [standard, "standard"],
+    [noAudio, "no-audio"],
+  ] as const) {
+    await env.db
+      .update(assets)
+      .set({ origin: origin(key) })
+      .where(eq(assets.id, id))
+  }
+  const { scriptId } = await seedNarration(env.db, projectId)
+  const picks = layout({ wide, standard, noAudio })
+  const footage = footageRepository(env.db)
+  let at = 0
+  await footage.replaceShots(
+    projectId,
+    scriptId,
+    picks.map((pick, slot) => {
+      const startMs = at
+      at += pick.endMs - pick.startMs
+      return {
+        sceneId: "s1",
+        slot,
+        startMs,
+        endMs: at,
+        chosen: pick,
+        alternatives: [{ assetId: noAudio, startMs: 0, endMs: 3_000 }],
+        youtubePending: false,
+      }
+    })
+  )
+  const shots = await footage.shotsFor(projectId, scriptId)
+  const parts: ClipPart[] = picks.map((pick, i) => ({
+    ...pick,
+    shotId: shots[i]!.id,
+  }))
+  await clipRepository(env.db).update(clipId, storedParts(parts))
+  const clip = await clipRepository(env.db).getOrThrow(clipId)
+  return { projectId, clipId, clip, parts, shots, wide, standard, noAudio }
+}
+
 const zoom = {
   kind: "zoom" as const,
   startMs: 1_000,
@@ -115,6 +189,196 @@ describe("updateClip on a horizontal clip", () => {
     await updateClip(env.db, projectId, clipId, editFrom(clip, { parts }))
     const saved = await clipRepository(env.db).getOrThrow(clipId)
     expect(saved.endMs).toBe(240_000)
+  })
+})
+
+describe("updateClip on an AI draft", () => {
+  it("marks a swapped shot edited and keeps its old pick as an alternative", async () => {
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 12_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 8_000, endMs: 14_000 },
+    ])
+    const parts = draft.parts.map((part, i) =>
+      i === 1 ? { ...part, assetId: draft.noAudio, endMs: 3_000 } : part
+    )
+    await updateClip(
+      env.db,
+      draft.projectId,
+      draft.clipId,
+      editFrom(draft.clip, { parts })
+    )
+    const [first, swapped, last] = await footageRepository(env.db).shotsFor(
+      draft.projectId,
+      draft.shots[0]!.scriptId
+    )
+    expect(swapped!.chosen).toEqual({
+      assetId: draft.noAudio,
+      startMs: 0,
+      endMs: 3_000,
+    })
+    expect(swapped!.alternatives).toEqual([
+      { assetId: draft.standard, startMs: 0, endMs: 6_000 },
+    ])
+    expect(swapped!.alternatives.length).toBeLessThanOrEqual(
+      FOOTAGE.alternatives + 1
+    )
+    expect(swapped!.editedAt).toBeInstanceOf(Date)
+    expect(first!.editedAt).toBeNull()
+    expect(last!.editedAt).toBeNull()
+    const saved = await clipRepository(env.db).getOrThrow(draft.clipId)
+    expect(saved.parts![1]).toMatchObject({
+      assetId: draft.noAudio,
+      shotId: draft.shots[1]!.id,
+    })
+  })
+
+  it("refuses a swap that brings a source over 15% of the video", async () => {
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 8_000, endMs: 14_000 },
+    ])
+    const parts = draft.parts.map((part, i) =>
+      i === 0 ? { ...part, assetId: draft.noAudio, endMs: 3_000 } : part
+    )
+    await expect(
+      updateClip(
+        env.db,
+        draft.projectId,
+        draft.clipId,
+        editFrom(draft.clip, { parts })
+      )
+    ).rejects.toMatchObject({
+      code: "VALIDATION",
+      message: "At most 15% of the video can come from one source",
+    })
+    const saved = await clipRepository(env.db).getOrThrow(draft.clipId)
+    expect(saved.parts).toEqual(draft.clip.parts)
+    const [shot] = await footageRepository(env.db).shotsFor(
+      draft.projectId,
+      draft.shots[0]!.scriptId
+    )
+    expect(shot!.chosen.assetId).toBe(draft.parts[0]!.assetId)
+    expect(shot!.editedAt).toBeNull()
+  })
+
+  it("never refuses a trim of a part already in the clip", async () => {
+    const draft = await seedAiDraft(({ wide, standard, noAudio }) => [
+      { assetId: wide, startMs: 0, endMs: 12_750 },
+      { assetId: noAudio, startMs: 0, endMs: 3_000 },
+      { assetId: standard, startMs: 0, endMs: 3_000 },
+    ])
+    const parts = draft.parts.map((part, i) =>
+      i === 2 ? { ...part, endMs: part.endMs + 500 } : part
+    )
+    await updateClip(
+      env.db,
+      draft.projectId,
+      draft.clipId,
+      editFrom(draft.clip, { parts })
+    )
+    const saved = await clipRepository(env.db).getOrThrow(draft.clipId)
+    expect(saved.parts![2]!.endMs).toBe(3_500)
+    const shots = await footageRepository(env.db).shotsFor(
+      draft.projectId,
+      draft.shots[0]!.scriptId
+    )
+    expect(shots[2]!.chosen).toEqual(draft.shots[2]!.chosen)
+    expect(shots[2]!.alternatives).toEqual(draft.shots[2]!.alternatives)
+    expect(shots[2]!.editedAt).toBeInstanceOf(Date)
+    expect(shots[0]!.editedAt).toBeNull()
+  })
+
+  it("answers NOT_FOUND for a part pointing at another project's footage", async () => {
+    const other = await seedHorizontalClip(env.db)
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+    ])
+    const parts = draft.parts.map((part, i) =>
+      i === 0 ? { ...part, assetId: other.assetIds[0]! } : part
+    )
+    await expect(
+      updateClip(
+        env.db,
+        draft.projectId,
+        draft.clipId,
+        editFrom(draft.clip, { parts })
+      )
+    ).rejects.toMatchObject({ code: "NOT_FOUND" })
+  })
+
+  it("answers NOT_FOUND for another project's shot", async () => {
+    const other = await seedAiDraft(({ wide }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+    ])
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+    ])
+    const parts = draft.parts.map((part, i) =>
+      i === 1 ? { ...part, shotId: other.shots[0]!.id } : part
+    )
+    await expect(
+      updateClip(
+        env.db,
+        draft.projectId,
+        draft.clipId,
+        editFrom(draft.clip, { parts })
+      )
+    ).rejects.toMatchObject({ code: "NOT_FOUND" })
+  })
+
+  it("refuses a part without its shot", async () => {
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+    ])
+    const parts = draft.parts.map(({ shotId, ...part }, i) =>
+      i === 1 ? part : { ...part, shotId }
+    )
+    await expect(
+      updateClip(
+        env.db,
+        draft.projectId,
+        draft.clipId,
+        editFrom(draft.clip, { parts })
+      )
+    ).rejects.toMatchObject({ code: "VALIDATION" })
+  })
+
+  it("sends an edited rendered draft back to approved", async () => {
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+    ])
+    await clipRepository(env.db).update(draft.clipId, { status: "rendered" })
+    const parts = draft.parts.map((part, i) =>
+      i === 1 ? { ...part, endMs: 5_000 } : part
+    )
+    const saved = await updateClip(
+      env.db,
+      draft.projectId,
+      draft.clipId,
+      editFrom(draft.clip, { parts })
+    )
+    expect(saved.status).toBe("approved")
+  })
+})
+
+describe("an AI video without a recording", () => {
+  it("refuses to render an edit, import clips or add one from a range", async () => {
+    const { projectId } = await seedHorizontalClip(env.db, { kind: "ai" })
+    await expect(startEditRender(env.db, projectId)).rejects.toMatchObject({
+      code: "CONFLICT",
+    })
+    await expect(
+      applyManualSelection(env.db, projectId, "[]")
+    ).rejects.toMatchObject({ code: "CONFLICT" })
+    await expect(
+      createClipFromRange(env.db, projectId, { startMs: 0, endMs: 20_000 })
+    ).rejects.toMatchObject({ code: "CONFLICT" })
   })
 })
 
@@ -169,7 +433,43 @@ describe("getClipEditor on an AI video", () => {
   it("has no narration on a stream clip", async () => {
     const { projectId, clipId } = await seedHorizontalClip(env.db)
     await ownProject(projectId)
-    expect((await getClipEditor(projectId, clipId))?.narration).toBeNull()
+    const data = await getClipEditor(projectId, clipId)
+    expect(data?.narration).toBeNull()
+    expect(data?.ai).toBeNull()
+  })
+
+  it("lists the shots and the voiced scenes of an AI draft", async () => {
+    const draft = await seedAiDraft(({ wide, standard }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+      { assetId: standard, startMs: 0, endMs: 6_000 },
+    ])
+    await ownProject(draft.projectId)
+    const data = await getClipEditor(draft.projectId, draft.clipId)
+    expect(data?.ai?.shots.map((shot) => shot.id)).toEqual(
+      draft.shots.map((shot) => shot.id)
+    )
+    expect(data?.ai?.shots[0]).toMatchObject({
+      chosen: {
+        assetId: draft.wide,
+        kind: "footage",
+        origin: { sourceKey: "wide" },
+      },
+      alternatives: [{ assetId: draft.noAudio }],
+      edited: false,
+    })
+    expect(data?.ai?.scenes).toEqual([
+      {
+        id: "s1",
+        narration: "GTA 6 ends with a twist.",
+        startMs: 0,
+        endMs: 30_000,
+      },
+    ])
+    expect(data?.ai).toMatchObject({
+      searchesLeft: FOOTAGE.searchesPerVideo,
+      revoice: { usedCharacters: 0, capCharacters: 0 },
+      job: null,
+    })
   })
 })
 

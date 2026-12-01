@@ -10,11 +10,17 @@ import { clipStartLayout } from "../layout/defaults"
 import { captionsInClip } from "../captions/pages"
 import { normalizeEffects, type ClipEffects } from "../effects/schema"
 import { autoEffectsFor } from "../effects/service"
+import { newSourceShareProblem } from "../footage/plan"
+import { footageSource, syncShotEdits } from "../footage/service"
 import { postprocessCandidates } from "../highlights/postprocess"
 import { parseCandidatesJson } from "../highlights/prompt"
 import { musicRepository } from "../music/repository"
 import { musicInClip } from "../music/schema"
-import { assetRepository, projectRepository } from "../projects/repository"
+import {
+  assetRepository,
+  projectRepository,
+  type Project,
+} from "../projects/repository"
 import { transcriptRepository } from "../transcription/repository"
 import {
   clipParts,
@@ -36,12 +42,22 @@ import {
 
 const REVIEWABLE = new Set(["ready_for_review", "done"])
 
+function assertRecording(project: Pick<Project, "kind">) {
+  if (project.kind === "ai") {
+    throw new AppError(
+      "CONFLICT",
+      "An AI video has no recording to cut clips from"
+    )
+  }
+}
+
 export async function applyManualSelection(
   db: Db,
   projectId: string,
   text: string
 ) {
   const project = await projectRepository(db).getOrThrow(projectId)
+  assertRecording(project)
   if (!REVIEWABLE.has(project.status)) {
     throw new AppError(
       "CONFLICT",
@@ -92,6 +108,7 @@ export async function createClipFromRange(
   range: ClipRange
 ) {
   const project = await projectRepository(db).getOrThrow(projectId)
+  assertRecording(project)
   if (!REVIEWABLE.has(project.status)) {
     throw new AppError(
       "CONFLICT",
@@ -173,6 +190,8 @@ export async function updateClip(
     throw new AppError("CONFLICT", "Wait for this clip to finish rendering")
   }
   const horizontal = clip.format === "horizontal"
+  const project = await projectRepository(db).getOrThrow(projectId)
+  const ai = project.kind === "ai"
   const projectAssets = await assetRepository(db).listForProject(projectId)
   const durations = new Map(
     projectAssets
@@ -186,6 +205,9 @@ export async function updateClip(
   )
   if (horizontal && parts.some((p) => p.assetId && !durations.has(p.assetId))) {
     throw new AppError("NOT_FOUND", "Shot file not found")
+  }
+  if (ai && parts.some((p) => !p.shotId)) {
+    throw new AppError("VALIDATION", "Every part of an AI video needs its shot")
   }
   const problem = partsProblem(parts, {
     format: clip.format,
@@ -244,9 +266,23 @@ export async function updateClip(
     status: clip.status === "rendered" ? "approved" : clip.status,
   }
   const music = patch.audioMix?.music ?? []
-  if (music.length === 0) return clips.update(clipId, patch)
-  const { workspaceId } = await projectRepository(db).getOrThrow(projectId)
+  if (music.length === 0 && !ai) return clips.update(clipId, patch)
+  const { workspaceId } = project
   return withTransaction(db, async (tx) => {
+    if (ai) {
+      const before = clipParts(clip)
+      await syncShotEdits(tx, projectId, before, parts)
+      const sources = new Map(
+        projectAssets.map((a) => [a.id, footageSource(a)])
+      )
+      const share = newSourceShareProblem(
+        before,
+        parts,
+        (assetId) => sources.get(assetId) ?? null,
+        length
+      )
+      if (share) throw new AppError("VALIDATION", share)
+    }
     const repo = musicRepository(tx)
     for (const trackId of [...new Set(music.map((m) => m.trackId))].sort()) {
       const track = await repo.lock(trackId, "share")

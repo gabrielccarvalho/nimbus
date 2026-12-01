@@ -43,6 +43,7 @@ import {
   VideoPlayerProvider,
   VideoPlayerVideo,
 } from "@/components/ui/video-player"
+import type { PageShotMedia } from "@/features/ai/queries"
 import { overlaysInClip } from "@/features/captions/overlay"
 import {
   buildCaptionPages,
@@ -79,6 +80,7 @@ import {
   CLIP_MIN_EDIT_MS,
   type ClipFormat,
 } from "@/features/clips/schema"
+import { swapPart } from "@/features/footage/timeline"
 import { detectWebcam } from "@/features/layout/detect-webcam"
 import { FRAMES, withDetection } from "@/features/layout/geometry"
 import {
@@ -98,6 +100,7 @@ import {
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import { classifyAspect } from "@/features/pipeline/steps/probe-parse"
 import type {
+  ClipEditorAi,
   PartSource,
   ProjectSettingsData,
   SourceLoudness,
@@ -118,8 +121,10 @@ import {
   DetailsPanel,
   INSPECTOR_TABS,
   LayoutPanel,
+  SceneSection,
   ShotSection,
   type InspectorTab,
+  type ShotPicks,
 } from "./clip-inspector"
 import { ClipTimeline, type TimelineSelection } from "./clip-timeline"
 import { editorShortcuts } from "./clip-shortcuts"
@@ -179,6 +184,8 @@ type ClipEditorProps = {
   loudness: SourceLoudness | null
   narration: { url: string; durationMs: number } | null
   language: string | null
+  ai?: ClipEditorAi | null
+  topic?: string | null
 }
 
 export function ClipEditor(props: ClipEditorProps) {
@@ -223,6 +230,8 @@ function Editor({
   loudness,
   narration,
   language,
+  ai = null,
+  topic = null,
   editor: { edit, patch, undo, redo },
 }: ClipEditorProps & { editor: ReturnType<typeof useClipEdit> }) {
   const router = useRouter()
@@ -230,7 +239,10 @@ function Editor({
   const c = useMessages(common)
   const locale = useLocale()
   useSetPageShortcuts(
-    React.useMemo(() => editorShortcuts(locale, format), [locale, format])
+    React.useMemo(
+      () => editorShortcuts(locale, format, { ai: ai !== null }),
+      [locale, format, ai]
+    )
   )
   const snapshot = useProjectEvents(initialSnapshot)
   const [pending, startTransition] = React.useTransition()
@@ -253,6 +265,8 @@ function Editor({
   const horizontal = format === "horizontal"
   const fileOf = (part: ClipPart) =>
     partSources.find((source) => source.assetId === part.assetId)
+  const fileMs = (assetId: string) =>
+    partSources.find((source) => source.assetId === assetId)?.durationMs ?? 0
   const [detecting, setDetecting] = React.useState(
     () => !horizontal && needsWebcam(clip.layout)
   )
@@ -665,7 +679,9 @@ function Editor({
     )
   }
   const busy = pending || rendering
-  const clipsHref = `/projects/${projectId}/clips` as const
+  const backHref = ai
+    ? (`/ai/${projectId}/script` as const)
+    : (`/projects/${projectId}/clips` as const)
   const clipHref = (id: string) => `/projects/${projectId}/clips/${id}` as Route
   const frameMs = 1000 / (fps && fps > 0 ? fps : DEFAULT_FPS)
   const aspect = classifyAspect(sourceWidth, sourceHeight)
@@ -679,7 +695,49 @@ function Editor({
     setSelection(null)
     step()
   }
+  const shotIndex =
+    horizontal && selection?.type === "part" ? selection.index : -1
+  const selectedShot = parts[shotIndex]
+  const picksFor = (part: ClipPart): ShotPicks | undefined => {
+    const shot = ai?.shots.find((each) => each.id === part.shotId)
+    if (!shot) return undefined
+    const options = [shot.chosen, ...shot.alternatives]
+    const at = options.findIndex((media) => media.assetId === part.assetId)
+    return {
+      current: options[at] ?? null,
+      alternatives:
+        at < 0 ? options : [...options.slice(at + 1), ...options.slice(0, at)],
+      youtubePending: shot.youtubePending,
+    }
+  }
+  const picks = selectedShot && picksFor(selectedShot)
+  const swapShot = (index: number, media: PageShotMedia) => {
+    const shotId = parts[index]?.shotId
+    if (busy || !shotId) return
+    const next = swapPart(parts, index, media, fileMs)
+    if (!next) {
+      toast.error(toasts.cantSwap)
+      return
+    }
+    changeParts(next)
+    setSelection({
+      type: "part",
+      index:
+        next[index]?.shotId === shotId
+          ? index
+          : next.findIndex((part) => part.shotId === shotId),
+    })
+  }
+  const selectedScene =
+    selection?.type === "scene" ? ai?.scenes[selection.index] : undefined
+
   useClipHotkeys({
+    ...(ai && {
+      w: () => {
+        const next = picks?.alternatives[0]
+        if (next) swapShot(shotIndex, next)
+      },
+    }),
     " ": transport.toggle,
     arrowleft: () => transport.step(-frameMs),
     arrowright: () => transport.step(frameMs),
@@ -693,9 +751,6 @@ function Editor({
     "mod+shift+z": () => timeTravel(redo),
   })
 
-  const shotIndex =
-    horizontal && selection?.type === "part" ? selection.index : -1
-  const selectedShot = parts[shotIndex]
   const inspector = (
     <div className="flex min-h-0 flex-1 flex-col">
       {selectedShot && (
@@ -704,6 +759,16 @@ function Editor({
           count={parts.length}
           file={fileOf(selectedShot)?.name ?? ""}
           part={selectedShot}
+          picks={picks}
+          canUse={(media) => fileMs(media.assetId) >= CLIP_PART_MIN_MS}
+          onUse={busy ? undefined : (media) => swapShot(shotIndex, media)}
+        />
+      )}
+      {selection?.type === "scene" && selectedScene && ai && (
+        <SceneSection
+          index={selection.index}
+          count={ai.scenes.length}
+          scene={selectedScene}
         />
       )}
       <ClipInspector
@@ -778,13 +843,14 @@ function Editor({
       <div data-slot="clip-editor" className="flex min-h-0 flex-1 flex-col">
         <PageHeader>
           <PageHeaderBack
-            href={clipsHref as Route}
-            label={t.header.backToClips}
+            href={backHref as Route}
+            label={ai ? t.header.backToScript : t.header.backToClips}
           />
           <PageHeaderHeading>
             <PageHeaderContext>
-              {projectName}
-              {siblings.index >= 0 &&
+              {ai && topic ? t.header.aiContext(topic) : projectName}
+              {!ai &&
+                siblings.index >= 0 &&
                 ` · ${t.header.clipOf(siblings.index + 1, siblings.count)}`}{" "}
               ·{" "}
               <span className="font-mono tabular-nums">
@@ -1161,6 +1227,7 @@ function Editor({
           <ClipTimeline
             format={format}
             partSources={partSources}
+            scenes={ai?.scenes}
             parts={parts}
             onPartsChange={changeParts}
             recordingMs={sourceDurationMs}

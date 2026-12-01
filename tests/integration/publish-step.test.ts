@@ -246,6 +246,24 @@ describe("publish_clip", () => {
     ).toBe("uploaded")
   })
 
+  it("sends an AI video in its brief's language", async () => {
+    const { project } = await seed()
+    await env.db
+      .update(projects)
+      .set({
+        kind: "ai",
+        brief: { topic: "GTA 6", lengthMinutes: 5, language: "es" },
+      })
+      .where(eq(projects.id, project.id))
+    const start = vi.spyOn(getYouTubeClient(), "startUpload")
+
+    await runPublish()
+
+    expect(start.mock.calls[0]![1]).toMatchObject({
+      snippet: { defaultLanguage: "es" },
+    })
+  })
+
   it("sends a scheduled publishAt read back from the stored metadata", async () => {
     const publishAt = new Date("2026-12-01T18:00:00.000Z")
     await seed({ ...metadata, privacy: "public", publishAt })

@@ -14,6 +14,7 @@ import {
   MagicWandIcon,
   MagnifyingGlassMinusIcon,
   MagnifyingGlassPlusIcon,
+  MicrophoneIcon,
   MusicNotesIcon,
   PlusIcon,
   ScissorsIcon,
@@ -152,6 +153,9 @@ export type TimelineSelection =
   | { type: "caption"; ref: CaptionRef }
   | { type: "text"; index: number }
   | { type: "music"; index: number }
+  | { type: "scene"; index: number }
+
+export type TimelineScene = { id: string; startMs: number; endMs: number }
 
 type LaneGroup = "effects" | "texts" | "music"
 
@@ -180,6 +184,7 @@ const THUMB_HEIGHT = 54
 const THUMB_STEPS_MS = [2000, 5000, 10_000]
 const MAX_THUMBS = 40
 const NO_PART_SOURCES: readonly PartSource[] = []
+const NO_SCENES: readonly TimelineScene[] = []
 
 export const EFFECT_KINDS = [
   { key: "cam", lengthMs: 2000 },
@@ -578,6 +583,7 @@ function ViewHandle({
 export function ClipTimeline({
   format = "vertical",
   partSources = NO_PART_SOURCES,
+  scenes = NO_SCENES,
   src,
   sourceDurationMs,
   recordingMs,
@@ -614,6 +620,7 @@ export function ClipTimeline({
 }: {
   format?: ClipFormat
   partSources?: readonly PartSource[]
+  scenes?: readonly TimelineScene[]
   src: string
   sourceDurationMs: number
   recordingMs: number
@@ -1183,6 +1190,7 @@ export function ClipTimeline({
     selection !== null &&
     selection.type !== "video" &&
     selection.type !== "source" &&
+    selection.type !== "scene" &&
     (selection.type !== "part" || joined)
 
   const movePartTo = (index: number, to: number) => {
@@ -1769,6 +1777,12 @@ export function ClipTimeline({
               </LabelToggle>
               {names.audio}
             </TrackLabel>
+            {scenes.length > 0 && (
+              <TrackLabel>
+                <MicrophoneIcon aria-hidden />
+                <span className="truncate">{names.voice}</span>
+              </TrackLabel>
+            )}
             {Array.from({ length: musicLanes }, (_, lane) => (
               <TrackLabel key={`music-${lane}`}>
                 <MusicNotesIcon aria-hidden />
@@ -2216,6 +2230,42 @@ export function ClipTimeline({
                     />
                   </ClipSpan>
                 </div>
+
+                {scenes.length > 0 && (
+                  <div className={LANE}>
+                    <ClipSpan {...span}>
+                      <TimelineTrack
+                        aria-label={names.voice}
+                        durationMs={durationMs}
+                        className={TRACK}
+                      >
+                        {scenes.map((scene, index) => {
+                          if (scene.startMs >= durationMs) return null
+                          const item = { type: "scene", index } as const
+                          return (
+                            <TimelineBlock
+                              key={scene.id}
+                              aria-label={names.scene(index + 1)}
+                              startMs={scene.startMs}
+                              endMs={Math.min(scene.endMs, durationMs)}
+                              variant="muted"
+                              resizable={false}
+                              className="cursor-pointer active:cursor-pointer"
+                              selected={isSelected(item)}
+                              onSelect={() => {
+                                seek(startMs + scene.startMs)
+                                select(item)
+                              }}
+                              onChange={() => {}}
+                            >
+                              {names.scene(index + 1)}
+                            </TimelineBlock>
+                          )
+                        })}
+                      </TimelineTrack>
+                    </ClipSpan>
+                  </div>
+                )}
 
                 {Array.from({ length: musicLanes }, (_, lane) => (
                   <div key={`music-${lane}`} className={LANE}>

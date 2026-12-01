@@ -18,6 +18,7 @@ import type { ProjectSettingsData } from "@/features/projects/queries"
 import type { ProjectSettings } from "@/features/projects/schema"
 
 import { ClipEditor } from "./clip-editor"
+import { editorShortcuts } from "./clip-shortcuts"
 
 const push = vi.fn()
 
@@ -835,5 +836,191 @@ describe("ClipEditor for a horizontal clip", () => {
     expect(
       screen.getByRole("button", { name: "Delete selected (Delete)" })
     ).toBeDisabled()
+  })
+})
+
+describe("ClipEditor for an AI draft", () => {
+  const origin = (title: string) => ({
+    tier: 4 as const,
+    licence: "pexels" as const,
+    sourceUrl: `https://www.pexels.com/video/${title}/`,
+    title,
+    channel: "Fake author",
+    channelUrl: "https://www.pexels.com/@fake",
+    sourceStartMs: 0,
+  })
+  const media = (assetId: string, startMs = 0, endMs = 3_000) => ({
+    assetId,
+    url: `/media/${assetId}.mp4`,
+    kind: "footage" as const,
+    startMs,
+    endMs,
+    origin: origin(assetId),
+  })
+  const file = (assetId: string) => ({
+    assetId,
+    url: `/media/${assetId}.mp4`,
+    width: 1920,
+    height: 1080,
+    durationMs: 10_000,
+    name: `${assetId}.mp4`,
+  })
+  const aiClip = {
+    ...clip,
+    format: "horizontal",
+    startMs: 0,
+    endMs: 9_000,
+    parts: [
+      { assetId: "a", shotId: "s1", startMs: 0, endMs: 3_000 },
+      { assetId: "b", shotId: "s2", startMs: 0, endMs: 3_000 },
+      { assetId: "c", shotId: "s3", startMs: 0, endMs: 3_000 },
+    ],
+    layout: FILL_LAYOUT,
+  } as unknown as Clip
+  const shot = (
+    id: string,
+    chosen: string,
+    alternatives: string[],
+    startMs: number
+  ) => ({
+    id,
+    sceneId: "sc1",
+    slot: 0,
+    startMs,
+    endMs: startMs + 3_000,
+    youtubePending: id === "s2",
+    edited: false,
+    chosen: media(chosen),
+    alternatives: alternatives.map((alt) => media(alt)),
+  })
+  const ai = {
+    shots: [
+      shot("s1", "a", [], 0),
+      shot("s2", "b", ["alt-1", "alt-2"], 3_000),
+      shot("s3", "c", [], 6_000),
+    ],
+    scenes: [
+      {
+        id: "sc1",
+        narration: "GTA 6 ends with a twist.",
+        startMs: 0,
+        endMs: 4_000,
+      },
+      {
+        id: "sc2",
+        narration: "Nobody saw it coming.",
+        startMs: 4_000,
+        endMs: 9_000,
+      },
+    ],
+    searchesLeft: 30,
+    revoice: { usedCharacters: 0, capCharacters: 0 },
+    job: null,
+  }
+  const renderAi = () =>
+    renderEditor(aiClip, {
+      format: "horizontal",
+      partSources: ["a", "b", "c", "alt-1", "alt-2"].map(file),
+      src: undefined,
+      sourceDurationMs: undefined,
+      sourceWidth: undefined,
+      sourceHeight: undefined,
+      narration: { url: "/media/voiceover-1.m4a", durationMs: 9_000 },
+      ai,
+      topic: "GTA 6",
+    })
+  const lastSavedParts = () =>
+    (vi.mocked(updateClipAction).mock.calls.at(-1)![2] as { parts: unknown[] })
+      .parts
+
+  beforeEach(() => {
+    vi.mocked(updateClipAction).mockResolvedValue({
+      ok: true,
+      value: { effects: null },
+    } as never)
+  })
+
+  it("names the AI video and goes back to its script", () => {
+    renderAi()
+    expect(screen.getByText(/AI video · GTA 6/)).toBeInTheDocument()
+    expect(
+      screen.getByRole("link", { name: "Back to the script" })
+    ).toHaveAttribute("href", "/ai/p1/script")
+  })
+
+  it("swaps the selected shot to its next alternative with W", async () => {
+    const user = userEvent.setup()
+    renderAi()
+    await user.click(screen.getByRole("button", { name: /Shot 2 of 3/ }))
+    await user.keyboard("w")
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalled())
+    expect(lastSavedParts()[1]).toMatchObject({
+      shotId: "s2",
+      assetId: "alt-1",
+    })
+    await user.keyboard("w")
+    await waitFor(() =>
+      expect(lastSavedParts()[1]).toMatchObject({
+        shotId: "s2",
+        assetId: "alt-2",
+      })
+    )
+    await user.keyboard("{Meta>}z{/Meta}")
+    await waitFor(() =>
+      expect(lastSavedParts()[1]).toMatchObject({ assetId: "alt-1" })
+    )
+  })
+
+  it("lists W in the shortcuts for AI drafts only", () => {
+    expect(
+      editorShortcuts("en-US", "horizontal", { ai: true }).map((s) =>
+        s.keys.join("")
+      )
+    ).toContain("W")
+    expect(
+      editorShortcuts("en-US", "horizontal", { ai: false }).map((s) =>
+        s.keys.join("")
+      )
+    ).not.toContain("W")
+  })
+
+  it("shows the shot's source, licence and the YouTube pill", async () => {
+    const user = userEvent.setup()
+    renderAi()
+    await user.click(screen.getByRole("button", { name: /Shot 2 of 3/ }))
+    const section = screen.getByRole("region", { name: "Shot" })
+    expect(within(section).getByRole("link", { name: "b" })).toHaveAttribute(
+      "href",
+      "https://www.pexels.com/video/b/"
+    )
+    expect(
+      within(section).getAllByText("Pexels licence: free to use")
+    ).toHaveLength(3)
+    expect(within(section).getByText("Better match on YouTube")).toBeVisible()
+    expect(within(section).getByText("Alternatives")).toBeVisible()
+    const uses = within(section).getAllByRole("button", { name: /Use this/ })
+    expect(uses).toHaveLength(2)
+    expect(uses[0]).toHaveAttribute("aria-keyshortcuts", "W")
+    expect(within(uses[0]!).getByText("W")).toBeInTheDocument()
+    await user.click(uses[1]!)
+    await waitFor(() =>
+      expect(lastSavedParts()[1]).toMatchObject({ assetId: "alt-2" })
+    )
+  })
+
+  it("shows the scenes on a Voice lane and seeks to one on click", async () => {
+    const user = userEvent.setup()
+    renderAi()
+    const lane = screen.getByRole("group", { name: "Voice" })
+    expect(
+      within(lane)
+        .getAllByRole("button")
+        .map((block) => block.textContent)
+    ).toEqual(["Scene 1", "Scene 2"])
+    await user.click(within(lane).getByRole("button", { name: "Scene 2" }))
+    expect(screen.getByTestId("timeline-playhead")).toHaveTextContent("0:04")
+    expect(screen.getByRole("region", { name: "Scene" })).toHaveTextContent(
+      "Nobody saw it coming."
+    )
   })
 })

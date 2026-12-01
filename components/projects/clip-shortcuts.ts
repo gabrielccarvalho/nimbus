@@ -7,7 +7,8 @@ import { editor } from "./messages/editor"
 
 export function editorShortcuts(
   locale: Locale,
-  format: ClipFormat
+  format: ClipFormat,
+  { ai }: { ai: boolean } = { ai: false }
 ): readonly Shortcut[] {
   const t = editor[locale].shortcuts
   const c = common[locale]
@@ -29,6 +30,7 @@ export function editorShortcuts(
           { keys: ["}"], label: t.nextShot },
         ]
       : []),
+    ...(ai ? [{ keys: ["W"], label: t.swapShot }] : []),
     { keys: ["⌘", "Z"], label: t.undo },
     { keys: ["⇧", "⌘", "Z"], label: t.redo },
   ]

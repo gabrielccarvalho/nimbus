@@ -33,4 +33,5 @@ export const FOOTAGE = {
   youtubeDownloads: 15,
   relayProbeMs: 20_000,
   providerCacheMs: 24 * 60 * 60_000,
+  searchesPerVideo: 30,
 } as const

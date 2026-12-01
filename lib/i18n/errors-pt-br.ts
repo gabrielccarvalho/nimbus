@@ -303,6 +303,10 @@ const clips: Record<string, string> = {
     "Cada trecho precisa ficar dentro do seu arquivo",
   "Every shot of this clip needs its file":
     "Todo trecho deste corte precisa do seu arquivo",
+  "Every part of an AI video needs its shot":
+    "Toda parte de um vídeo com IA precisa da sua imagem",
+  "An AI video has no recording to cut clips from":
+    "Um vídeo com IA não tem gravação para tirar cortes",
   "This clip can only use the recording": "Este corte só pode usar a gravação",
   "Clips can only be approved, rejected or reset":
     "Cortes só podem ser aprovados, rejeitados ou redefinidos",
@@ -331,6 +335,8 @@ const clips: Record<string, string> = {
   "Wait for analysis to finish before rendering the edit":
     "Espere a análise terminar antes de renderizar a edição",
   "The edit is already rendering": "A edição já está sendo renderizada",
+  "An AI video has no recording to edit":
+    "Um vídeo com IA não tem gravação para editar",
   "No clips are rendering": "Nenhum corte está sendo renderizado",
   "The edit isn't rendering": "A edição não está sendo renderizada",
 }

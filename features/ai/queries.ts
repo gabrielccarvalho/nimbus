@@ -3,7 +3,7 @@ import "server-only"
 import { connection } from "next/server"
 import { cache } from "react"
 
-import { getDb } from "@/lib/db"
+import { getDb, type Db } from "@/lib/db"
 import { mediaUrl } from "@/lib/format"
 import { getLocale } from "@/lib/i18n/server"
 
@@ -69,6 +69,37 @@ function shotMedia(
   }
 }
 
+export async function pageShots(
+  db: Db,
+  projectId: string,
+  scriptId: string
+): Promise<PageShot[]> {
+  const [rows, assets] = await Promise.all([
+    footageRepository(db).shotsFor(projectId, scriptId),
+    assetRepository(db).listForProject(projectId),
+  ])
+  const byId = new Map(assets.map((each) => [each.id, each]))
+  return rows.flatMap((row): PageShot[] => {
+    const chosen = shotMedia(row.chosen, byId)
+    if (!chosen) return []
+    return [
+      {
+        id: row.id,
+        sceneId: row.sceneId,
+        slot: row.slot,
+        startMs: row.startMs,
+        endMs: row.endMs,
+        youtubePending: row.youtubePending,
+        edited: row.editedAt !== null,
+        chosen,
+        alternatives: row.alternatives.flatMap(
+          (pick) => shotMedia(pick, byId) ?? []
+        ),
+      },
+    ]
+  })
+}
+
 export async function getNewAiVideoPage() {
   await connection()
   const { workspace } = await requireViewer()
@@ -118,33 +149,13 @@ export const getAiProject = cache(async (id: string) => {
   ])
   if (!snapshot) return undefined
   const voiced = script ? await ai.voiceoverFor(id, script.id) : undefined
-  const [rows, assets] = voiced
+  const [shots, voiceAsset] = voiced
     ? await Promise.all([
-        footageRepository(db).shotsFor(id, voiced.scriptId),
-        assetRepository(db).listForProject(id),
+        pageShots(db, id, voiced.scriptId),
+        assetRepository(db).get(voiced.assetId),
       ])
     : []
-  const byId = new Map(assets?.map((each) => [each.id, each]))
-  const asset = voiced && byId.get(voiced.assetId)
-  const shots = (rows ?? []).flatMap((row): PageShot[] => {
-    const chosen = shotMedia(row.chosen, byId)
-    if (!chosen) return []
-    return [
-      {
-        id: row.id,
-        sceneId: row.sceneId,
-        slot: row.slot,
-        startMs: row.startMs,
-        endMs: row.endMs,
-        youtubePending: row.youtubePending,
-        edited: row.editedAt !== null,
-        chosen,
-        alternatives: row.alternatives.flatMap(
-          (pick) => shotMedia(pick, byId) ?? []
-        ),
-      },
-    ]
-  })
+  const asset = voiceAsset?.projectId === id ? voiceAsset : undefined
   const aiProject: AiProject = { ...project, kind: "ai", brief: project.brief }
   return {
     project: aiProject,
@@ -169,7 +180,7 @@ export const getAiProject = cache(async (id: string) => {
             scenes: voiced.scenes,
           }
         : null,
-    shots: shots.length > 0 ? shots : null,
+    shots: shots?.length ? shots : null,
     shotsEditable: shotsEditable(project),
     draftClipId: clips.find((clip) => clip.format === "horizontal")?.id ?? null,
   }

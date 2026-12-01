@@ -70,6 +70,8 @@ export default async function ClipEditorPage({
       loudness={data.loudness}
       narration={data.narration}
       language={data.language}
+      ai={data.ai}
+      topic={project.brief?.topic ?? null}
     />
   )
 }

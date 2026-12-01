@@ -220,6 +220,8 @@ const indirect: Record<string, string> = {
   "features/music/service.ts trackInUseMessage(using)":
     "the clip names test above",
   "features/clips/service.ts problem": "partsProblem, in builders",
+  "features/clips/service.ts share":
+    "newSourceShareProblem's SOURCE_SHARE_MESSAGE, a pattern in errors.ts",
   "features/highlights/anthropic.ts describeApiError(error)":
     "describeApiError, in builders",
   "features/downloads/yt-dlp-parse.ts message": "KNOWN_ERRORS, in builders",

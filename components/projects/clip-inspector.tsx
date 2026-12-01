@@ -8,15 +8,19 @@ import {
 } from "@phosphor-icons/react"
 import * as React from "react"
 
+import { ShotOrigin, ShotThumb } from "@/components/ai/footage-inspector"
 import { Button } from "@/components/ui/button"
 import { DotMeter } from "@/components/ui/dot-meter"
 import { Input } from "@/components/ui/input"
+import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { Segmented, SegmentedItem } from "@/components/ui/segmented"
 import { Spinner } from "@/components/ui/spinner"
+import { StatusPill } from "@/components/ui/status-pill"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
+import type { PageShotMedia } from "@/features/ai/queries"
 import {
   CAPTION_FONTS,
   type CaptionFontId,
@@ -94,19 +98,110 @@ export function ClipInspector({
   )
 }
 
+export type ShotPicks = {
+  current: PageShotMedia | null
+  alternatives: readonly PageShotMedia[]
+  youtubePending: boolean
+}
+
+const PICK = "grid grid-cols-[96px_minmax(0,1fr)] gap-3"
+const PICK_THUMB = "aspect-video w-full rounded-lg bg-graphite-2 object-cover"
+
 export function ShotSection({
   index,
   count,
   file,
   part,
+  picks,
+  canUse,
+  onUse,
 }: {
   index: number
   count: number
   file: string
   part: { startMs: number; endMs: number }
+  picks?: ShotPicks
+  canUse?: (media: PageShotMedia) => boolean
+  onUse?: (media: PageShotMedia) => void
 }) {
   const id = React.useId()
   const t = useMessages(editor).inspector.shot
+  return (
+    <section
+      aria-labelledby={`${id}-label`}
+      className={cn(
+        "grid shrink-0 gap-1 px-4 pt-3.5 pb-3 shadow-[inset_0_-1px_0_var(--hair)]",
+        picks && "max-h-[55%] content-start overflow-y-auto overscroll-contain"
+      )}
+    >
+      <span className="mono-label text-tertiary">
+        <span id={`${id}-label`}>{t.label}</span> ·{" "}
+        {t.position(index + 1, count)}
+      </span>
+      {picks?.current ? (
+        <div data-slot="shot-current" className={cn(PICK, "mt-1")}>
+          <ShotThumb media={picks.current} className={PICK_THUMB} />
+          <ShotOrigin media={picks.current} />
+        </div>
+      ) : (
+        <b className="truncate text-sm font-semibold" title={file}>
+          {file}
+        </b>
+      )}
+      <span className="font-mono text-xs text-muted-foreground tabular-nums">
+        {t.inOut(formatTimestamp(part.startMs), formatTimestamp(part.endMs))} ·{" "}
+        {t.seconds((part.endMs - part.startMs) / 1000)}
+      </span>
+      {picks?.youtubePending && (
+        <StatusPill tone="neutral" className="mt-1 w-fit">
+          {t.betterMatch}
+        </StatusPill>
+      )}
+      {picks && picks.alternatives.length > 0 && (
+        <div className="mt-3 grid gap-2">
+          <h3 className="mono-label">{t.alternatives}</h3>
+          <ul className="grid gap-3">
+            {picks.alternatives.map((media, i) => {
+              const origin = `${id}-${media.assetId}`
+              return (
+                <li key={media.assetId} className={PICK}>
+                  <ShotThumb media={media} className={PICK_THUMB} />
+                  <div className="grid content-start gap-1.5">
+                    <ShotOrigin media={media} id={origin} />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-fit"
+                      aria-describedby={origin}
+                      aria-keyshortcuts={i === 0 ? "W" : undefined}
+                      disabled={!onUse || canUse?.(media) === false}
+                      onClick={() => onUse?.(media)}
+                    >
+                      {t.use}
+                      {i === 0 && <Kbd aria-hidden>W</Kbd>}
+                    </Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}
+
+export function SceneSection({
+  index,
+  count,
+  scene,
+}: {
+  index: number
+  count: number
+  scene: { narration: string; startMs: number; endMs: number }
+}) {
+  const id = React.useId()
+  const t = useMessages(editor).inspector.scene
   return (
     <section
       aria-labelledby={`${id}-label`}
@@ -116,13 +211,10 @@ export function ShotSection({
         <span id={`${id}-label`}>{t.label}</span> ·{" "}
         {t.position(index + 1, count)}
       </span>
-      <b className="truncate text-sm font-semibold" title={file}>
-        {file}
-      </b>
       <span className="font-mono text-xs text-muted-foreground tabular-nums">
-        {t.inOut(formatTimestamp(part.startMs), formatTimestamp(part.endMs))} ·{" "}
-        {t.seconds((part.endMs - part.startMs) / 1000)}
+        {formatTimestamp(scene.startMs)} → {formatTimestamp(scene.endMs)}
       </span>
+      <p className="text-sm">{scene.narration}</p>
     </section>
   )
 }

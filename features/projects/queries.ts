@@ -7,6 +7,7 @@ import { mediaUrl, slugify } from "@/lib/format"
 
 import { getSession, requireViewer } from "../accounts/session"
 import { narrationFor } from "../ai/narration"
+import { pageShots, type PageShot } from "../ai/queries"
 import { isYouTubeUrl } from "../downloads/url"
 import { claudeAvailable, transcriptionAvailable } from "../accounts/usage"
 import { normalizeLoudness } from "../analysis/loudness"
@@ -16,6 +17,7 @@ import { speakerTranscriptWords } from "../captions/speaker"
 import { resolveCaptionStyle } from "../captions/styles"
 import { clipParts, timelineItems, type Parted } from "../clips/parts"
 import { clipRepository } from "../clips/repository"
+import { FOOTAGE } from "../footage/config"
 import { NICHE_PROFILES, resolveNiche } from "../highlights/niches"
 import { loadPlaybook } from "../insights/repository"
 import { buildManualPrompt } from "../highlights/prompt"
@@ -365,6 +367,24 @@ export async function getClipEditor(projectId: string, clipId: string) {
     .toSorted((a, b) => b.score - a.score)
     .map((c) => c.id)
   const position = order.indexOf(clip.id)
+  const draft: ClipEditorAi | null = ai
+    ? {
+        shots: narration
+          ? await pageShots(db, projectId, narration.scriptId)
+          : [],
+        scenes: (narration?.voiceover.scenes ?? []).map((scene) => ({
+          id: scene.sceneId,
+          narration:
+            narration?.script.scenes.find((each) => each.id === scene.sceneId)
+              ?.narration ?? "",
+          startMs: scene.startMs,
+          endMs: scene.endMs,
+        })),
+        searchesLeft: FOOTAGE.searchesPerVideo,
+        revoice: { usedCharacters: 0, capCharacters: 0 },
+        job: null,
+      }
+    : null
   const source = assets.find((a) => a.kind === "source")
   const video = assets.find((a) => a.kind === "proxy") ?? source
   const render = clip.renderAssetId
@@ -398,6 +418,7 @@ export async function getClipEditor(projectId: string, clipId: string) {
           durationMs: narration.voiceover.durationMs,
         }
       : null,
+    ai: draft,
     siblings: {
       index: position,
       count: order.length,
@@ -466,6 +487,14 @@ function sourceLoudness(
 }
 
 export type SourceLoudness = NonNullable<ReturnType<typeof sourceLoudness>>
+
+export type ClipEditorAi = {
+  shots: PageShot[]
+  scenes: { id: string; narration: string; startMs: number; endMs: number }[]
+  searchesLeft: number
+  revoice: { usedCharacters: number; capCharacters: number }
+  job: { type: "refind_footage" | "revoice"; progress: number } | null
+}
 
 export type PartSource = NonNullable<
   Awaited<ReturnType<typeof getClipEditor>>

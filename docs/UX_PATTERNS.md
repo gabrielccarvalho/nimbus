@@ -85,6 +85,7 @@ Approve and reject are the product's core gesture, so they look the same everywh
 - Anything that changes how a clip looks is edited next to the 9:16 output preview with safe zones, the same component the editor uses, in the inspector or beside the form. A setting whose effect can't be seen until render is a bug in the page.
 - Panes are named with a mono label: "Source · 16:9", "Output · 9:16".
 - A horizontal clip has no source pane: its stage is the one 16:9 output, with no safe zones and no layout controls (webcam modes, gameplay box, the full cam and full game effects), since every shot fills the frame. The dock's first lane is **Shots**: one block per part, showing its file's frame at the part's start and the file's name. Selecting a shot puts a "Shot" section above the inspector's tabs with the file, its in and out points in that file, and its length.
+- An AI draft opens in the same editor with "AI video · {topic}" as the context line and back going to its script. Its Shot section shows the pick the part plays instead of the file name (the footage inspector's pick view: thumbnail, tier `StatusPill`, source and author links, licence line), its in and out points, a neutral "Better match on YouTube" pill when the shot is `youtubePending`, then "Alternatives": the shot's other picks in the order `W` cycles through them, each with a ghost "Use this", the first with its `W`. A swap is an edit of the clip: it refits through `swapPart`, autosaves, undoes with `⌘Z`, and says so in a toast when the file can't fill the shot. A Voice lane under Audio and above Music holds one muted block per scene of the narration at its time, "Scene n"; clicking one seeks to it and shows a "Scene" section above the tabs with its time and narration.
 
 ## AI video
 
@@ -109,7 +110,7 @@ Approve and reject are the product's core gesture, so they look the same everywh
 - Every primary action and every decision has a key, and the key is printed on or beside the control as a `Kbd`, not only in the shortcuts dialog.
 - The shortcuts dialog (`?`) lists the keys of the page you are on. A page registers its list with `useSetPageShortcuts` the way the editor registers `editorShortcuts(locale, format)`.
 - Single keys never fire inside a text field.
-- In the editor `[` and `]` go to the previous and next clip; on a horizontal clip `{` and `}` go to the previous and next shot.
+- In the editor `[` and `]` go to the previous and next clip; on a horizontal clip `{` and `}` go to the previous and next shot, and on an AI draft `W` swaps the selected shot to its next pick.
 - `Space` plays and pauses wherever there is something to play (the editor, the script page's voiceover dock), except inside a field or on a focused control, where it stays the control's.
 
 ## Lists, empty states and feedback

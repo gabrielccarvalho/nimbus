@@ -6,13 +6,14 @@ import { speakerTranscriptWords } from "../captions/speaker"
 import { assetRepository, type Asset } from "../projects/repository"
 import { transcriptRepository } from "../transcription/repository"
 import type { Word } from "../transcription/schema"
-import { aiRepository, type AiVoiceover } from "./repository"
+import { aiRepository, type AiScript, type AiVoiceover } from "./repository"
 
 export async function narrationFor(
   db: Db,
   projectId: string
 ): Promise<{
   scriptId: string
+  script: AiScript
   voiceover: AiVoiceover
   asset: Asset
   words: Word[]
@@ -26,6 +27,7 @@ export async function narrationFor(
   if (asset?.projectId !== projectId) return null
   return {
     scriptId: script.id,
+    script,
     voiceover,
     asset,
     words: speakerTranscriptWords(
