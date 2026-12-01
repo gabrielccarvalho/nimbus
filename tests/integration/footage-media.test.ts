@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 
-import { afterEach, beforeEach, expect, it } from "vitest"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
 import type { FootageOrigin } from "@/features/footage/schema"
 import {
@@ -179,4 +179,13 @@ it("leaves nothing behind when ffmpeg can't read the input", async () => {
     })
   ).rejects.toThrow()
   expect(await getStorage().list(`projects/${projectId}/media/`)).toEqual([])
+})
+
+it("removes an upload the storage can't find again", async () => {
+  const storage = getStorage()
+  vi.spyOn(storage, "stat").mockResolvedValueOnce(null)
+  await expect(
+    stageTitleCard({ projectId, text: "Scene one", scratch, signal })
+  ).rejects.toThrow("Stored file not found")
+  expect(await storage.list(`projects/${projectId}/media/`)).toEqual([])
 })

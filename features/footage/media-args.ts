@@ -19,6 +19,9 @@ export function cutArgs({
   endMs: number
   output: string
 }): string[] {
+  if (endMs <= startMs) {
+    throw new Error(`Empty footage range: ${startMs}–${endMs} ms`)
+  }
   return [
     "-ss",
     seconds(startMs),
@@ -58,23 +61,40 @@ export function stillArgs({
   return ["-i", input, "-vf", CAP_WIDTH, "-frames:v", "1", "-q:v", "3", output]
 }
 
+const WIDE =
+  /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}　-〿！-｠]/u
+
+// CJK glyphs take about two Latin columns.
+export const textColumns = (text: string) =>
+  [...text].reduce((sum, char) => sum + (WIDE.test(char) ? 2 : 1), 0)
+
+function hardBreak(word: string, maxChars: number) {
+  const pieces = [""]
+  for (const char of word) {
+    if (textColumns(pieces.at(-1)! + char) > maxChars) pieces.push("")
+    pieces[pieces.length - 1] += char
+  }
+  return pieces
+}
+
 export function wrapCardLines(text: string, maxChars = 34, maxLines = 4) {
   const lines: string[] = []
   for (const word of text.split(/\s+/).filter(Boolean)) {
     const last = lines.at(-1)
-    if (last !== undefined && last.length + 1 + word.length <= maxChars) {
+    if (last !== undefined && textColumns(`${last} ${word}`) <= maxChars) {
       lines[lines.length - 1] = `${last} ${word}`
     } else {
-      lines.push(word)
+      lines.push(...hardBreak(word, maxChars))
     }
   }
   if (lines.length <= maxLines) return lines
   const kept = lines.slice(0, maxLines)
-  const words = kept[maxLines - 1]!.split(" ")
-  while (words.length > 1 && `${words.join(" ")}…`.length > maxChars) {
-    words.pop()
+  let tail = kept[maxLines - 1]!
+  while (tail && textColumns(`${tail}…`) > maxChars) {
+    const space = tail.lastIndexOf(" ")
+    tail = space > 0 ? tail.slice(0, space) : [...tail].slice(0, -1).join("")
   }
-  kept[maxLines - 1] = `${words.join(" ")}…`
+  kept[maxLines - 1] = `${tail}…`
   return kept
 }
 

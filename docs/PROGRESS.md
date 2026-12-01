@@ -637,6 +637,10 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] `setVoice` should read the brief from the locked row
 - [ ] The doctor reports a 429 from ElevenLabs as a missing voice
 
+### Phase 57: AI video footage, part 1 (ADR-0108 to ADR-0112)
+
+- [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
+
 ### Phase 50: Link previews (ADR-0091)
 
 - [x] One 1200×630 preview image from `next/og`, Open Graph and Twitter tags in the request's language, crawlers let through the proxy

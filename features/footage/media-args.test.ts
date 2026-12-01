@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import { CAPTION_TOKENS, oklchToRgb } from "../captions/styles"
-import { cutArgs, stillArgs, titleCardArgs, wrapCardLines } from "./media-args"
+import {
+  cutArgs,
+  stillArgs,
+  textColumns,
+  titleCardArgs,
+  wrapCardLines,
+} from "./media-args"
 
 const hex = (token: string) =>
   oklchToRgb(token)
@@ -46,6 +52,12 @@ describe("cutArgs", () => {
       "out.mp4",
     ])
   })
+
+  it("refuses an empty range", () => {
+    const cut = { input: "in.mp4", output: "out.mp4" }
+    expect(() => cutArgs({ ...cut, startMs: 5_000, endMs: 5_000 })).toThrow()
+    expect(() => cutArgs({ ...cut, startMs: 5_000, endMs: 4_000 })).toThrow()
+  })
 })
 
 describe("stillArgs", () => {
@@ -84,6 +96,38 @@ describe("wrapCardLines", () => {
     for (const line of wrapCardLines("word ".repeat(60))) {
       expect(line.length).toBeLessThanOrEqual(34)
     }
+  })
+
+  it("breaks unspaced CJK text by character, counting each as two columns", () => {
+    const lines = wrapCardLines("結".repeat(100))
+    expect(lines).toHaveLength(4)
+    expect(lines.slice(0, 3)).toEqual(Array(3).fill("結".repeat(17)))
+    expect(lines.at(-1)).toBe(`${"結".repeat(16)}…`)
+    for (const line of lines) expect(textColumns(line)).toBeLessThanOrEqual(34)
+  })
+
+  it("hard-breaks a token longer than a line", () => {
+    const url = `https://example.com/${"a".repeat(40)}`
+    expect(wrapCardLines(`see ${url} now`)).toEqual([
+      "see",
+      url.slice(0, 34),
+      `${url.slice(34)} now`,
+    ])
+  })
+
+  it("wraps mixed Latin and CJK text within the width", () => {
+    const text =
+      "GTA 6 の結末は誰も予想できなかった展開で、シリーズにとって大きな意味を持つ"
+    const lines = wrapCardLines(text)
+    for (const line of lines) expect(textColumns(line)).toBeLessThanOrEqual(34)
+    expect(lines.join("").replaceAll(" ", "")).toBe(text.replaceAll(" ", ""))
+  })
+
+  it("counts emoji as one code point", () => {
+    expect(wrapCardLines("😀".repeat(40))).toEqual([
+      "😀".repeat(34),
+      "😀".repeat(6),
+    ])
   })
 })
 

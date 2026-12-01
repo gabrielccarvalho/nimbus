@@ -5,6 +5,7 @@ import { rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { newId } from "@/lib/db"
+import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logger"
 import { getStorage, storageKeys } from "@/lib/storage"
 
@@ -67,7 +68,15 @@ async function stage({
     probe = parseStagedProbe(await runFfprobe(file, signal))
   })
   const { durationMs, width, height, fps, codec, audioTracks } = probe!
-  const bytes = (await getStorage().stat(storageKey))?.bytes ?? 0
+  const storage = getStorage()
+  const stored = await storage.stat(storageKey)
+  if (!stored) {
+    await storage.remove(storageKey)
+    throw new AppError("NOT_FOUND", "Stored file not found", {
+      details: { key: storageKey },
+    })
+  }
+  const { bytes } = stored
   return kind === "footage"
     ? {
         id,
