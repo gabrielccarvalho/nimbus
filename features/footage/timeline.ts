@@ -1,4 +1,8 @@
-import { CLIP_PART_MIN_MS, type ClipPart } from "../clips/parts"
+import {
+  CLIP_MAX_PARTS_HORIZONTAL,
+  CLIP_PART_MIN_MS,
+  type ClipPart,
+} from "../clips/parts"
 import type { ShotPick } from "./schema"
 
 export type ShotTarget = { shotId: string; pick: ShotPick; targetMs: number }
@@ -36,27 +40,33 @@ export function shotTargets(
   return targets
 }
 
-function window(pick: ShotPick, wantMs: number, durationMs: number) {
+function pickWindow(pick: ShotPick, wantMs: number, durationMs: number) {
   const startMs = Math.max(0, Math.min(pick.startMs, durationMs - wantMs))
   return { startMs, endMs: Math.min(durationMs, startMs + wantMs) }
 }
 
 // A pick shorter than its shot runs on in its own file; what the file can't
 // give goes to the next shot, then back to the earlier ones, and only then
-// does the last shot repeat.
+// does the longest file repeat. A file under CLIP_PART_MIN_MS can't hold a
+// part, so its whole shot carries on. Null when no file can hold a part or
+// the clip would need more than maxParts.
 export function fitTimeline(
   targets: readonly ShotTarget[],
-  durationOf: (assetId: string) => number
-): ClipPart[] {
+  durationOf: (assetId: string) => number,
+  maxParts = CLIP_MAX_PARTS_HORIZONTAL
+): ClipPart[] | null {
   const parts: FittedPart[] = []
   let carryMs = 0
   for (const { shotId, pick, targetMs } of targets) {
+    const durationMs = durationOf(pick.assetId)
+    carryMs += targetMs
+    if (durationMs < CLIP_PART_MIN_MS) continue
     const part = {
       shotId,
       assetId: pick.assetId,
-      ...window(pick, targetMs + carryMs, durationOf(pick.assetId)),
+      ...pickWindow(pick, carryMs, durationMs),
     }
-    carryMs = targetMs + carryMs - length(part)
+    carryMs -= length(part)
     parts.push(part)
   }
   for (let i = parts.length - 1; i >= 0 && carryMs > 0; i--) {
@@ -67,29 +77,38 @@ export function fitTimeline(
     carryMs -= part.startMs - startMs
     parts[i] = { ...part, startMs, endMs }
   }
-  const last = parts.at(-1)
-  while (last && length(last) > 0 && carryMs > 0) {
-    const repeatMs = Math.min(length(last), Math.max(carryMs, CLIP_PART_MIN_MS))
-    parts.push({ ...last, endMs: last.startMs + repeatMs })
+  const longest = parts.reduce<FittedPart | undefined>(
+    (best, part) => (best && length(best) >= length(part) ? best : part),
+    undefined
+  )
+  if (carryMs > 0 && !longest) return null
+  while (longest && carryMs > 0 && parts.length <= maxParts) {
+    const repeatMs = Math.min(
+      length(longest),
+      Math.max(carryMs, CLIP_PART_MIN_MS)
+    )
+    parts.push({ ...longest, endMs: longest.startMs + repeatMs })
     carryMs -= repeatMs
   }
-  return parts
+  return parts.length > maxParts ? null : parts
 }
 
+// Null when the new file can't hold the part or the refit clip can't be made.
 export function swapPart(
   parts: readonly ClipPart[],
   index: number,
   pick: ShotPick,
   durationOf: (assetId: string) => number
-): ClipPart[] {
+): ClipPart[] | null {
   const part = parts[index]
   if (!part) return [...parts]
   const durationMs = durationOf(pick.assetId)
+  if (durationMs < CLIP_PART_MIN_MS) return null
   if (durationMs >= length(part)) {
     const swapped = {
       ...part,
       assetId: pick.assetId,
-      ...window(pick, length(part), durationMs),
+      ...pickWindow(pick, length(part), durationMs),
     }
     return parts.map((p, i) => (i === index ? swapped : { ...p }))
   }
