@@ -42,7 +42,11 @@ import type { ProjectKind, ProjectStatus } from "@/features/projects/schema"
 import { cancelProject, retryProject } from "@/features/projects/service"
 import { publishingRepository } from "@/features/publishing/repository"
 import { relayRepository } from "@/features/relay/repository"
-import { RELAY_UNAVAILABLE, relayUnavailable } from "@/features/relay/session"
+import {
+  RELAY_TIMING,
+  RELAY_UNAVAILABLE,
+  relayUnavailable,
+} from "@/features/relay/session"
 import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import type { Db } from "@/lib/db"
@@ -669,6 +673,9 @@ describe("tiers 2 and 3, Creative Commons and official YouTube", () => {
         { timeout: 10_000, interval: 20 }
       )
       vi.setSystemTime(Date.now() + FOOTAGE.relayProbeMs - 1_000)
+      await new Promise((resolve) =>
+        setTimeout(resolve, 3 * RELAY_TIMING.pollMs)
+      )
       expect(settled).toBe(false)
       vi.setSystemTime(Date.now() + 5_000)
       expect(await found).toEqual({ matches: [], skipped: true })
@@ -681,13 +688,13 @@ describe("tiers 2 and 3, Creative Commons and official YouTube", () => {
     }
   })
 
-  it("keeps what it judged when the relay goes away later", async () => {
+  it("stops and gives up its matches when the relay goes away later", async () => {
     const downloader = new Downloader({ details: "yt-cc-2" })
-    const { matches, skipped } = await youtubeSource(downloader, {
-      relayed: true,
-    }).matches(await input({ scenes }))
-    expect(skipped).toBe(true)
-    expect(new Set(matches.map((m) => m.key))).toEqual(new Set(["yt:yt-cc-1"]))
+    expect(
+      await youtubeSource(downloader, { relayed: true }).matches(
+        await input({ scenes })
+      )
+    ).toEqual({ matches: [], skipped: true })
     expect(downloader.detailed).toEqual(["yt-cc-1", "yt-cc-2"])
   })
 

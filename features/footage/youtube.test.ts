@@ -182,7 +182,8 @@ describe("pendingSlots", () => {
   const stock = (sceneId: string) => footage(`pexels:${sceneId}`, 4, sceneId)
   const stockPick: Pick = { matchKey: "pexels:a", startMs: 0, endMs: 6_000 }
   const ytPick: Pick = { matchKey: "yt:v1", startMs: 0, endMs: 6_000 }
-  const matches = [yt("a"), stock("a"), stock("b")]
+  const ownPick: Pick = { matchKey: "own:a", startMs: 0, endMs: 6_000 }
+  const matches = [yt("a"), stock("a"), stock("b"), footage("own:a", 1, "a")]
   const matchesByKey = new Map(matches.map((m) => [m.key, m]))
   const assigned = (slot: ShotSlot, chosen: Pick | null): Assignment => ({
     sceneId: slot.sceneId,
@@ -201,6 +202,18 @@ describe("pendingSlots", () => {
         youtubeSkipped: true,
       })
     ).toEqual(new Set(["a:0", "b:0"]))
+  })
+
+  it("never marks a slot whose pick is the workspace's own footage", () => {
+    expect(
+      pendingSlots({
+        slots: [a0, b0],
+        planned: [assigned(a0, ownPick), assigned(b0, stockPick)],
+        final: [assigned(a0, ownPick), assigned(b0, stockPick)],
+        matchesByKey,
+        youtubeSkipped: true,
+      })
+    ).toEqual(new Set(["b:0"]))
   })
 
   it("marks a slot whose YouTube match couldn't be fetched", () => {

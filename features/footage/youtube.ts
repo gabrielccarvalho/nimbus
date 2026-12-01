@@ -107,12 +107,11 @@ export function pendingSlots(input: {
   }
   return new Set(
     slots
-      .filter(
-        (slot) =>
-          youtubeSkipped ||
-          (fromYouTube(tierIn(planned, slot)) &&
-            !fromYouTube(tierIn(final, slot)))
-      )
+      .filter((slot) => {
+        const got = tierIn(final, slot)
+        if (got === 1 || fromYouTube(got)) return false
+        return youtubeSkipped || fromYouTube(tierIn(planned, slot))
+      })
       .map((slot) => `${slot.sceneId}:${slot.slot}`)
   )
 }

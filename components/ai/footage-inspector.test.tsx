@@ -123,7 +123,7 @@ describe("FootageInspector", () => {
       screen.getByText("Footage can change once it's found.")
     ).toBeVisible()
   })
-  it("marks a shot with a better YouTube match pending, without an action", () => {
+  it("marks a shot whose YouTube footage is pending, without an action", () => {
     render(
       <FootageInspector
         shots={[{ ...pexelsShot, youtubePending: true, alternatives: [] }]}
@@ -131,13 +131,13 @@ describe("FootageInspector", () => {
         onChoose={vi.fn()}
       />
     )
-    expect(screen.getByText("Better match on YouTube")).toHaveAttribute(
+    expect(screen.getByText("YouTube footage pending")).toHaveAttribute(
       "data-tone",
       "neutral"
     )
     expect(
       screen.getByText(
-        "YouTube wasn't searched because Nimbus wasn't open with the extension."
+        "YouTube footage for this shot couldn't be fetched while sourcing."
       )
     ).toBeVisible()
     expect(screen.queryByRole("button")).toBeNull()
@@ -147,7 +147,7 @@ describe("FootageInspector", () => {
     render(
       <FootageInspector shots={[pexelsShot]} editable onChoose={vi.fn()} />
     )
-    expect(screen.queryByText("Better match on YouTube")).toBeNull()
+    expect(screen.queryByText("YouTube footage pending")).toBeNull()
   })
 })
 

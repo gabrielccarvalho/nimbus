@@ -232,9 +232,9 @@ export function youtubeSource(
             if (relayGone(error)) {
               relayDown = true
               logger.warn(
-                "the relay stopped answering, keeping the YouTube footage judged so far"
+                "the relay stopped answering, skipping YouTube footage"
               )
-              break
+              return { matches: [], skipped: true }
             }
             if (!(error instanceof AppError) || error.code === "CANCELLED")
               throw error

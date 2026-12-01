@@ -95,7 +95,7 @@ test("researches, scripts, voices and sources an AI video", async ({
   await expect(
     chosen.getByRole("link", { name: "Fake footage yt-cc-1" })
   ).toHaveAttribute("href", "https://www.youtube.com/watch?v=yt-cc-1")
-  await expect(footage.getByText("Better match on YouTube")).toHaveCount(0)
+  await expect(footage.getByText("YouTube footage pending")).toHaveCount(0)
   const shotMedia = chosen.locator("video, img")
   const before = (await shotMedia.getAttribute("src"))!
   expect((await page.request.get(before.split("#")[0]!)).ok()).toBe(true)
