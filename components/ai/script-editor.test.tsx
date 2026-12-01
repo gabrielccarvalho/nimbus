@@ -511,7 +511,7 @@ describe("ScriptEditor", () => {
       screen.getByRole("combobox", { name: "Narration voice" })
     const { unmount } = render(<ScriptEditor data={awaitingScript} />)
     expect(picker()).toBeEnabled()
-    expect(picker()).toHaveTextContent("Darian")
+    expect(picker()).toHaveTextContent("George")
     expect(
       screen.getByText("Used for every scene. Change it before Go.")
     ).toBeInTheDocument()
@@ -545,7 +545,7 @@ describe("ScriptEditor", () => {
     const voiceover = {
       url: "/api/media/p1/voiceover.m4a",
       durationMs: 12_300,
-      voice: "darian" as const,
+      voice: "george" as const,
       scenes: [
         { sceneId: "s1", startMs: 0, endMs: 6_000 },
         { sceneId: "s2", startMs: 6_300, endMs: 12_300 },
@@ -601,7 +601,7 @@ describe("ScriptEditor", () => {
     const voiceover = {
       url: "/api/media/p1/voiceover.m4a",
       durationMs: 12_000,
-      voice: "darian" as const,
+      voice: "george" as const,
       scenes: [
         { sceneId: "s1", startMs: 0, endMs: 6_000 },
         { sceneId: "s2", startMs: 6_000, endMs: 12_000 },

@@ -32,14 +32,14 @@ test("researches, scripts, voices and sources an AI video", async ({
   const first = page.getByLabel("Narration").first()
   await expect(first).toBeVisible({ timeout: 30_000 })
   const voice = page.getByRole("combobox", { name: "Narration voice" })
-  await expect(voice).toHaveText(/Darian/)
+  await expect(voice).toHaveText(/George/)
   const voiceSaved = page.waitForResponse(
     (response) =>
       response.request().method() === "POST" &&
-      response.request().postData()?.includes('"elara"') === true
+      response.request().postData()?.includes('"alice"') === true
   )
   await voice.click()
-  await page.getByRole("option", { name: /Elara/ }).click()
+  await page.getByRole("option", { name: /Alice/ }).click()
   expect((await voiceSaved).ok()).toBe(true)
   const save = page.waitForResponse(
     (response) =>
@@ -54,7 +54,7 @@ test("researches, scripts, voices and sources an AI video", async ({
   await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT, {
     timeout: 30_000,
   })
-  await expect(voice).toHaveText(/Elara/)
+  await expect(voice).toHaveText(/Alice/)
   await expectNoSeriousA11yViolations(page)
   await page.getByRole("button", { name: /^Go/ }).click()
 

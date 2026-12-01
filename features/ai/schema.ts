@@ -4,7 +4,12 @@ import type { Locale } from "@/lib/i18n/config"
 
 import { CLIP_MAX_PARTS_HORIZONTAL } from "../clips/parts"
 import { LANGUAGE_CODES, type ProjectStatus } from "../projects/schema"
-import { defaultVoice, voiceKeySchema, type VoiceKey } from "../voice/voices"
+import {
+  defaultVoice,
+  RETIRED_VOICE_KEYS,
+  voiceKeySchema,
+  type VoiceKey,
+} from "../voice/voices"
 
 export const AI_LENGTHS = [5, 10, 15] as const
 export const AI_MAX_SCENES = CLIP_MAX_PARTS_HORIZONTAL
@@ -23,12 +28,18 @@ export const aiBriefSchema = z.object({
     .optional(),
   lengthMinutes: z.union([z.literal(5), z.literal(10), z.literal(15)]),
   language: z.enum(LANGUAGE_CODES),
-  voice: voiceKeySchema.optional(),
+  voice: z
+    .union([
+      voiceKeySchema,
+      z.enum(RETIRED_VOICE_KEYS).transform(() => undefined),
+    ])
+    .optional(),
 })
 export type AiBrief = z.infer<typeof aiBriefSchema>
 
 export function briefVoice(brief: AiBrief): VoiceKey {
-  return brief.voice ?? defaultVoice(brief.language)
+  const voice = voiceKeySchema.safeParse(brief.voice)
+  return voice.success ? voice.data : defaultVoice(brief.language)
 }
 
 export function briefLanguage(setting: string, locale: Locale) {

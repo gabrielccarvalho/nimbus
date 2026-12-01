@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 
-import { aiBriefSchema, aiPageFor, briefLanguage, briefVoice } from "./schema"
+import {
+  aiBriefSchema,
+  aiPageFor,
+  briefLanguage,
+  briefVoice,
+  type AiBrief,
+} from "./schema"
 
 describe("aiPageFor", () => {
   it("opens the page a status belongs to", () => {
@@ -70,13 +76,19 @@ describe("briefVoice", () => {
 
   it("falls back to the language's default for a brief saved without one", () => {
     expect(aiBriefSchema.parse(brief).voice).toBeUndefined()
-    expect(briefVoice(brief)).toBe("darian")
+    expect(briefVoice(brief)).toBe("george")
   })
 
   it("keeps the picked voice and refuses an unknown one", () => {
-    expect(briefVoice({ ...brief, voice: "elara" })).toBe("elara")
+    expect(briefVoice({ ...brief, voice: "alice" })).toBe("alice")
     expect(aiBriefSchema.safeParse({ ...brief, voice: "rachel" }).success).toBe(
       false
     )
+  })
+
+  it("reads a voice retired from the set as the language's default", () => {
+    const retired = { ...brief, voice: "elowen" }
+    expect(aiBriefSchema.parse(retired).voice).toBeUndefined()
+    expect(briefVoice(retired as unknown as AiBrief)).toBe("george")
   })
 })

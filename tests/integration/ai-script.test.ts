@@ -644,10 +644,10 @@ describe("AI video script", () => {
 
   it("saves the voice before Go and refuses one off the list", async () => {
     await writeScript()
-    await setVoice(db, projectId, "elara")
+    await setVoice(db, projectId, "alice")
     expect(
       (await projectRepository(db).getOrThrow(projectId)).brief?.voice
-    ).toBe("elara")
+    ).toBe("alice")
     await expect(setVoice(db, projectId, "rachel")).rejects.toMatchObject({
       code: "VALIDATION",
       message: "Pick one of the listed voices",
@@ -658,7 +658,7 @@ describe("AI video script", () => {
     failVoicing()
     const { version } = await writeScript()
     await startAiVideo(db, projectId, version)
-    await expect(setVoice(db, projectId, "elara")).rejects.toMatchObject({
+    await expect(setVoice(db, projectId, "alice")).rejects.toMatchObject({
       code: "CONFLICT",
       message: "The voice can only change before Go or after voicing fails",
     })
@@ -666,7 +666,7 @@ describe("AI video script", () => {
     expect((await projectRepository(db).getOrThrow(projectId)).error).toBe(
       VOICE_DOWN
     )
-    await setVoice(db, projectId, "elara")
+    await setVoice(db, projectId, "alice")
   })
 
   it("refuses Go without voicing on the server, and charges nothing", async () => {
@@ -684,7 +684,7 @@ describe("AI video script", () => {
   it("answers NOT_FOUND when another workspace sets the voice", async () => {
     await writeScript()
     testViewer.workspaceId = crypto.randomUUID()
-    expect(await setVoiceAction(projectId, "elara")).toMatchObject({
+    expect(await setVoiceAction(projectId, "alice")).toMatchObject({
       ok: false,
       error: { code: "NOT_FOUND" },
     })

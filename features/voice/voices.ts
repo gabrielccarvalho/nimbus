@@ -5,6 +5,19 @@ import { LANGUAGE_CODES } from "../projects/schema"
 type Language = (typeof LANGUAGE_CODES)[number]
 
 export const VOICE_KEYS = [
+  "george",
+  "brian",
+  "daniel",
+  "alice",
+  "matilda",
+  "sarah",
+] as const
+
+export const voiceKeySchema = z.enum(VOICE_KEYS)
+export type VoiceKey = z.infer<typeof voiceKeySchema>
+
+// Keys of the first voice set (ADR-0104), still stored on older briefs.
+export const RETIRED_VOICE_KEYS = [
   "darian",
   "sawyer",
   "eldrin",
@@ -13,9 +26,6 @@ export const VOICE_KEYS = [
   "elowen",
 ] as const
 
-export const voiceKeySchema = z.enum(VOICE_KEYS)
-export type VoiceKey = z.infer<typeof voiceKeySchema>
-
 type StockVoice = {
   name: string
   elevenLabsId: string
@@ -23,34 +33,34 @@ type StockVoice = {
 }
 
 export const STOCK_VOICES: Record<VoiceKey, StockVoice> = {
-  darian: {
-    name: "Darian",
-    elevenLabsId: "gOupLcAkjEnguROwi4oS",
+  george: {
+    name: "George",
+    elevenLabsId: "JBFqnCBsd6RMkjVDRZzb",
     languages: LANGUAGE_CODES,
   },
-  sawyer: {
-    name: "Sawyer",
-    elevenLabsId: "8dEUmyPMdDdK91vboYih",
+  brian: {
+    name: "Brian",
+    elevenLabsId: "nPczCjzI2devNBz1zQrb",
     languages: LANGUAGE_CODES,
   },
-  eldrin: {
-    name: "Eldrin",
-    elevenLabsId: "6WwXjDDEMyNmFG95zycZ",
+  daniel: {
+    name: "Daniel",
+    elevenLabsId: "onwK4e9ZLuTAKqWW03F9",
     languages: LANGUAGE_CODES,
   },
-  elara: {
-    name: "Elara",
-    elevenLabsId: "WQP7cQUF5aAS6Axh5yaa",
+  alice: {
+    name: "Alice",
+    elevenLabsId: "Xb7hH8MSUJpSbSDYk0k2",
     languages: LANGUAGE_CODES,
   },
-  alicia: {
-    name: "Alicia",
-    elevenLabsId: "BFd5oBc2DDna33pSi4Gf",
+  matilda: {
+    name: "Matilda",
+    elevenLabsId: "XrExE9yKIg1WjnnlVkGX",
     languages: LANGUAGE_CODES,
   },
-  elowen: {
-    name: "Elowen",
-    elevenLabsId: "dvbL7qkNGZY1IqPGZAjM",
+  sarah: {
+    name: "Sarah",
+    elevenLabsId: "EXAVITQu4vr4xnSDxMaL",
     languages: LANGUAGE_CODES,
   },
 }

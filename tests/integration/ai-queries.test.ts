@@ -128,7 +128,7 @@ describe("getAiProject", () => {
       projectId: project.id,
       scriptId: script.id,
       assetId: asset.id,
-      voice: "elara",
+      voice: "alice",
       durationMs: 6_000,
       characters: 40,
       scenes: voiced,
@@ -136,7 +136,7 @@ describe("getAiProject", () => {
     expect((await getAiProject(project.id))?.voiceover).toEqual({
       url: mediaUrl(key),
       durationMs: 6_000,
-      voice: "elara",
+      voice: "alice",
       scenes: voiced,
     })
 
@@ -212,7 +212,7 @@ describe("getAiProject", () => {
       projectId: project.id,
       scriptId: script.id,
       assetId: voice.id,
-      voice: "elara",
+      voice: "alice",
       durationMs: 6_000,
       characters: 40,
       scenes: [{ sceneId: "s1", startMs: 0, endMs: 6_000 }],

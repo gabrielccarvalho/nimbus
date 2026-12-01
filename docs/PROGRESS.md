@@ -626,7 +626,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Step 4 replaces the footage stub; until then every Go ends failed and refunded at sourcing, so don't deploy this phase to the hosted app alone
 - [ ] Re-voicing one scene (and its 50% cap) lands with the editor's voice lane in step 5
 - [ ] Voice previews before Go, and native voices per language once verified
-- [ ] A first real ElevenLabs run: the Infinity voice ids, `pcm_24000`, the quota error body, the cost per video (B5)
+- [ ] A first real ElevenLabs run: `pcm_24000`, the quota error body, the cost per video (B5)
 - [x] Index the foreign keys `ai_voiceovers.asset_id` and `script_id`
 - [x] An odd-length or malformed ElevenLabs response should fail as a provider error
 - [ ] The dock should match rows by scene id
@@ -683,7 +683,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 ### Not verified
 
 - AI video footage: the Pexels and OpenAI adapters, tested against MSW only; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
-- AI video voice: the ElevenLabs adapter, tested against MSW only; how the Infinity voices sound in Portuguese and the other non-English languages.
+- AI video voice: the ElevenLabs adapter, tested against MSW only; how the premade voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.
 

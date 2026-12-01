@@ -25,14 +25,14 @@ describe("VoicePicker", () => {
       <VoicePicker
         projectId="p"
         language="en"
-        value="darian"
+        value="george"
         disabled={false}
       />
     )
     await user.click(screen.getByRole("combobox", { name: "Narration voice" }))
     expect(await screen.findAllByRole("option")).toHaveLength(6)
     expect(
-      screen.getByRole("option", { name: "Elara · Crisp narrator" })
+      screen.getByRole("option", { name: "Alice · Clear British educator" })
     ).toBeInTheDocument()
   })
 
@@ -42,16 +42,16 @@ describe("VoicePicker", () => {
       <VoicePicker
         projectId="p"
         language="en"
-        value="darian"
+        value="george"
         disabled={false}
       />
     )
     await user.click(screen.getByRole("combobox", { name: "Narration voice" }))
-    await user.click(await screen.findByRole("option", { name: /Elara/ }))
-    await waitFor(() => expect(setVoice).toHaveBeenCalledWith("p", "elara"))
+    await user.click(await screen.findByRole("option", { name: /Alice/ }))
+    await waitFor(() => expect(setVoice).toHaveBeenCalledWith("p", "alice"))
     expect(
       screen.getByRole("combobox", { name: "Narration voice" })
-    ).toHaveTextContent("Elara")
+    ).toHaveTextContent("Alice")
   })
 
   it("reverts and says why when the voice can't change", async () => {
@@ -66,12 +66,12 @@ describe("VoicePicker", () => {
       <VoicePicker
         projectId="p"
         language="en"
-        value="darian"
+        value="george"
         disabled={false}
       />
     )
     await user.click(screen.getByRole("combobox", { name: "Narration voice" }))
-    await user.click(await screen.findByRole("option", { name: /Elara/ }))
+    await user.click(await screen.findByRole("option", { name: /Alice/ }))
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith(
         "The voice can only change before Go or after voicing fails"
@@ -79,11 +79,11 @@ describe("VoicePicker", () => {
     )
     expect(
       screen.getByRole("combobox", { name: "Narration voice" })
-    ).toHaveTextContent("Darian")
+    ).toHaveTextContent("George")
   })
 
   it("can't be opened while the script is locked", () => {
-    render(<VoicePicker projectId="p" language="en" value="darian" disabled />)
+    render(<VoicePicker projectId="p" language="en" value="george" disabled />)
     expect(
       screen.getByRole("combobox", { name: "Narration voice" })
     ).toBeDisabled()

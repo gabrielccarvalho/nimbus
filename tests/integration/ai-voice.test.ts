@@ -27,7 +27,7 @@ import { FakeVoiceSynth } from "@/features/voice/fake"
 import { silence } from "@/features/voice/timeline"
 import { STOCK_VOICES } from "@/features/voice/voices"
 import type { Db } from "@/lib/db"
-import { account, aiVoiceovers, assets, user } from "@/lib/db/schema"
+import { account, aiVoiceovers, assets, projects, user } from "@/lib/db/schema"
 import { AppError } from "@/lib/errors"
 import { getStorage } from "@/lib/storage"
 
@@ -178,7 +178,7 @@ describe("AI video voice", () => {
       scriptId
     ))!
     expect(voiceover).toMatchObject({
-      voice: "darian",
+      voice: "george",
       durationMs: 75_300,
       characters: 12 * 74,
     })
@@ -207,18 +207,34 @@ describe("AI video voice", () => {
     const synthesize = vi.spyOn(FakeVoiceSynth.prototype, "synthesize")
     await chooseAngle(db, projectId, 0)
     await runJobs(db, ["write_script"])
-    await setVoice(db, projectId, "elara")
+    await setVoice(db, projectId, "alice")
     await saveAndGo(
       ["A one.", "B two.", "C three."].map((line) => `${line} ${words(50)}`)
     )
     await runJobs(db, ["voice"])
     expect(synthesize).toHaveBeenCalledWith(
       expect.objectContaining({
-        voiceId: STOCK_VOICES.elara.elevenLabsId,
+        voiceId: STOCK_VOICES.alice.elevenLabsId,
         previousText: expect.stringMatching(/^A one/),
         nextText: expect.stringMatching(/^C three/),
       })
     )
+  })
+
+  it("voices a brief saved with a retired voice in the default one", async () => {
+    const synthesize = vi.spyOn(FakeVoiceSynth.prototype, "synthesize")
+    await db
+      .update(projects)
+      .set({ brief: { ...brief, voice: "elara" } as never })
+      .where(eq(projects.id, projectId))
+    const { id: scriptId } = await go()
+    await runJobs(db, ["voice"])
+    expect(synthesize).toHaveBeenCalledWith(
+      expect.objectContaining({ voiceId: STOCK_VOICES.george.elevenLabsId })
+    )
+    expect(
+      await aiRepository(db).voiceoverFor(projectId, scriptId)
+    ).toMatchObject({ voice: "george" })
   })
 
   it("voices three scenes at a time", async () => {
@@ -353,12 +369,12 @@ describe("AI video voice", () => {
   it("voices again when the voice changed after a cancel", async () => {
     const script = await voiceToSourcing()
     await cancelProject(db, projectId)
-    await setVoice(db, projectId, "elara")
+    await setVoice(db, projectId, "alice")
     await startAiVideo(db, projectId, script.version)
     await runJobs(db, ["voice"])
     expect(
       (await aiRepository(db).voiceoverFor(projectId, script.id))!.voice
-    ).toBe("elara")
+    ).toBe("alice")
   })
 
   it("refuses a fourth Go on one video", async () => {
@@ -406,14 +422,14 @@ describe("AI video voice", () => {
 
   it("counts a resumed Go towards the cap when the voice keeps changing", async () => {
     const script = await voiceToSourcing()
-    for (const voice of ["elara", "darian"] as const) {
+    for (const voice of ["alice", "george"] as const) {
       await cancelProject(db, projectId)
       await setVoice(db, projectId, voice)
       await startAiVideo(db, projectId, script.version)
       await runJobs(db, ["voice"])
     }
     await cancelProject(db, projectId)
-    await setVoice(db, projectId, "elara")
+    await setVoice(db, projectId, "alice")
     await expect(
       startAiVideo(db, projectId, script.version)
     ).rejects.toMatchObject({ code: "CONFLICT", message: GO_CAP_MESSAGE })
