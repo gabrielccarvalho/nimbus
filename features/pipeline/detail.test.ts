@@ -33,6 +33,15 @@ describe("step details", () => {
     ).toBe(false)
   })
 
+  it("reads tier 5's phases and a stored detail from before them", () => {
+    for (const phase of ["photos", "commons", "cards", "stills"]) {
+      expect(
+        stepDetailSchema.safeParse({ kind: "source", phase, done: 1, total: 2 })
+          .success
+      ).toBe(true)
+    }
+  })
+
   it("rejects details from another shape", () => {
     expect(stepDetailSchema.safeParse({ kind: "download" }).success).toBe(false)
   })

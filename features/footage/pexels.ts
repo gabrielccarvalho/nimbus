@@ -21,6 +21,7 @@ const SEARCH_TIMEOUT_MS = 15_000
 const RATE_LIMIT_WAIT_MS = 1_000
 const MAX_RETRY_AFTER_MS = 10_000
 const MIN_VIDEO_WIDTH = 1280
+const LARGE2X = { width: 1880, height: 1300 }
 const PER_PAGE = "10"
 
 const UNAVAILABLE_MESSAGE =
@@ -93,14 +94,16 @@ function parseVideo(raw: unknown): StockVideo[] {
 function parsePhoto(raw: unknown): StockPhoto[] {
   const parsed = photo.safeParse(raw)
   if (!parsed.success || !onPexels(parsed.data.src.large2x)) return []
+  const { width, height } = parsed.data
+  const scale = Math.min(1, LARGE2X.width / width, LARGE2X.height / height)
   return [
     {
       id: String(parsed.data.id),
       pageUrl: parsed.data.url,
       fileUrl: parsed.data.src.large2x,
       previewUrl: parsed.data.src.small,
-      width: parsed.data.width,
-      height: parsed.data.height,
+      width: Math.round(width * scale),
+      height: Math.round(height * scale),
       author: parsed.data.photographer,
       authorUrl: parsed.data.photographer_url,
     },

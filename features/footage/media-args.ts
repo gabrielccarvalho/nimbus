@@ -52,15 +52,7 @@ export function cutArgs({
   ]
 }
 
-export function stillArgs({
-  input,
-  output,
-}: {
-  input: string
-  output: string
-}): string[] {
-  return ["-i", input, "-vf", CAP_WIDTH, "-frames:v", "1", "-q:v", "3", output]
-}
+export const KEN_BURNS_MIN_MS = 500
 
 export function kenBurnsArgs({
   input,
@@ -73,11 +65,14 @@ export function kenBurnsArgs({
   seed: number
   output: string
 }): string[] {
-  if (durationMs < 500) {
+  if (!Number.isFinite(durationMs) || durationMs < KEN_BURNS_MIN_MS) {
     throw new Error(`Ken Burns clip too short: ${durationMs} ms`)
   }
+  if (!Number.isInteger(seed)) {
+    throw new Error(`Ken Burns seed must be a whole number: ${seed}`)
+  }
   const { zoomTo, fps } = FOOTAGE.kenBurns
-  const frames = Math.round((durationMs * fps) / 1000)
+  const frames = Math.ceil((durationMs * fps) / 1000)
   const last = frames - 1
   const centreX = "(iw-iw/zoom)/2"
   const centreY = "(ih-ih/zoom)/2"

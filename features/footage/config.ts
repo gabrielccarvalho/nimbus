@@ -9,6 +9,7 @@ export const FOOTAGE = {
   stockDownloads: 60,
   stockMaxBytes: 80 * 1024 ** 2,
   photoMaxBytes: 15 * 1024 ** 2,
+  photoMinCropWidth: 1_280,
   photoSearches: 30,
   commonsSearches: 30,
   stills: 40,

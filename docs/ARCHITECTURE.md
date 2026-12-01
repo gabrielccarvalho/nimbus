@@ -234,7 +234,7 @@ interface VoiceSynth {
 
 // features/footage: an AI video's footage, one tier per source (ADR-0110)
 interface FootageSource {
-  readonly id: "own" | "youtube" | "stock" | "stills" // created per run
+  readonly id: "own" | "youtube" | "stock" // created per run
   matches(input: MatchInput): Promise<{ matches: Match[]; skipped: boolean }>
   fetch(input: {
     match: Match
@@ -258,9 +258,20 @@ interface StockLibrary {
   ): Promise<void>
 }
 
-interface ImageGenerator {
-  readonly id: "openai" | "fake" // IMAGE_GENERATOR
-  generate(prompt: string, signal?: AbortSignal): Promise<Buffer>
+// tier 5's images, judged on photo sheets and staged as Ken Burns clips (ADR-0116)
+interface StillSource {
+  readonly id: "photos" | "commons" // created per run
+  candidates(scene: Scene, signal: AbortSignal): Promise<StillCandidate[]> // ≤ 6
+  download(
+    candidate: StillCandidate,
+    file: string,
+    signal: AbortSignal
+  ): Promise<void>
+  downloadPreview(
+    candidate: StillCandidate,
+    file: string,
+    signal: AbortSignal
+  ): Promise<void>
 }
 
 interface ShotJudge {

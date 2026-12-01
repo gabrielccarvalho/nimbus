@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { readFile } from "node:fs/promises"
+import { readFile, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
@@ -9,7 +9,6 @@ import {
   removeStaged,
   stageFootage,
   stageKenBurns,
-  stageStill,
   stageTitleCard,
 } from "@/features/footage/media"
 import { photoSheetArgs } from "@/features/footage/sheets"
@@ -123,52 +122,6 @@ it("makes a 1920×1080 title card", async () => {
   )
 })
 
-it("stages a generated image from a buffer and removes what it staged", async () => {
-  const png = path.join(scratch, "generated.png")
-  execFileSync(getEnv().FFMPEG_PATH, [
-    "-hide_banner",
-    "-loglevel",
-    "error",
-    "-f",
-    "lavfi",
-    "-i",
-    "testsrc2=s=2560x1440:d=1",
-    "-frames:v",
-    "1",
-    png,
-  ])
-  const generated: FootageOrigin = {
-    tier: 5,
-    licence: "generated",
-    sourceUrl: null,
-    title: null,
-    channel: null,
-    channelUrl: null,
-    sourceStartMs: null,
-    prompt: "A neon city at night",
-  }
-  const still = await stageStill({
-    projectId,
-    image: await readFile(png),
-    origin: generated,
-    scratch,
-    signal,
-  })
-  expect(still).toMatchObject({
-    kind: "still",
-    mime: "image/jpeg",
-    width: 1920,
-    height: 1080,
-    origin: generated,
-  })
-
-  await removeStaged([
-    still,
-    { ...still, storageKey: "projects/x/media/gone.jpg" },
-  ])
-  expect(await getStorage().stat(still.storageKey)).toBeNull()
-})
-
 it("leaves nothing behind when ffmpeg can't read the input", async () => {
   await expect(
     stageFootage({
@@ -193,7 +146,7 @@ it("removes an upload the storage can't find again", async () => {
   expect(await storage.list(`projects/${projectId}/media/`)).toEqual([])
 })
 
-function makeImage(name: string, size: string) {
+function makeImage(name: string, size: string, lavfi = `testsrc2=s=${size}`) {
   const file = path.join(scratch, name)
   execFileSync(getEnv().FFMPEG_PATH, [
     "-hide_banner",
@@ -202,13 +155,40 @@ function makeImage(name: string, size: string) {
     "-f",
     "lavfi",
     "-i",
-    `testsrc2=s=${size}`,
+    lavfi,
     "-frames:v",
     "1",
     file,
   ])
   return file
 }
+
+function framePixels(
+  file: string,
+  frame: number,
+  crop: string,
+  format: "gray" | "rgb24"
+) {
+  return execFileSync(getEnv().FFMPEG_PATH, [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-i",
+    file,
+    "-vf",
+    `select=eq(n\\,${frame}),crop=${crop}`,
+    "-frames:v",
+    "1",
+    "-f",
+    "rawvideo",
+    "-pix_fmt",
+    format,
+    "pipe:1",
+  ])
+}
+
+const mean = (bytes: Buffer) =>
+  bytes.reduce((sum, byte) => sum + byte, 0) / bytes.length
 
 it("stages a 1280×853 photo as a 7.5 s 1920×1080 clip without audio", async () => {
   const photo: FootageOrigin = {
@@ -243,12 +223,18 @@ it("stages a 1280×853 photo as a 7.5 s 1920×1080 clip without audio", async ()
   expect(clip.storageKey).toMatch(
     /^projects\/[\w-]+\/media\/footage-[\w-]+\.mp4$/
   )
+
+  await removeStaged([
+    clip,
+    { ...clip, storageKey: "projects/x/media/gone.mp4" },
+  ])
+  expect(await getStorage().stat(clip.storageKey)).toBeNull()
 })
 
-it("fills the frame with a portrait photo", async () => {
+it("fills the frame with a portrait photo, edge to edge from first to last frame", async () => {
   const clip = await stageKenBurns({
     projectId,
-    image: makeImage("portrait.jpg", "640x960"),
+    image: makeImage("portrait.jpg", "640x960", "color=c=0xc0c0c0:s=640x960"),
     durationMs: 1_000,
     seed: 3,
     origin,
@@ -256,6 +242,47 @@ it("fills the frame with a portrait photo", async () => {
     signal,
   })
   expect(clip).toMatchObject({ width: 1920, height: 1080, durationMs: 1_000 })
+  const file = path.join(env.dataDir, clip.storageKey)
+  for (const frame of [0, 29]) {
+    for (const rows of ["iw:4:0:0", "iw:4:0:ih-4", "4:ih:0:0", "4:ih:iw-4:0"]) {
+      expect(mean(framePixels(file, frame, rows, "gray"))).toBeGreaterThan(150)
+    }
+  }
+})
+
+it("turns a photo upright by its EXIF orientation", async () => {
+  const jpeg = await readFile(
+    makeImage(
+      "sideways.jpg",
+      "640x360",
+      "color=c=red:s=640x360,drawbox=y=180:w=640:h=180:c=blue:t=fill"
+    )
+  )
+  // APP1 with one IFD entry: Orientation (0x0112) = 6, shot rotated 90° clockwise.
+  const exif = Buffer.from(
+    "FFE100224578696600004D4D002A00000008000101120003000000010006000000000000",
+    "hex"
+  )
+  const rotated = path.join(scratch, "rotated")
+  await writeFile(
+    rotated,
+    Buffer.concat([jpeg.subarray(0, 2), exif, jpeg.subarray(2)])
+  )
+  const clip = await stageKenBurns({
+    projectId,
+    image: rotated,
+    durationMs: 1_000,
+    seed: 0,
+    origin,
+    scratch,
+    signal,
+  })
+  const file = path.join(env.dataDir, clip.storageKey)
+  const [left, right] = ["2:2:192:540", "2:2:1728:540"].map((at) => [
+    ...framePixels(file, 0, at, "rgb24"),
+  ])
+  expect(left![2]).toBeGreaterThan(left![0]! + 100)
+  expect(right![0]).toBeGreaterThan(right![2]! + 100)
 })
 
 it("lays photos of any shape out on one 6-across sheet", async () => {

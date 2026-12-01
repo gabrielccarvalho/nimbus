@@ -7,20 +7,23 @@ import { AppError } from "@/lib/errors"
 import type { AiVoiceover } from "../ai/repository"
 import type { Scene } from "../ai/schema"
 import type { AiProject } from "../ai/service"
-import type { ImageGenerator } from "./images"
 import type { StagedAsset } from "./media"
 import type { Match } from "./plan"
+import type { ShotJudge } from "./judge"
 import type { FootageOrigin } from "./schema"
 import type { FetchedWindow, FootageSource } from "./sources"
 import { sourceFootage, type SourcingDetail } from "./sourcing"
+import type { StillSource } from "./still-sources"
 
 const media = vi.hoisted(() => ({
-  still: vi.fn(),
+  kenBurns: vi.fn(),
+  sheet: vi.fn(),
   card: vi.fn(),
   remove: vi.fn(),
 }))
 vi.mock("./media", () => ({
-  stageStill: media.still,
+  stageKenBurns: media.kenBurns,
+  photoSheet: media.sheet,
   stageTitleCard: media.card,
   removeStaged: media.remove,
 }))
@@ -104,9 +107,33 @@ const voiceover = {
   ],
 } as AiVoiceover
 
-const generator = (
-  generate: ImageGenerator["generate"] = async () => Buffer.from("jpg")
-): ImageGenerator => ({ id: "fake", generate: vi.fn(generate) })
+function photos(
+  candidates: StillSource["candidates"] = async (scene) => [
+    {
+      key: `pixabay-photo:${scene.id}`,
+      previewUrl: `https://cdn.pixabay.com/${scene.id}_150.jpg`,
+      origin: { ...origin(5), licence: "pixabay" },
+    },
+  ]
+): StillSource {
+  return {
+    id: "photos",
+    candidates: vi.fn(candidates),
+    download: vi.fn(async () => {}),
+    downloadPreview: vi.fn(async () => {}),
+  }
+}
+
+const judge = {
+  id: "fake",
+  judge: async () => [],
+  choosePhotos: async ({ scenes }) =>
+    scenes.map((scene) => ({
+      sceneId: scene.sceneId,
+      tile: scene.tiles[0]!,
+      score: 0.8,
+    })),
+} satisfies ShotJudge
 
 function run(
   sources: FootageSource[],
@@ -117,7 +144,7 @@ function run(
     scenes: [scene("s1"), scene("s2")],
     voiceover,
     sources,
-    images: generator(),
+    stills: [photos()],
     judge: null,
     scratch: os.tmpdir(),
     signal: new AbortController().signal,
@@ -128,11 +155,12 @@ function run(
 
 beforeEach(() => {
   let n = 0
-  media.still.mockReset()
-  media.still.mockImplementation(async ({ origin }) => ({
-    ...staged(`still-${++n}`, origin),
-    kind: "still",
-  }))
+  media.kenBurns.mockReset()
+  media.kenBurns.mockImplementation(async ({ origin }) =>
+    staged(`photo-${++n}`, origin)
+  )
+  media.sheet.mockReset()
+  media.sheet.mockResolvedValue(Buffer.from("sheet"))
   media.card.mockReset()
   media.card.mockImplementation(async () => ({
     ...staged(`card-${++n}`, { ...origin(5), licence: "title_card" }),
@@ -157,11 +185,19 @@ describe("sourceFootage", () => {
       alternatives: [{ assetId: "pexels:1@0", startMs: 1_000, endMs: 7_000 }],
       youtubePending: false,
     })
-    expect(sourced.byTier).toEqual({ 1: 1, 2: 0, 3: 0, 4: 0, 5: 6, card: 0 })
+    expect(sourced.byTier).toEqual({
+      1: 1,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+      card: 0,
+      titleCard: 6,
+    })
     expect(sourced.assets.map((asset) => asset.id).sort()).toEqual([
+      "card-1",
       "own:a@10000",
       "pexels:1@0",
-      "still-1",
     ])
   })
 
@@ -177,7 +213,7 @@ describe("sourceFootage", () => {
         scenes: [{ sceneId: "s2", startMs: 0, endMs: 12_000 }],
       } as AiVoiceover,
       sources: [stock],
-      images: null,
+      stills: [],
       judge: null,
       scratch: os.tmpdir(),
       signal: new AbortController().signal,
@@ -235,7 +271,7 @@ describe("sourceFootage", () => {
         ]
       )
     const alone = await run([short(2_000)])
-    expect(alone.shots[0]!.chosen.assetId).toBe("still-1")
+    expect(alone.shots[0]!.chosen.assetId).toBe("card-1")
     expect(alone.assets.map((asset) => asset.id)).not.toContain("pexels:1")
 
     const own = source("own", [match("own:a", "s1")])
@@ -325,42 +361,77 @@ describe("sourceFootage", () => {
     )
   })
 
-  it("gives each empty scene one generated still shared by its slots", async () => {
-    const images = generator()
-    const sourced = await run([], { images })
-    const s2 = sourced.shots.filter((shot) => shot.sceneId === "s2")
-    expect(s2).toHaveLength(6)
-    for (const shot of s2) {
-      expect(shot.chosen).toEqual({
-        assetId: s2[0]!.chosen.assetId,
-        startMs: 0,
-        endMs: shot.endMs - shot.startMs,
-      })
-    }
-    expect(images.generate).toHaveBeenCalledTimes(2)
-    expect(vi.mocked(images.generate).mock.calls[1]![0]).toContain("visual s2")
-    expect(media.still.mock.calls[0]![0].origin).toMatchObject({
-      tier: 5,
-      licence: "generated",
+  it("lays a two-slot scene's picks along its Ken Burns clip", async () => {
+    const sourced = await sourceFootage({
+      project: { id: "p1", brief: { topic: "GTA 6" } } as AiProject,
+      scenes: [scene("s1")],
+      voiceover: {
+        durationMs: 18_000,
+        scenes: [{ sceneId: "s1", startMs: 10_000, endMs: 17_500 }],
+      } as AiVoiceover,
+      sources: [],
+      stills: [photos()],
+      judge,
+      scratch: os.tmpdir(),
+      signal: new AbortController().signal,
+      report: vi.fn(),
     })
-    expect(sourced.byTier).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 7, card: 0 })
+    expect(sourced.shots.map((s) => [s.startMs, s.endMs])).toEqual([
+      [10_000, 14_000],
+      [14_000, 18_000],
+    ])
+    expect(
+      sourced.shots.map((s) => [s.chosen.startMs, s.chosen.endMs])
+    ).toEqual([
+      [0, 4_000],
+      [4_000, 8_000],
+    ])
+    expect(new Set(sourced.shots.map((s) => s.chosen.assetId))).toEqual(
+      new Set(["photo-1"])
+    )
+    expect(media.kenBurns).toHaveBeenCalledWith(
+      expect.objectContaining({ durationMs: 8_000 })
+    )
+    expect(sourced.byTier).toMatchObject({ 5: 2, titleCard: 0 })
   })
 
-  it("makes a title card with the narration when a still fails or there's no generator", async () => {
-    const refused = await run([], {
-      images: generator(async (prompt) => {
-        if (prompt.includes("visual s1"))
-          throw new AppError("VALIDATION", "The image was refused")
-        return Buffer.from("jpg")
-      }),
+  it("clamps a scene's picks to its Ken Burns clip", async () => {
+    media.kenBurns.mockImplementationOnce(async ({ origin }) => ({
+      ...staged("photo-short", origin),
+      durationMs: 5_990,
+    }))
+    const sourced = await run([], { scenes: [scene("s1")], judge })
+    expect(sourced.shots[0]!.chosen).toEqual({
+      assetId: "photo-short",
+      startMs: 0,
+      endMs: 5_990,
     })
-    expect(refused.byTier).toEqual({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 6, card: 1 })
+  })
+
+  it("gives a title card when no still source fills the scene", async () => {
+    const empty = await run([], {
+      judge,
+      stills: [
+        photos(async (s) =>
+          s.id === "s1"
+            ? []
+            : [
+                {
+                  key: "pixabay-photo:2",
+                  previewUrl: "https://cdn.pixabay.com/2_150.jpg",
+                  origin: { ...origin(5), licence: "pixabay" },
+                },
+              ]
+        ),
+      ],
+    })
+    expect(empty.byTier).toMatchObject({ 5: 6, titleCard: 1 })
     expect(media.card).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: "p1", text: "narration s1" })
     )
 
-    const none = await run([], { images: null })
-    expect(none.byTier.card).toBe(7)
+    const none = await run([], { stills: [], judge })
+    expect(none.byTier.titleCard).toBe(7)
     expect(new Set(none.shots.map((shot) => shot.chosen.assetId)).size).toBe(2)
   })
 
@@ -387,9 +458,12 @@ describe("sourceFootage", () => {
     const own = source("own", [match("own:a", "s1")])
     await expect(
       run([own], {
-        images: generator(async () => {
-          throw new AppError("CANCELLED", "Job was cancelled")
-        }),
+        judge,
+        stills: [
+          photos(async () => {
+            throw new AppError("CANCELLED", "Job was cancelled")
+          }),
+        ],
       })
     ).rejects.toMatchObject({ code: "CANCELLED" })
     expect(media.remove).toHaveBeenCalledWith([
@@ -413,13 +487,21 @@ describe("sourceFootage", () => {
           match("pexels:1", "s1", { tier: 4, startMs: 0, endMs: 20_000 }),
         ]),
       ],
-      { report }
+      { report, judge }
     )
     const phases = report.mock.calls.map(([detail]) => detail.phase)
-    expect([...new Set(phases)]).toEqual(["own", "stock", "stills"])
+    expect([...new Set(phases)]).toEqual(["own", "stock", "photos"])
     const progress = report.mock.calls.map(([, value]) => value)
     expect(progress).toEqual([...progress].sort((a, b) => a - b))
     expect(progress[0]).toBe(5)
     expect(progress.at(-1)).toBeLessThanOrEqual(95)
+
+    const cards = vi.fn<(detail: SourcingDetail, progress: number) => void>()
+    await run([], { report: cards })
+    expect(cards.mock.calls).toEqual([
+      [{ kind: "source", phase: "cards", done: 0, total: 2 }, 92],
+      [{ kind: "source", phase: "cards", done: 1, total: 2 }, 93.5],
+      [{ kind: "source", phase: "cards", done: 2, total: 2 }, 95],
+    ])
   })
 })

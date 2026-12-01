@@ -14,8 +14,6 @@ import { completeStep, throwIfAborted } from "../pipeline/steps/common"
 import { assetRepository } from "../projects/repository"
 import { createBudget } from "./budget"
 import { FOOTAGE } from "./config"
-import type { ImageGenerator } from "./images"
-import { imagesSource } from "./images-source"
 import type { ShotJudge } from "./judge"
 import { removeStaged, stageTitleCard, type StagedAsset } from "./media"
 import {
@@ -29,6 +27,8 @@ import {
 import { footageRepository, type NewShot } from "./repository"
 import type { FootageTier, ShotPick } from "./schema"
 import type { FetchedWindow, FootageSource } from "./sources"
+import type { StillSource } from "./still-sources"
+import { fillStills } from "./stills"
 import { pendingSlots } from "./youtube"
 
 export type { SourcingDetail }
@@ -36,20 +36,22 @@ export type { SourcingDetail }
 export type Sourced = {
   assets: StagedAsset[]
   shots: NewShot[]
-  byTier: Record<FootageTier | "card", number>
+  byTier: Record<FootageTier | "card" | "titleCard", number>
   visionCalls: number
 }
 
 const FETCH_ROUNDS = 3
 
 const PROGRESS: Record<
-  Exclude<SourcingDetail["phase"], "saving">,
+  Exclude<SourcingDetail["phase"], "saving" | "stills">,
   [number, number]
 > = {
   own: [5, 30],
   youtube: [30, 60],
   stock: [60, 70],
-  stills: [80, 95],
+  photos: [80, 87],
+  commons: [87, 92],
+  cards: [92, 95],
 }
 const FETCHING: [number, number] = [70, 80]
 export const SAVING_PROGRESS = 95
@@ -68,7 +70,7 @@ export async function sourceFootage(input: {
   scenes: readonly Scene[]
   voiceover: AiVoiceover
   sources: readonly FootageSource[]
-  images: ImageGenerator | null
+  stills: readonly StillSource[]
   judge: ShotJudge | null
   scratch: string
   signal: AbortSignal
@@ -245,69 +247,81 @@ export async function sourceFootage(input: {
       })
     })
 
-    const empty = scenes.filter((scene) =>
-      slots.some((slot, i) => slot.sceneId === scene.id && !picked.has(i))
-    )
-    report(
-      { kind: "source", phase: "stills", done: 0, total: empty.length },
-      PROGRESS.stills[0]
-    )
-    const stills = input.images ? imagesSource(input.images) : null
-    const stillMatches = stills
-      ? (
-          await stills.matches({
-            project,
-            scenes: empty,
-            scratch,
-            signal,
-            judge,
-            vision,
-            onProgress() {},
-          })
-        ).matches
-      : []
-    for (const [done, scene] of empty.entries()) {
+    const empty = scenes.flatMap((scene) => {
       const sceneSlots = slots.flatMap((slot, i) =>
         slot.sceneId === scene.id && !picked.has(i) ? [{ slot, i }] : []
       )
-      const windows = sceneSlots.map(({ slot }) => ({
-        startMs: 0,
-        endMs: slot.endMs - slot.startMs,
-      }))
-      const match = stillMatches.find((still) => still.sceneId === scene.id)
-      const still =
-        stills && match
-          ? await stills.fetch({
-              match,
-              windows,
-              projectId: project.id,
-              scratch,
-              signal,
-            })
-          : null
-      const asset =
-        still?.[0]?.asset ??
-        (await stageTitleCard({
-          projectId: project.id,
-          text: scene.narration,
-          scratch,
-          signal,
-        }))
-      staged.set(asset.id, asset)
-      sceneSlots.forEach(({ i }, n) =>
+      return sceneSlots.length ? [{ scene, sceneSlots }] : []
+    })
+    const stills = await fillStills({
+      scenes: empty.map(({ scene, sceneSlots }) => ({
+        scene,
+        slots: sceneSlots.map(({ slot }) => slot),
+      })),
+      sources: input.stills,
+      judge,
+      projectId: project.id,
+      scratch,
+      signal,
+      onProgress(phase, done, total) {
+        report(
+          { kind: "source", phase, done, total },
+          between(PROGRESS[phase], done, total)
+        )
+      },
+    })
+    for (const asset of stills.values()) staged.set(asset.id, asset)
+
+    for (const { scene, sceneSlots } of empty) {
+      const still = stills.get(scene.id)
+      if (!still) continue
+      const first = sceneSlots[0]!.slot.startMs
+      for (const { slot, i } of sceneSlots) {
+        const pick = {
+          assetId: still.id,
+          startMs: slot.startMs - first,
+          endMs: slot.endMs - first,
+        }
         picked.set(i, {
-          chosen: { assetId: asset.id, ...windows[n]! },
+          chosen: clampPick(pick, still.durationMs) ?? pick,
           alternatives: [],
         })
+      }
+    }
+
+    const carded = empty.filter(({ scene }) => !stills.has(scene.id))
+    if (carded.length) {
+      report(
+        { kind: "source", phase: "cards", done: 0, total: carded.length },
+        PROGRESS.cards[0]
       )
+    }
+    for (const [done, { scene, sceneSlots }] of carded.entries()) {
+      const card = await stageTitleCard({
+        projectId: project.id,
+        text: scene.narration,
+        scratch,
+        signal,
+      })
+      staged.set(card.id, card)
+      for (const { slot, i } of sceneSlots) {
+        picked.set(i, {
+          chosen: {
+            assetId: card.id,
+            startMs: 0,
+            endMs: slot.endMs - slot.startMs,
+          },
+          alternatives: [],
+        })
+      }
       report(
         {
           kind: "source",
-          phase: "stills",
+          phase: "cards",
           done: done + 1,
-          total: empty.length,
+          total: carded.length,
         },
-        between(PROGRESS.stills, done + 1, empty.length)
+        between(PROGRESS.cards, done + 1, carded.length)
       )
     }
     throwIfAborted(signal)
@@ -324,10 +338,24 @@ export async function sourceFootage(input: {
     )
     const unused = [...staged.values()].filter((asset) => !used.has(asset.id))
     await removeStaged(unused)
-    const byTier: Sourced["byTier"] = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, card: 0 }
+    const byTier: Sourced["byTier"] = {
+      1: 0,
+      2: 0,
+      3: 0,
+      4: 0,
+      5: 0,
+      card: 0,
+      titleCard: 0,
+    }
     for (const shot of shots) {
-      const { origin } = staged.get(shot.chosen.assetId)!
-      byTier[origin.licence === "title_card" ? "card" : origin.tier]++
+      const { licence, tier } = staged.get(shot.chosen.assetId)!.origin
+      byTier[
+        licence === "title_card"
+          ? "titleCard"
+          : licence === "designed_card"
+            ? "card"
+            : tier
+      ]++
     }
     return {
       assets: [...staged.values()].filter((asset) => used.has(asset.id)),

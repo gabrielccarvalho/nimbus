@@ -9,6 +9,7 @@ import type { StockLibrary, StockPhoto, StockVideo } from "./stock"
 
 const FAKE_VIDEO_MS = 20_000
 const NO_STOCK = "nostock"
+const NO_PHOTO = "nophoto"
 
 function fakeVideo(n: number): StockVideo {
   return {
@@ -47,7 +48,7 @@ export class FakeStockLibrary implements StockLibrary {
   }
 
   async photos(query: string) {
-    return query.includes(NO_STOCK) ? [1, 2].map(fakePhoto) : []
+    return query.includes(NO_PHOTO) ? [] : [1, 2].map(fakePhoto)
   }
 
   async download(fileUrl: string, file: string) {

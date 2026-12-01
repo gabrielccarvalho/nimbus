@@ -16,15 +16,12 @@ import type { MatchInput } from "./sources"
 import type { StockLibrary } from "./stock"
 import { stockSource } from "./stock-source"
 
-const staged = vi.hoisted(() => ({ footage: vi.fn(), still: vi.fn() }))
-vi.mock("./media", () => ({
-  stageFootage: staged.footage,
-  stageStill: staged.still,
-}))
+const staged = vi.hoisted(() => ({ footage: vi.fn() }))
+vi.mock("./media", () => ({ stageFootage: staged.footage }))
 
 const signal = new AbortController().signal
-const stagedAsset = (id: string, kind: "footage" | "still"): StagedAsset =>
-  ({ id, kind }) as StagedAsset
+const stagedAsset = (id: string): StagedAsset =>
+  ({ id, kind: "footage" }) as StagedAsset
 
 function scene(id: string, searchTerms: string[]): Scene {
   return { id, narration: "n", visual: "v", searchTerms }
@@ -47,9 +44,7 @@ beforeEach(async () => {
   file = path.join(await mkdtemp(path.join(os.tmpdir(), "stock-")), "v.mp4")
   await writeFile(file, "video")
   staged.footage.mockReset()
-  staged.still.mockReset()
-  staged.footage.mockImplementation(async () => stagedAsset("a1", "footage"))
-  staged.still.mockImplementation(async () => stagedAsset("s1", "still"))
+  staged.footage.mockImplementation(async () => stagedAsset("a1"))
 })
 
 describe("stockSource.matches", () => {
@@ -103,19 +98,14 @@ describe("stockSource.matches", () => {
     expect(matches[0]?.kind).toBe("footage")
   })
 
-  it("falls back to photos as still matches when a term has no videos", async () => {
+  it("leaves photos to tier 5", async () => {
     const library = new FakeStockLibrary(file)
+    const photos = vi.spyOn(library, "photos")
     const { matches } = await stockSource(library).matches(
       input([scene("a", ["nostock"])])
     )
-    expect(matches).toHaveLength(2)
-    expect(matches[0]).toMatchObject({
-      tier: 4,
-      kind: "still",
-      score: 0.6,
-      sourceKey: "fake-photo:fake-photo-1",
-      origin: { licence: "pixabay" },
-    })
+    expect(matches).toEqual([])
+    expect(photos).not.toHaveBeenCalled()
   })
 
   it("stops searching on an EXTERNAL and keeps what it found", async () => {
@@ -253,17 +243,6 @@ describe("stockSource.fetch", () => {
     await source.fetch(fetchInput(first, [{ startMs: 0, endMs: 1_000 }]))
     await source.fetch(fetchInput(second, [{ startMs: 0, endMs: 1_000 }]))
     expect(download).toHaveBeenCalledTimes(1)
-  })
-
-  it("stages a photo as a still", async () => {
-    const library = new FakeStockLibrary(file)
-    const { source, matches } = await matched(library, ["nostock"])
-    const [fetched] = (await source.fetch(
-      fetchInput(matches[0]!, [{ startMs: 0, endMs: 4_000 }])
-    ))!
-    expect(staged.still).toHaveBeenCalledTimes(1)
-    expect(staged.footage).not.toHaveBeenCalled()
-    expect(fetched?.asset.kind).toBe("still")
   })
 
   it("returns null past the per-run budget, counting only successful downloads", async () => {

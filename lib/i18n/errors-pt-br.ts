@@ -250,16 +250,7 @@ const pipeline: Record<string, string> = {
   "This file is too large to use": "Este arquivo é grande demais para usar",
   "The download was cancelled": "O download foi cancelado",
   "This file couldn't be downloaded": "Não foi possível baixar este arquivo",
-  "OpenAI didn't answer. Generated stills are skipped for now.":
-    "A OpenAI não respondeu. As imagens geradas ficam de fora por enquanto.",
-  "Image generation was cancelled": "A geração de imagens foi cancelada",
   "Footage judging was cancelled": "A avaliação das imagens foi cancelada",
-  "OpenAI refused the server's key. Generated stills are skipped.":
-    "A OpenAI recusou a chave do servidor. As imagens geradas ficam de fora.",
-  "The image was refused": "A imagem foi recusada",
-  "OpenAI refused the image request": "A OpenAI recusou o pedido de imagem",
-  "OpenAI sent no image": "A OpenAI não enviou nenhuma imagem",
-  "The image generator failed": "O gerador de imagens falhou",
   "Footage can only change once it's found":
     "As imagens só podem mudar depois de encontradas",
   "Shot not found": "Imagem não encontrada",

@@ -243,7 +243,7 @@ describe("PexelsLibrary.videos", () => {
 })
 
 describe("PexelsLibrary.photos", () => {
-  it("searches landscape photos and takes the large2x file", async () => {
+  it("searches landscape photos and takes the large2x file at its size", async () => {
     server.use(
       http.get(photosUrl, ({ request }) => {
         const url = new URL(request.url)
@@ -262,8 +262,8 @@ describe("PexelsLibrary.photos", () => {
         pageUrl: "https://www.pexels.com/photo/9/",
         fileUrl: "https://images.pexels.com/9-large2x.jpg",
         previewUrl: "https://images.pexels.com/9-small.jpg",
-        width: 4000,
-        height: 3000,
+        width: 1733,
+        height: 1300,
         author: "Bo",
         authorUrl: "https://www.pexels.com/@bo",
       },

@@ -29,7 +29,7 @@ Legend: `[x]` done · `[~]` in progress · `[ ]` not started. Resume from the fi
 - ~~B3, no Anthropic credentials~~ Resolved 2026-11-22: `ANTHROPIC_API_KEY` set in `.env.local`.
 - B4, Google OAuth verification and YouTube API audit not started (needed before public launch).
 - B5, no ElevenLabs key: `ELEVENLABS_API_KEY` is unset, so voicing runs on the fake (`VOICE_SYNTH=fake`) and the adapter is tested against MSW only. `pnpm run doctor` warns until it is set. Verify before the first real run: that `pcm_24000` is signed 16-bit little-endian mono, the 401 body for an exhausted quota (`detail.status === "quota_exceeded"`), the stock voice ids (the doctor's `voice` row looks each one up), and the concurrency limit of the ElevenLabs plan.
-- B6, no Pixabay key: `PIXABAY_API_KEY` is unset (and `OPENAI_API_KEY` too), so stock footage and generated stills run on fakes (`STOCK_FOOTAGE=fake`) and the Pixabay, Pexels and OpenAI adapters are tested against MSW (Pixabay's shapes were also checked by hand, below). `pnpm run doctor` warns until the key is set; tier 4 is skipped without it and a run never waits on it. Verified on a real Pixabay key on 2026-12-01: the videos endpoint accepts `min_width` and `safesearch`; `duration` is whole seconds; `X-RateLimit-Limit` is 100 and `X-RateLimit-Reset` is in seconds (60); a bad key answers HTTP 400; video files come from `cdn.pixabay.com` (200 `video/mp4`, no redirect) in `large`, `medium`, `small` and `tiny` renditions with `width`, `height` and `size`; photo `largeImageURL` and `webformatURL` are served directly from `https://pixabay.com/get/…` (200 `image/jpeg`, no redirect). Still to verify: how long `pixabay.com/get/` links stay valid (a search cached for 24 h may hand out links that have expired), how good `lang=en` results are for non-English terms, and whether our database cache satisfies Pixabay's caching rule. Pexels: file hosts `videos.pexels.com` and `images.pexels.com`, `src.small`. OpenAI: the image model id, sizes and moderation error.
+- B6, no Pixabay key: `PIXABAY_API_KEY` is unset, so stock footage and stock photos run on fakes (`STOCK_FOOTAGE=fake`) and the Pixabay and Pexels adapters are tested against MSW (Pixabay's shapes were also checked by hand, below). `pnpm run doctor` warns until the key is set; tier 4 is skipped without it and a run never waits on it. Verified on a real Pixabay key on 2026-12-01: the videos endpoint accepts `min_width` and `safesearch`; `duration` is whole seconds; `X-RateLimit-Limit` is 100 and `X-RateLimit-Reset` is in seconds (60); a bad key answers HTTP 400; video files come from `cdn.pixabay.com` (200 `video/mp4`, no redirect) in `large`, `medium`, `small` and `tiny` renditions with `width`, `height` and `size`; photo `largeImageURL` and `webformatURL` are served directly from `https://pixabay.com/get/…` (200 `image/jpeg`, no redirect). Still to verify: how long `pixabay.com/get/` links stay valid (a search cached for 24 h may hand out links that have expired), how good `lang=en` results are for non-English terms, and whether our database cache satisfies Pixabay's caching rule. Pexels: file hosts `videos.pexels.com` and `images.pexels.com`, `src.small`.
 
 ## Phases
 
@@ -657,12 +657,12 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Composition replaces the compose stub (step 5); until then every Go ends failed and refunded at composing
 - [ ] Swap and trim in the editor's shots lane, and the shot keys (step 5)
 - [ ] Tier 3's workspace allowlist and its settings (step 6)
-- [ ] A first real run: Pixabay, OpenAI stills, Claude vision cost per video (B6)
+- [ ] A first real run: Pixabay, stock photos, Claude vision cost per video (B6)
 - [x] Pixabay as the default stock library, Pexels kept as an option, searches cached 24 h (ADR-0115)
 - [x] Store the plan's sourceKey on footage origins (needed before YouTube tiers rely on the swap share check)
 - [ ] A swap can repeat seconds already used by another shot from the same source
 - [x] Fetch progress names the source being fetched
-- [ ] The stills phase label shows when only title cards are made
+- [x] The stills phase label shows when only title cards are made
 - [ ] The first moments before scene 1 have no shot (compose, step 5)
 - [ ] ja/ko/zh captions and title cards need a CJK font (shared fix, step 5 owns fonts)
 - [x] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds; an empty file or a pick under half its slot is dropped
@@ -674,7 +674,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] The voice skip path doesn't check the job is still running (a late finish after a cancel is a no-op today)
 - [ ] Test the `ai_shots` unique index and cascade, and refuse a `ShotPick` whose end isn't after its start
 - [ ] `shotSlots` should break ties between scenes with the same start
-- [ ] A bad image or a local ffmpeg fault should drop that one still, not the whole stills tier (with the Pixabay and Commons stills)
+- [x] A bad image or a local ffmpeg fault should drop that one still, not the whole stills tier (with the Pixabay and Commons stills)
 - [ ] Source job tests: a pruned round-1 pick, a deterministic `lockRunning` refusal, a non-`AppError` from `matches`
 
 ### Phase 58: AI video footage, part 2 (ADR-0113)
@@ -689,6 +689,16 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] A failed YouTube download still uses one of the 15 download slots
 - [ ] Clamp the listing limit at the downloader port, and narrow the topic seed words
 
+### Phase 59: AI video open footage sources (ADR-0115, ADR-0116)
+
+- [x] Stock downloads pinned to the provider's hosts, with byte caps, and stock picks clamped to the staged file
+- [x] Pixabay as the default stock library (ADR-0115)
+- [x] Photos staged as Ken Burns clips and judged on photo sheets
+- [x] Tier 5 rebuilt: judged stock photos first, one bad image drops only that candidate, OpenAI Images removed (ADR-0116)
+- [ ] Wikimedia Commons images
+- [ ] Cards Claude designs
+- [ ] Credits and cards on the script page, docs and the end-to-end run
+
 ### Phase 50: Link previews (ADR-0091)
 
 - [x] One 1200×630 preview image from `next/og`, Open Graph and Twitter tags in the request's language, crawlers let through the proxy
@@ -696,7 +706,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 
 ### Not verified
 
-- AI video footage: the Pexels and OpenAI adapters, tested against MSW only; the Pixabay adapter's request shapes, checked by hand on a real key (B6) but not yet in a real run, and how long its `pixabay.com/get/` photo links stay valid; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
+- AI video footage: the Pexels adapter, tested against MSW only; the Pixabay adapter's request shapes, checked by hand on a real key (B6) but not yet in a real run, and how long its `pixabay.com/get/` photo links stay valid; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
 - AI video voice: the ElevenLabs adapter, tested against MSW only; how the premade voices sound in Portuguese and the other non-English languages.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.

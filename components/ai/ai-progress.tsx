@@ -48,7 +48,8 @@ function phaseText(detail: Detail, t: Messages) {
   if (detail.kind === "voice") return t.voicing(detail.done, detail.total)
   if (detail.kind === "source") {
     const count = detail.total ? t.count(detail.done, detail.total) : ""
-    return `${t.sourcing[detail.phase]}${count}`
+    const phase = detail.phase === "stills" ? "photos" : detail.phase
+    return `${t.sourcing[phase]}${count}`
   }
   if (detail.phase === "searching")
     return t.searching(detail.done, detail.total)

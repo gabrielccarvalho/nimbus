@@ -124,7 +124,7 @@ test("researches, scripts, voices and sources an AI video", async ({
   await expect(
     page
       .getByRole("region", { name: "Footage" })
-      .getByText(/AI still|Title card/)
+      .getByText(/Image or card|Title card/)
       .first()
   ).toBeVisible()
   await expectNoSeriousA11yViolations(page)

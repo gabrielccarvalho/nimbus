@@ -1,7 +1,7 @@
 import "server-only"
 
 import { randomUUID } from "node:crypto"
-import { rm, writeFile } from "node:fs/promises"
+import { readFile, rm, writeFile } from "node:fs/promises"
 import path from "node:path"
 
 import { newId } from "@/lib/db"
@@ -17,11 +17,11 @@ import { captionFontPath } from "../render/fonts"
 import {
   cutArgs,
   kenBurnsArgs,
-  stillArgs,
   titleCardArgs,
   wrapCardLines,
 } from "./media-args"
 import type { FootageOrigin } from "./schema"
+import { photoSheetArgs } from "./sheets"
 
 export type StagedAsset = {
   id: string
@@ -156,33 +156,6 @@ export function stageFootage({
   })
 }
 
-export function stageStill({
-  projectId,
-  image,
-  origin,
-  scratch,
-  signal,
-}: {
-  projectId: string
-  image: Buffer | string
-  origin: FootageOrigin
-  scratch: string
-  signal: AbortSignal
-}) {
-  const fromInput = (input: string) =>
-    stage({
-      projectId,
-      kind: "still",
-      origin,
-      scratch,
-      signal,
-      args: (output) => stillArgs({ input, output }),
-    })
-  return typeof image === "string"
-    ? fromInput(image)
-    : withScratchFile(scratch, "image", image, fromInput)
-}
-
 export function stageKenBurns({
   projectId,
   image,
@@ -244,6 +217,24 @@ export function stageTitleCard({
           }),
       })
   )
+}
+
+export async function photoSheet({
+  tiles,
+  scratch,
+  signal,
+}: {
+  tiles: readonly (string | null)[]
+  scratch: string
+  signal: AbortSignal
+}): Promise<Buffer> {
+  const output = path.join(scratch, `${randomUUID()}-sheet.jpg`)
+  try {
+    await runFfmpeg(photoSheetArgs({ tiles, output }), { signal })
+    return await readFile(output)
+  } finally {
+    await rm(output, { force: true })
+  }
 }
 
 export async function removeStaged(assets: readonly StagedAsset[]) {

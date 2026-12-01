@@ -4,7 +4,6 @@ import { CAPTION_TOKENS, oklchToRgb } from "../captions/styles"
 import {
   cutArgs,
   kenBurnsArgs,
-  stillArgs,
   textColumns,
   titleCardArgs,
   wrapCardLines,
@@ -58,22 +57,6 @@ describe("cutArgs", () => {
     const cut = { input: "in.mp4", output: "out.mp4" }
     expect(() => cutArgs({ ...cut, startMs: 5_000, endMs: 5_000 })).toThrow()
     expect(() => cutArgs({ ...cut, startMs: 5_000, endMs: 4_000 })).toThrow()
-  })
-})
-
-describe("stillArgs", () => {
-  it("writes one capped jpeg frame", () => {
-    expect(stillArgs({ input: "in.png", output: "out.jpg" })).toEqual([
-      "-i",
-      "in.png",
-      "-vf",
-      "scale='min(1920,iw)':-2",
-      "-frames:v",
-      "1",
-      "-q:v",
-      "3",
-      "out.jpg",
-    ])
   })
 })
 
@@ -175,6 +158,8 @@ describe("kenBurnsArgs", () => {
     expect(args[args.indexOf("-frames:v") + 1]).toBe("225")
     expect(args.slice(0, 2)).toEqual(["-i", "in.jpg"])
     expect(args.slice(-3)).toEqual(["-movflags", "+faststart", "out.mp4"])
+    const longer = kenBurnsArgs({ ...clip, durationMs: 7_510, seed: 1 })
+    expect(longer[longer.indexOf("-frames:v") + 1]).toBe("226")
   })
 
   it("drifts by seed and never goes outside the frame", () => {
@@ -191,5 +176,17 @@ describe("kenBurnsArgs", () => {
     expect(() =>
       kenBurnsArgs({ ...clip, durationMs: 500, seed: 0 })
     ).not.toThrow()
+  })
+
+  it("refuses a seed that isn't a whole number and a length that isn't finite", () => {
+    expect(() =>
+      kenBurnsArgs({ ...clip, durationMs: 1_000, seed: 1.5 })
+    ).toThrow()
+    expect(() =>
+      kenBurnsArgs({ ...clip, durationMs: Number.NaN, seed: 0 })
+    ).toThrow()
+    expect(() =>
+      kenBurnsArgs({ ...clip, durationMs: Infinity, seed: 0 })
+    ).toThrow()
   })
 })

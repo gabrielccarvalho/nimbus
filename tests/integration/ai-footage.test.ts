@@ -797,7 +797,7 @@ describe("sourcing an AI video", () => {
         offline,
         stockSource(new FakeStockLibrary(fixtures.wide)),
       ],
-      images: null,
+      stills: [],
       judge: new FakeShotJudge(),
       scratch: env.scratchDir,
       signal,
@@ -861,7 +861,6 @@ describe("sourcing an AI video", () => {
     const licences = await licenceOf(shots)
     expect(licences).toContain("cc_by")
     expect(licences).toContain("pixabay")
-    expect(licences).toContain("generated")
     for (const shot of shots) {
       const asset = assets.get(shot.chosen.assetId)!
       expect(asset.kind === "footage" || asset.kind === "still").toBe(true)
@@ -873,9 +872,9 @@ describe("sourcing an AI video", () => {
     }
     const footage = [...assets.values()].filter((a) => a.kind === "footage")
     expect(footage[0]).toMatchObject({ mime: "video/mp4" })
-    expect(footage[0]!.audioTracks?.length).toBeGreaterThan(0)
+    expect(footage.some((asset) => asset.audioTracks?.length)).toBe(true)
     for (const asset of footage) {
-      expect(asset.origin?.sourceKey).toMatch(/^(fake:|yt-)/)
+      expect(asset.origin?.sourceKey).toMatch(/^(fake:|fake-photo:|yt-)/)
     }
     expect((await mediaFiles()).sort()).toEqual(
       [...assets.values()]
@@ -886,9 +885,44 @@ describe("sourcing an AI video", () => {
     expect(await aiVideosThisMonth()).toBe(0)
   })
 
-  it("ends in title cards when there is no stock and every still fails", async () => {
+  it("sources a scene with no stock video from a stock photo", async () => {
+    setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
+    const { id: scriptId } = await goAndVoice("nostock lore")
+    await runJobs(db, ["source"])
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    const assets = await assetRepository(db).listForProject(projectId)
+    const photos = shots
+      .map((shot) => assets.find((a) => a.id === shot.chosen.assetId)!)
+      .filter(
+        (asset) =>
+          asset.origin?.tier === 5 && asset.origin.licence !== "title_card"
+      )
+    expect(photos.length).toBeGreaterThan(0)
+    for (const photo of photos) {
+      expect(photo).toMatchObject({
+        kind: "footage",
+        mime: "video/mp4",
+        width: 1920,
+        height: 1080,
+        origin: {
+          tier: 5,
+          licence: "pixabay",
+          sourceUrl: expect.stringMatching(/^https:\/\/pixabay\.com\/photos\//),
+          channel: "Fake author",
+        },
+      })
+    }
+    expect(
+      shots.every(
+        (shot) =>
+          shot.chosen.endMs - shot.chosen.startMs === shot.endMs - shot.startMs
+      )
+    ).toBe(true)
+  })
+
+  it("ends in title cards without a stock library", async () => {
     setEnv({ STOCK_FOOTAGE: "pixabay", PIXABAY_API_KEY: undefined })
-    const { id: scriptId } = await goAndVoice("fail")
+    const { id: scriptId } = await goAndVoice()
     await runJobs(db, ["source"])
     const shots = await footageRepository(db).shotsFor(projectId, scriptId)
     expect(new Set(await licenceOf(shots))).toEqual(new Set(["title_card"]))

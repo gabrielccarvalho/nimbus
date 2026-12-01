@@ -20,6 +20,7 @@ const SEARCH_TIMEOUT_MS = 15_000
 const RATE_LIMIT_WAIT_MS = 1_000
 const MAX_RETRY_AFTER_MS = 10_000
 const MIN_VIDEO_WIDTH = 1280
+const LARGE_IMAGE_SIDE = 1280
 const MAX_QUERY_LENGTH = 100
 const VIDEO_SIZES = ["tiny", "small", "medium", "large"] as const
 const COMMON_PARAMS = {
@@ -116,14 +117,19 @@ function parseVideo(raw: unknown): StockVideo[] {
 function parsePhoto(raw: unknown): StockPhoto[] {
   const parsed = photo.safeParse(raw)
   if (!parsed.success || !onPixabay(parsed.data.largeImageURL)) return []
+  const { imageWidth, imageHeight } = parsed.data
+  const scale = Math.min(
+    1,
+    LARGE_IMAGE_SIDE / Math.max(imageWidth, imageHeight)
+  )
   return [
     {
       id: String(parsed.data.id),
       pageUrl: parsed.data.pageURL,
       fileUrl: parsed.data.largeImageURL,
       previewUrl: parsed.data.previewURL,
-      width: parsed.data.imageWidth,
-      height: parsed.data.imageHeight,
+      width: Math.round(imageWidth * scale),
+      height: Math.round(imageHeight * scale),
       author: parsed.data.user,
       authorUrl: authorUrl(parsed.data),
     },

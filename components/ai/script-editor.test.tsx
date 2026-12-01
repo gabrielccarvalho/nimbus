@@ -436,6 +436,14 @@ describe("ScriptEditor", () => {
       />
     )
     expect(screen.getByText("Saving the footage")).toBeInTheDocument()
+    rerender(
+      <ScriptEditor
+        data={sourcing({ kind: "source", phase: "stills", done: 1, total: 4 })}
+      />
+    )
+    expect(
+      screen.getByText("Searching stock photos · 1 of 4")
+    ).toBeInTheDocument()
   })
 
   it("shows why finding footage failed, with Retry, above the scenes", () => {

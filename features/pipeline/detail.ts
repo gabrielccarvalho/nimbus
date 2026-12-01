@@ -54,7 +54,16 @@ export const stepDetailSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("source"),
-    phase: z.enum(["own", "youtube", "stock", "stills", "saving"]),
+    phase: z.enum([
+      "own",
+      "youtube",
+      "stock",
+      "photos",
+      "commons",
+      "cards",
+      "saving",
+      "stills",
+    ]),
     done: z.number(),
     total: z.number(),
   }),

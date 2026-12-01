@@ -339,7 +339,7 @@ describe("PixabayLibrary.videos", () => {
 })
 
 describe("PixabayLibrary.photos", () => {
-  it("maps a photo hit with its preview and large image", async () => {
+  it("maps a photo hit with its preview and large image at the large image's size", async () => {
     server.use(
       http.get(photosUrl, ({ request }) => {
         expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
@@ -371,8 +371,8 @@ describe("PixabayLibrary.photos", () => {
         fileUrl: "https://pixabay.com/get/ed6a99fd0a76647_1280.jpg",
         previewUrl:
           "https://cdn.pixabay.com/photo/2013/10/15/09/12/flower-195893_150.jpg",
-        width: 4000,
-        height: 2250,
+        width: 1280,
+        height: 720,
         author: "Josch13",
         authorUrl: "https://pixabay.com/users/Josch13-48777/",
       },

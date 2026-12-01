@@ -6,9 +6,9 @@ import { aiRepository } from "../../ai/repository"
 import { aiProjectOrThrow, NARRATION_MISSING_MESSAGE } from "../../ai/service"
 import { getDownloader } from "../../downloads"
 import { FOOTAGE } from "../../footage/config"
-import { getImageGenerator } from "../../footage/images"
 import { getShotJudge } from "../../footage/judge"
 import { ownMediaSource } from "../../footage/own-source"
+import { photosSource } from "../../footage/photos-source"
 import {
   SAVING_PROGRESS,
   saveFootage,
@@ -62,7 +62,7 @@ export const sourceStep: JobHandler = async ({
       ),
       ...(stock ? [stockSource(stock)] : []),
     ],
-    images: getImageGenerator(),
+    stills: [...(stock ? [photosSource(stock)] : [])],
     judge: getShotJudge(),
     scratch,
     signal,
@@ -86,8 +86,18 @@ export const sourceStep: JobHandler = async ({
       youtubePending: sourced.shots.filter((shot) => shot.youtubePending)
         .length,
       stockFiles: sourced.assets.filter((a) => a.origin.tier === 4).length,
-      stills: sourced.assets.filter((a) => a.origin.licence === "generated")
+      photos: sourced.assets.filter(
+        (a) =>
+          a.origin.tier === 5 &&
+          (a.origin.licence === "pixabay" || a.origin.licence === "pexels")
+      ).length,
+      commons: sourced.assets.filter((a) => a.origin.licence === "commons")
         .length,
+      cards: sourced.assets.filter((a) => a.origin.licence === "designed_card")
+        .length,
+      titleCards: sourced.assets.filter(
+        (a) => a.origin.licence === "title_card"
+      ).length,
       visionCalls: sourced.visionCalls,
     },
     "footage sourced"

@@ -67,9 +67,6 @@ const envFields = z.object({
   STOCK_FOOTAGE: z.enum(["pixabay", "pexels", "fake"]).default("pixabay"),
   PIXABAY_API_KEY: z.string().min(1).optional(),
   PEXELS_API_KEY: z.string().min(1).optional(),
-  IMAGE_GENERATOR: z.enum(["openai", "fake"]).default("openai"),
-  OPENAI_API_KEY: z.string().min(1).optional(),
-  OPENAI_IMAGE_MODEL: z.string().min(1).default("gpt-image-2.6-flare"),
   MAX_UPLOAD_BYTES: z.coerce
     .number()
     .int()

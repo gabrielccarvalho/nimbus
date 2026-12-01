@@ -11,7 +11,9 @@ export const footageLicences = [
   "official",
   "pexels",
   "pixabay",
+  "commons",
   "generated",
+  "designed_card",
   "title_card",
 ] as const
 export type FootageLicence = (typeof footageLicences)[number]
@@ -28,6 +30,8 @@ export const footageOriginSchema = z.object({
   // The plan's source key, so a source's share holds across its links' variants.
   sourceKey: z.string().min(1).max(200).optional(),
   prompt: z.string().max(1000).optional(),
+  licenceName: z.string().max(100).optional(),
+  licenceUrl: z.url().optional(),
 })
 export type FootageOrigin = z.infer<typeof footageOriginSchema>
 
