@@ -117,6 +117,46 @@ export function kenBurnsArgs({
   ]
 }
 
+export function heldStillArgs({
+  input,
+  durationMs,
+  output,
+}: {
+  input: string
+  durationMs: number
+  output: string
+}): string[] {
+  if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    throw new Error(`Held still too short: ${durationMs} ms`)
+  }
+  return [
+    "-loop",
+    "1",
+    "-framerate",
+    "30",
+    "-t",
+    seconds(durationMs),
+    "-i",
+    input,
+    "-vf",
+    "scale=1920:1080:force_original_aspect_ratio=increase,crop=1920:1080,setsar=1,format=yuv420p",
+    "-r",
+    "30",
+    "-c:v",
+    "libx264",
+    "-preset",
+    "veryfast",
+    "-tune",
+    "stillimage",
+    "-crf",
+    "20",
+    "-an",
+    "-movflags",
+    "+faststart",
+    output,
+  ]
+}
+
 const WIDE =
   /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}　-〿！-｠]/u
 

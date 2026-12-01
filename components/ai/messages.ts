@@ -1,5 +1,5 @@
 import type { FootageLicence, FootageTier } from "@/features/footage/schema"
-import type { SourcingDetail } from "@/features/pipeline/detail"
+import type { ComposeDetail, SourcingDetail } from "@/features/pipeline/detail"
 import type { AiPipelineStep } from "@/features/pipeline/state-machine"
 import type { VoiceKey } from "@/features/voice/voices"
 import { defineMessages } from "@/lib/i18n/messages"
@@ -67,11 +67,16 @@ export const aiVideo = defineMessages({
         cards: "Designing cards",
         saving: "Saving the footage",
       } satisfies Record<Exclude<SourcingDetail["phase"], "stills">, string>,
+      composing: {
+        stills: "Preparing cards",
+        assembling: "Assembling the video",
+      } satisfies Record<ComposeDetail["phase"], string>,
       count: (done: number, total: number) => ` · ${done} of ${total}`,
       unknownError: "Unknown error",
       retrying: "Retrying",
       cancelled: "Cancelled",
       backToAngles: "Back to the angles",
+      backToScript: "Back to the script",
     },
     research: {
       again: "Research again",
@@ -258,11 +263,16 @@ export const aiVideo = defineMessages({
         cards: "Criando cartelas",
         saving: "Salvando as imagens",
       },
+      composing: {
+        stills: "Preparando cartões",
+        assembling: "Montando o vídeo",
+      },
       count: (done: number, total: number) => ` · ${done} de ${total}`,
       unknownError: "Erro desconhecido",
       retrying: "Tentando de novo",
       cancelled: "Cancelado",
       backToAngles: "Voltar aos ângulos",
+      backToScript: "Voltar ao roteiro",
     },
     research: {
       again: "Pesquisar de novo",

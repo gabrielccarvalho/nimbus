@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest"
 
 import { CLIP_PART_MIN_MS, partsDuration } from "../clips/parts"
-import { fitTimeline, shotTargets, swapPart, type ShotTarget } from "./timeline"
+import {
+  fitTimeline,
+  remapPick,
+  shotTargets,
+  swapPart,
+  type ShotTarget,
+} from "./timeline"
 
 const files = {
   a: 10_000,
@@ -367,5 +373,16 @@ describe("swapPart", () => {
     expect(
       swapPart(parts, 3, { assetId: "b", startMs: 0, endMs: 1_000 }, durationOf)
     ).toEqual(parts)
+  })
+})
+
+describe("remapPick", () => {
+  it("moves a pick of a remapped asset onto the new file, shifted", () => {
+    const map = new Map([["card", { assetId: "held", shiftMs: 2_000 }]])
+    expect(
+      remapPick({ assetId: "card", startMs: 0, endMs: 3_000 }, map)
+    ).toEqual({ assetId: "held", startMs: 2_000, endMs: 5_000 })
+    const other = { assetId: "a", startMs: 1_000, endMs: 2_000 }
+    expect(remapPick(other, map)).toBe(other)
   })
 })

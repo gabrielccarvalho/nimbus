@@ -42,6 +42,17 @@ describe("step details", () => {
     }
   })
 
+  it("reads the compose phase and its count", () => {
+    const detail = { kind: "compose", phase: "stills", done: 2, total: 5 }
+    expect(stepDetailSchema.parse(detail)).toEqual(detail)
+    expect(
+      stepDetailSchema.safeParse({ ...detail, phase: "assembling" }).success
+    ).toBe(true)
+    expect(
+      stepDetailSchema.safeParse({ ...detail, phase: "saving" }).success
+    ).toBe(false)
+  })
+
   it("rejects details from another shape", () => {
     expect(stepDetailSchema.safeParse({ kind: "download" }).success).toBe(false)
   })

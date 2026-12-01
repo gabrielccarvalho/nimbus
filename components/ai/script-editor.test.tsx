@@ -5,13 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import {
   backToAnglesAction,
+  backToScriptAction,
   saveScriptAction,
   startAiVideoAction,
 } from "@/features/ai/actions"
 import type { AiProjectPage } from "@/features/ai/queries"
 import type { Scene } from "@/features/ai/schema"
 import { chooseShotAction } from "@/features/footage/actions"
-import type { SourcingDetail } from "@/features/pipeline/detail"
+import type { ComposeDetail, SourcingDetail } from "@/features/pipeline/detail"
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 
 import { ScriptEditor } from "./script-editor"
@@ -28,6 +29,7 @@ vi.mock("@/components/projects/use-project-events", () => ({
 }))
 vi.mock("@/features/ai/actions", () => ({
   backToAnglesAction: vi.fn(),
+  backToScriptAction: vi.fn(),
   saveScriptAction: vi.fn(),
   setVoiceAction: vi.fn(),
   startAiVideoAction: vi.fn(),
@@ -43,6 +45,7 @@ vi.mock("@/features/projects/actions", () => ({
 const save = vi.mocked(saveScriptAction)
 const start = vi.mocked(startAiVideoAction)
 const back = vi.mocked(backToAnglesAction)
+const backToScript = vi.mocked(backToScriptAction)
 
 const words = (n: number, word: string) => Array(n).fill(word).join(" ")
 
@@ -446,6 +449,75 @@ describe("ScriptEditor", () => {
     expect(
       screen.getByText("Searching stock photos · 1 of 4")
     ).toBeInTheDocument()
+  })
+
+  it("says what composing is doing", () => {
+    const composing = (detail: ComposeDetail) =>
+      page("composing", {
+        jobs: [
+          {
+            id: "j1",
+            type: "compose",
+            status: "running",
+            progress: 40,
+            attempts: 1,
+            error: null,
+            clipId: null,
+            startedAt: new Date().toISOString(),
+            finishedAt: null,
+            detail,
+          },
+        ],
+      })
+    const { rerender } = render(
+      <ScriptEditor
+        data={composing({
+          kind: "compose",
+          phase: "stills",
+          done: 2,
+          total: 5,
+        })}
+      />
+    )
+    expect(screen.getByText("Preparing cards · 2 of 5")).toBeInTheDocument()
+    rerender(
+      <ScriptEditor
+        data={composing({
+          kind: "compose",
+          phase: "assembling",
+          done: 0,
+          total: 0,
+        })}
+      />
+    )
+    expect(screen.queryByText(/Preparing cards/)).toBeNull()
+    expect(
+      screen.getByRole("list", { name: "Research progress" }).textContent
+    ).toContain("Assembling the video")
+  })
+
+  it("goes back to the script after composing fails", async () => {
+    backToScript.mockResolvedValue({ ok: true, value: undefined })
+    const { rerender } = render(
+      <ScriptEditor
+        data={page("failed", {
+          failedStep: "composing",
+          error:
+            "No footage was found for this script. Go again from the script.",
+        })}
+      />
+    )
+    await user.click(screen.getByRole("button", { name: "Back to the script" }))
+    expect(backToScript).toHaveBeenCalledWith("p1")
+    expect(refresh).toHaveBeenCalled()
+    rerender(
+      <ScriptEditor
+        data={page("failed", { failedStep: "sourcing", error: "Down" })}
+      />
+    )
+    expect(
+      screen.queryByRole("button", { name: "Back to the script" })
+    ).toBeNull()
   })
 
   it("shows why finding footage failed, with Retry, above the scenes", () => {

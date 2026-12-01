@@ -59,11 +59,8 @@ test("researches, scripts, voices and sources an AI video", async ({
   await page.getByRole("button", { name: /^Go/ }).click()
 
   await expect(
-    page.locator("main").getByText("Assembling the video failed")
+    page.locator("main").getByText("Ready", { exact: true })
   ).toBeVisible({ timeout: 120_000 })
-  await expect(
-    page.getByText(/Assembling the video isn't built yet/)
-  ).toBeVisible()
   await page.reload()
   await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT)
   await expect(voice).toBeDisabled()
@@ -99,23 +96,6 @@ test("researches, scripts, voices and sources an AI video", async ({
   const shotMedia = chosen.locator("video, img")
   const before = (await shotMedia.getAttribute("src"))!
   expect((await page.request.get(before.split("#")[0]!)).ok()).toBe(true)
-  const swapped = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      response.request().headers()["next-action"] !== undefined
-  )
-  await footage.getByRole("button", { name: "Use this" }).first().click()
-  expect((await swapped).ok()).toBe(true)
-  await expect(shotMedia).not.toHaveAttribute("src", before)
-  const after = await shotMedia.getAttribute("src")
-  await page.reload()
-  await expect(
-    page
-      .getByRole("region", { name: "Footage" })
-      .locator("[data-slot=shot-chosen]")
-      .first()
-      .locator("video, img")
-  ).toHaveAttribute("src", after!)
   const scenes = page
     .getByRole("list", { name: "Scenes" })
     .getByRole("listitem")
@@ -142,5 +122,5 @@ test("researches, scripts, voices and sources an AI video", async ({
   ).toBeVisible()
   await expectNoSeriousA11yViolations(page)
   await page.goto("/settings/workspace/plan")
-  await expect(page.getByText("1 of 1 left this month")).toBeVisible()
+  await expect(page.getByText("0 of 1 left this month")).toBeVisible()
 })

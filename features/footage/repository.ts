@@ -15,6 +15,7 @@ import type { Asset } from "../projects/repository"
 import type { ProjectStatus } from "../projects/schema"
 import type { Segment } from "../transcription/schema"
 import type { ShotPick } from "./schema"
+import { remapPick, type PickRemap } from "./timeline"
 
 export type AiShot = typeof aiShots.$inferSelect
 
@@ -84,6 +85,31 @@ export function footageRepository(db: Db) {
         .update(aiShots)
         .set({ chosen, alternatives, editedAt: now(), updatedAt: now() })
         .where(eq(aiShots.id, shotId))
+    },
+
+    async remapPicks(
+      projectId: string,
+      scriptId: string,
+      map: PickRemap
+    ): Promise<void> {
+      const uses = (pick: ShotPick) => map.has(pick.assetId)
+      const shots = await db
+        .select()
+        .from(aiShots)
+        .where(
+          and(eq(aiShots.projectId, projectId), eq(aiShots.scriptId, scriptId))
+        )
+      for (const shot of shots) {
+        if (!uses(shot.chosen) && !shot.alternatives.some(uses)) continue
+        await db
+          .update(aiShots)
+          .set({
+            chosen: remapPick(shot.chosen, map),
+            alternatives: shot.alternatives.map((pick) => remapPick(pick, map)),
+            updatedAt: now(),
+          })
+          .where(eq(aiShots.id, shot.id))
+      }
     },
 
     async ownRecordings(

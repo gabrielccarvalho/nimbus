@@ -116,6 +116,10 @@ export function clipRepository(db: Db) {
       return fromRow(updated)
     },
 
+    async deleteForProject(projectId: string) {
+      await db.delete(clips).where(eq(clips.projectId, projectId))
+    },
+
     async setStatus(ids: string[], status: ClipStatus) {
       if (ids.length === 0) return
       await db

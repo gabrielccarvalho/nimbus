@@ -11,6 +11,22 @@ type Shot = { id: string; startMs: number; endMs: number; chosen: ShotPick }
 
 type FittedPart = ClipPart & { shotId: string; assetId: string }
 
+export type PickRemap = ReadonlyMap<
+  string,
+  { assetId: string; shiftMs: number }
+>
+
+export function remapPick(pick: ShotPick, map: PickRemap): ShotPick {
+  const to = map.get(pick.assetId)
+  return to
+    ? {
+        assetId: to.assetId,
+        startMs: pick.startMs + to.shiftMs,
+        endMs: pick.endMs + to.shiftMs,
+      }
+    : pick
+}
+
 const length = (part: ClipPart) => part.endMs - part.startMs
 
 // The first shot also covers the lead-in before it, and the last one runs to

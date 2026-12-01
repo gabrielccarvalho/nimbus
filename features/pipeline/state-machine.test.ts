@@ -15,6 +15,7 @@ import {
   RERUN_FROM,
   assertTransition,
   backToAnglesAllowed,
+  backToScriptAllowed,
   cancelTarget,
   canTransition,
   isRunning,
@@ -74,6 +75,7 @@ const aiForward: Array<[ProjectStatus, ProjectStatus]> = [
   ["done", "rendering"],
   ["done", "ready_for_review"],
   ["failed", "awaiting_angle"],
+  ["failed", "awaiting_script"],
 ]
 
 const legal: Record<ProjectKind, Array<[ProjectStatus, ProjectStatus]>> = {
@@ -193,6 +195,7 @@ describe("pipeline state machine", () => {
     expect(canTransition("failed", "researching", "stream")).toBe(false)
     expect(allowedTransitions("failed", "ai")).toEqual([
       "awaiting_angle",
+      "awaiting_script",
       "researching",
     ])
     expect(allowedTransitions("cancelled", "ai")).toEqual(["researching"])
@@ -227,6 +230,14 @@ describe("pipeline state machine", () => {
     expect(backToAnglesAllowed("awaiting_angle", { hasAngles: true })).toBe(
       false
     )
+  })
+
+  it("goes back to the script only from a failed compose", () => {
+    expect(backToScriptAllowed("failed", "composing")).toBe(true)
+    expect(backToScriptAllowed("failed", "sourcing")).toBe(false)
+    expect(backToScriptAllowed("failed", "voicing")).toBe(false)
+    expect(backToScriptAllowed("cancelled", "composing")).toBe(false)
+    expect(backToScriptAllowed("composing", null)).toBe(false)
   })
 
   describe("retry", () => {

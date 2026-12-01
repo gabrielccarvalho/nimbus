@@ -13,6 +13,7 @@ import { jobQueue } from "../jobs/queue"
 import {
   assertTransition,
   backToAnglesAllowed,
+  backToScriptAllowed,
   isRunning,
 } from "../pipeline/state-machine"
 import { projectRepository, type Project } from "../projects/repository"
@@ -165,6 +166,22 @@ export async function backToAngles(db: Db, projectId: string) {
       )
     }
     await projects.transition(projectId, "awaiting_angle")
+  })
+}
+
+export async function backToScript(db: Db, projectId: string) {
+  await aiProjectOrThrow(db, projectId)
+  await withTransaction(db, async (tx) => {
+    const projects = projectRepository(tx)
+    const { status, failedStep } = await projects.lock(projectId)
+    if (!backToScriptAllowed(status, failedStep)) {
+      throw new AppError(
+        "INVALID_TRANSITION",
+        `Can't move a project from ${status} to awaiting_script`,
+        { details: { from: status, to: "awaiting_script" } }
+      )
+    }
+    await projects.transition(projectId, "awaiting_script")
   })
 }
 

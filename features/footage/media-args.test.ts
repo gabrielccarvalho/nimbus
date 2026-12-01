@@ -7,6 +7,7 @@ import {
   cardTexts,
   cardTextWidth,
   cutArgs,
+  heldStillArgs,
   kenBurnsArgs,
   textColumns,
   titleCardArgs,
@@ -392,5 +393,34 @@ describe("kenBurnsArgs", () => {
     expect(() =>
       kenBurnsArgs({ ...clip, durationMs: Infinity, seed: 0 })
     ).toThrow()
+  })
+})
+
+describe("heldStillArgs", () => {
+  it("holds a still as a 1080p 30 fps video", () => {
+    const args = heldStillArgs({
+      input: "/s/card.jpg",
+      durationMs: 9_000,
+      output: "/s/out.mp4",
+    })
+    expect(args.slice(0, 7)).toEqual([
+      "-loop",
+      "1",
+      "-framerate",
+      "30",
+      "-t",
+      "9.000",
+      "-i",
+    ])
+    expect(args.join(" ")).toContain("crop=1920:1080")
+    expect(args.join(" ")).toContain("-tune stillimage")
+    expect(args).toContain("-an")
+    expect(args.at(-1)).toBe("/s/out.mp4")
+  })
+
+  it("refuses a length that isn't positive", () => {
+    const still = { input: "a.jpg", output: "b.mp4" }
+    expect(() => heldStillArgs({ ...still, durationMs: 0 })).toThrow()
+    expect(() => heldStillArgs({ ...still, durationMs: Number.NaN })).toThrow()
   })
 })

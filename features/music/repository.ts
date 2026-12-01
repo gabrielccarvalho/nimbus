@@ -1,6 +1,6 @@
 import "server-only"
 
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, gte, sql } from "drizzle-orm"
 
 import { now, type Db } from "@/lib/db"
 import { clips, musicTracks, projects } from "@/lib/db/schema"
@@ -37,6 +37,25 @@ export function musicRepository(db: Db) {
         .from(musicTracks)
         .where(eq(musicTracks.workspaceId, workspaceId))
         .orderBy(desc(musicTracks.createdAt), desc(musicTracks.id))
+    },
+
+    async latestReady(
+      workspaceId: string,
+      minDurationMs: number
+    ): Promise<MusicTrack | undefined> {
+      const [row] = await db
+        .select()
+        .from(musicTracks)
+        .where(
+          and(
+            eq(musicTracks.workspaceId, workspaceId),
+            eq(musicTracks.status, "ready"),
+            gte(musicTracks.durationMs, minDurationMs)
+          )
+        )
+        .orderBy(desc(musicTracks.createdAt), desc(musicTracks.id))
+        .limit(1)
+      return row
     },
 
     async lock(

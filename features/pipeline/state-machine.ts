@@ -33,7 +33,7 @@ const forward: Record<ProjectStatus, readonly ProjectStatus[]> = {
   ready_for_review: ["rendering"],
   rendering: ["done", "ready_for_review"],
   done: ["rendering", "ready_for_review"],
-  failed: ["awaiting_angle"],
+  failed: ["awaiting_angle", "awaiting_script"],
   cancelled: [],
   researching: ["awaiting_angle"],
   awaiting_angle: ["scripting", "researching"],
@@ -154,6 +154,13 @@ export function backToAnglesAllowed(
   { hasAngles }: { hasAngles: boolean }
 ) {
   return status === "awaiting_script" || (status === "failed" && hasAngles)
+}
+
+export function backToScriptAllowed(
+  status: ProjectStatus,
+  failedStep: ProjectStatus | null
+) {
+  return status === "failed" && failedStep === "composing"
 }
 
 export function retryTarget(

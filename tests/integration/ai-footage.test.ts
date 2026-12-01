@@ -15,6 +15,8 @@ import {
   saveScript,
   startAiVideo,
 } from "@/features/ai/service"
+import { partsDuration } from "@/features/clips/parts"
+import { clipRepository } from "@/features/clips/repository"
 import { getDownloader } from "@/features/downloads"
 import { FakeDownloader } from "@/features/downloads/fake"
 import { createBudget } from "@/features/footage/budget"
@@ -171,15 +173,14 @@ const shot = (sceneId: string, slot: number) => ({
 })
 
 describe("AI video composing", () => {
-  it("fails composing at once and gives the AI video back", async () => {
+  it("fails composing without footage and gives the AI video back", async () => {
     const script = await goAndHoldAt("composing")
     await jobQueue(db).enqueue({ type: "compose", projectId })
     await runJobs(db, ["compose"])
     expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
       status: "failed",
       failedStep: "composing",
-      error:
-        "Assembling the video isn't built yet. Your footage is saved and this AI video wasn't counted.",
+      error: "No footage was found for this script. Go again from the script.",
     })
     expect(await aiVideosThisMonth()).toBe(0)
     await expect(
@@ -839,14 +840,11 @@ describe("sourcing an AI video", () => {
     expect(await db.select().from(relayTasks)).toEqual([])
   })
 
-  it("fills every slot from YouTube, stock and stills, then holds at composing", async () => {
+  it("fills every slot from YouTube, stock and stills, then composes the draft", async () => {
     setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
     const { id: scriptId } = await goAndVoice()
     await runJobs(db, ["source", "compose"])
-    expect(await projectRepository(db).getOrThrow(projectId)).toMatchObject({
-      status: "failed",
-      failedStep: "composing",
-    })
+    expect(await status()).toBe("ready_for_review")
     const voiced = (await aiRepository(db).voiceoverFor(projectId, scriptId))!
     const shots = await footageRepository(db).shotsFor(projectId, scriptId)
     expect(shots).toHaveLength(
@@ -862,8 +860,7 @@ describe("sourcing an AI video", () => {
     expect(licences).toContain("cc_by")
     expect(licences).toContain("pixabay")
     for (const shot of shots) {
-      const asset = assets.get(shot.chosen.assetId)!
-      expect(asset.kind === "footage" || asset.kind === "still").toBe(true)
+      expect(assets.get(shot.chosen.assetId)!.kind).toBe("footage")
       expect(shot.chosen.endMs - shot.chosen.startMs).toBe(
         shot.endMs - shot.startMs
       )
@@ -873,7 +870,8 @@ describe("sourcing an AI video", () => {
     const footage = [...assets.values()].filter((a) => a.kind === "footage")
     expect(footage[0]).toMatchObject({ mime: "video/mp4" })
     expect(footage.some((asset) => asset.audioTracks?.length)).toBe(true)
-    for (const asset of footage) {
+    const cards = new Set(["designed_card", "title_card"])
+    for (const asset of footage.filter((a) => !cards.has(a.origin!.licence))) {
       expect(asset.origin?.sourceKey).toMatch(
         /^(fake:|fake-photo:|commons:|yt-)/
       )
@@ -884,7 +882,12 @@ describe("sourcing an AI video", () => {
         .map((a) => a.storageKey)
         .sort()
     )
-    expect(await aiVideosThisMonth()).toBe(0)
+    const [clip] = await clipRepository(db).listForProject(projectId)
+    expect(clip).toMatchObject({ format: "horizontal", status: "candidate" })
+    expect(partsDuration(clip!.parts!)).toBeGreaterThanOrEqual(
+      voiced.durationMs
+    )
+    expect(await aiVideosThisMonth()).toBe(1)
   })
 
   it("sources a scene with no stock video from a stock photo", async () => {
@@ -1090,7 +1093,8 @@ describe("sourcing an AI video", () => {
   async function sourcedToComposingFailure() {
     setEnv({ FAKE_DOWNLOAD_FILE: fixtures.wide })
     const script = await goAndVoice()
-    await runJobs(db, ["source", "compose"])
+    await runJobs(db, ["source"])
+    await projectRepository(db).markFailed(projectId, "Down", "composing")
     return script.id
   }
 

@@ -312,9 +312,10 @@ describe("AI video voice", () => {
 
   it("replaces the narration when a new script is voiced", async () => {
     const { id: firstId } = await go()
-    await runJobs(db, ["voice", "source", "compose"])
+    await runJobs(db, ["voice"])
     const first = (await aiRepository(db).voiceoverFor(projectId, firstId))!
     const firstKey = (await assetRepository(db).get(first.assetId))!.storageKey
+    await cancelProject(db, projectId)
     await backToAngles(db, projectId)
     const { id: secondId } = await go()
     await runJobs(db, ["voice"])

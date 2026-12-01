@@ -17,8 +17,9 @@ import {
   PipelineStepper,
 } from "@/components/projects/pipeline-stepper"
 import { Button } from "@/components/ui/button"
-import { backToAnglesAction } from "@/features/ai/actions"
+import { backToAnglesAction, backToScriptAction } from "@/features/ai/actions"
 import type {
+  ComposeDetail,
   ResearchDetail,
   SourcingDetail,
   VoiceDetail,
@@ -26,6 +27,7 @@ import type {
 import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import {
   AI_PIPELINE_STEPS,
+  backToScriptAllowed,
   isRunning,
   stepStates,
   type AiPipelineStep,
@@ -42,15 +44,19 @@ import { aiVideo } from "./messages"
 
 type Messages = (typeof aiVideo)["en-US"]["progress"]
 
-type Detail = ResearchDetail | VoiceDetail | SourcingDetail
+type Detail = ResearchDetail | VoiceDetail | SourcingDetail | ComposeDetail
 
 function phaseText(detail: Detail, t: Messages) {
   if (detail.kind === "voice") return t.voicing(detail.done, detail.total)
+  const count =
+    detail.kind !== "research" && detail.total
+      ? t.count(detail.done, detail.total)
+      : ""
   if (detail.kind === "source") {
-    const count = detail.total ? t.count(detail.done, detail.total) : ""
     const phase = detail.phase === "stills" ? "photos" : detail.phase
     return `${t.sourcing[phase]}${count}`
   }
+  if (detail.kind === "compose") return `${t.composing[detail.phase]}${count}`
   if (detail.phase === "searching")
     return t.searching(detail.done, detail.total)
   return t[detail.phase]
@@ -77,7 +83,8 @@ export function AiProgress({
       (detail): detail is Detail =>
         detail?.kind === "research" ||
         detail?.kind === "voice" ||
-        detail?.kind === "source"
+        detail?.kind === "source" ||
+        detail?.kind === "compose"
     )
 
   const cancel = () =>
@@ -100,6 +107,15 @@ export function AiProgress({
         return
       }
       router.push(`/ai/${snapshot.id}/research`)
+    })
+  const backToScript = () =>
+    startTransition(async () => {
+      const result = await backToScriptAction(snapshot.id)
+      if (!result.ok) {
+        toast.error(result.error.message)
+        return
+      }
+      router.refresh()
     })
 
   return (
@@ -148,6 +164,18 @@ export function AiProgress({
                 {t.backToAngles}
               </Button>
             )}
+            {state === "failed" &&
+              backToScriptAllowed(snapshot.status, snapshot.failedStep) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={pending}
+                  onClick={backToScript}
+                >
+                  <ArrowArcLeftIcon data-icon="inline-start" aria-hidden />
+                  {t.backToScript}
+                </Button>
+              )}
             {state === "failed" && (
               <Button size="sm" disabled={pending} onClick={retry}>
                 <ArrowClockwiseIcon data-icon="inline-start" aria-hidden />

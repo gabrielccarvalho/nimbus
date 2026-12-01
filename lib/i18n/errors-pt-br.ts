@@ -110,8 +110,8 @@ const projects: Record<string, string> = {
   "This video is back at the angles. Pick one to write a script.":
     "Este vídeo voltou para os ângulos. Escolha um para escrever um roteiro.",
   "This script can't change now": "Este roteiro não pode mudar agora",
-  "Assembling the video isn't built yet. Your footage is saved and this AI video wasn't counted.":
-    "A montagem do vídeo ainda não está pronta. Suas imagens estão salvas e este vídeo com IA não foi contado.",
+  "No footage was found for this script. Go again from the script.":
+    "Nenhuma imagem foi encontrada para este roteiro. Gere o vídeo de novo a partir do roteiro.",
 }
 
 const downloads: Record<string, string> = {

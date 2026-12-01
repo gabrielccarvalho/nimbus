@@ -9,6 +9,7 @@ import { parseId as parseAnyId, runAction as run } from "@/lib/server-action"
 import { forProject, requireActor } from "../accounts/session"
 import {
   backToAngles,
+  backToScript,
   chooseAngle,
   createAiProject,
   researchAgain,
@@ -68,6 +69,15 @@ export async function backToAnglesAction(projectId: unknown) {
   return run(
     "backToAngles",
     forProject(id, () => backToAngles(getDb(), id)),
+    [`/ai/${id}`]
+  )
+}
+
+export async function backToScriptAction(projectId: unknown) {
+  const id = parseId(projectId)
+  return run(
+    "backToScript",
+    forProject(id, () => backToScript(getDb(), id)),
     [`/ai/${id}`]
   )
 }

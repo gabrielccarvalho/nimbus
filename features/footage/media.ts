@@ -19,6 +19,7 @@ import {
   cardArgs,
   cardTexts,
   cutArgs,
+  heldStillArgs,
   kenBurnsArgs,
   titleCardArgs,
   wrapCardLines,
@@ -189,6 +190,31 @@ export function stageKenBurns({
   return typeof image === "string"
     ? fromInput(image)
     : withScratchFile(scratch, "photo", image, fromInput)
+}
+
+export function stageHeldStill({
+  projectId,
+  image,
+  durationMs,
+  origin,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  image: string
+  durationMs: number
+  origin: FootageOrigin
+  scratch: string
+  signal: AbortSignal
+}) {
+  return stage({
+    projectId,
+    kind: "footage",
+    origin,
+    scratch,
+    signal,
+    args: (output) => heldStillArgs({ input: image, durationMs, output }),
+  })
 }
 
 export function stageTitleCard({
