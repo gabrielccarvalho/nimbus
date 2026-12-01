@@ -7,6 +7,7 @@ import { AppError } from "@/lib/errors"
 import { parseId as parseAnyId, runAction as run } from "@/lib/server-action"
 
 import { forProject, requireActor } from "../accounts/session"
+import { cancelDraftEdit } from "./draft-lock"
 import {
   backToAngles,
   backToScript,
@@ -41,6 +42,15 @@ export async function createAiProjectAction(input: unknown) {
       })
     },
     ["/"]
+  )
+}
+
+export async function cancelDraftEditAction(projectId: unknown) {
+  const id = parseId(projectId)
+  return run(
+    "cancelDraftEdit",
+    forProject(id, () => cancelDraftEdit(getDb(), id)),
+    [`/projects/${id}/clips`]
   )
 }
 

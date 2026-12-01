@@ -16,7 +16,11 @@ import { newId, now, withTransaction, type Db } from "@/lib/db"
 import { jobs } from "@/lib/db/schema"
 
 import { relayRepository } from "../relay/repository"
-import { SINGLE_ATTEMPT_JOB_TYPES, type JobType } from "./schema"
+import {
+  RELAY_JOB_TYPES,
+  SINGLE_ATTEMPT_JOB_TYPES,
+  type JobType,
+} from "./schema"
 
 export type Job = typeof jobs.$inferSelect
 
@@ -299,12 +303,7 @@ export function jobQueue(db: Db) {
             )
           )
           .returning()
-        if (
-          updated.length &&
-          (job.type === "download" ||
-            job.type === "research" ||
-            job.type === "source")
-        ) {
+        if (updated.length && RELAY_JOB_TYPES.has(job.type)) {
           await relayRepository(db).deleteForJob(job.id)
         }
         if (exhausted) failed.push(...updated)

@@ -76,7 +76,7 @@ export async function updateClipAction(
         )
       }
       const saved = await updateClip(getDb(), project, clip, parsed.data)
-      return { effects: saved.effects }
+      return { effects: saved.effects, version: saved.version }
     }),
     [`/projects/${project}`]
   )

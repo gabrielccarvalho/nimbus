@@ -13,6 +13,7 @@ import { ownMediaSource } from "../../footage/own-source"
 import { photosSource } from "../../footage/photos-source"
 import { saveRefound } from "../../footage/refind"
 import { footageRepository } from "../../footage/repository"
+import { footageSource } from "../../footage/service"
 import { SAVING_PROGRESS, sourceFootage } from "../../footage/sourcing"
 import { getCommonsLibrary } from "../../footage/still-sources"
 import { getStockLibrary } from "../../footage/stock"
@@ -64,7 +65,7 @@ export const refindStep: JobHandler = async ({
     request.mode === "search"
       ? targets.flatMap((shot) =>
           [shot.chosen, ...shot.alternatives].flatMap(
-            (pick) => assets.get(pick.assetId)?.origin?.sourceKey ?? []
+            (pick) => footageSource(assets.get(pick.assetId)) ?? []
           )
         )
       : []
@@ -121,15 +122,26 @@ export const refindStep: JobHandler = async ({
   }
   reportProgress(SAVING_PROGRESS)
   reportDetail({ kind: "source", phase: "saving", done: 0, total: 0 })
-  await saveRefound(db, {
+  const changed = await saveRefound(db, {
     jobId: job.id,
     projectId: project.id,
     request,
     targets,
     sourced,
   })
+  if (!changed) {
+    reportDetail({
+      kind: "refind",
+      outcome: "no_matches",
+    } satisfies RefindDetail)
+  }
   logger.info(
-    { mode: request.mode, shots: targets.length, found: sourced.shots.length },
+    {
+      mode: request.mode,
+      shots: targets.length,
+      found: sourced.shots.length,
+      changed,
+    },
     "footage found again"
   )
 }

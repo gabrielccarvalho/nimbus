@@ -1,5 +1,7 @@
 import "server-only"
 
+import { isDeepStrictEqual } from "node:util"
+
 import { withTransaction, type Db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logger"
@@ -101,7 +103,7 @@ export async function saveRefound(
     targets: readonly AiShot[]
     sourced: Sourced
   }
-): Promise<void> {
+): Promise<boolean> {
   const staged = new Map(sourced.assets.map((asset) => [asset.id, asset]))
   const kept = new Set<string>()
   const found = (shot: AiShot) =>
@@ -109,6 +111,7 @@ export async function saveRefound(
       (each) => each.sceneId === shot.sceneId && each.slot === shot.slot
     )
 
+  let changed = false
   let replaced: string[]
   try {
     replaced = await withTransaction(db, async (tx) => {
@@ -124,25 +127,33 @@ export async function saveRefound(
       )
       for (const asset of staged.values()) existing.set(asset.id, asset)
       const footage = footageRepository(tx)
+      const clips = clipRepository(tx)
+      const draft = (await clips.listForProject(projectId)).find(
+        (clip) => clip.format === "horizontal"
+      )
+      // Shot edits save under the clip's lock, so the shots read after it are current.
+      const clip = draft && (await clips.lock(draft.id))
 
       if (request.mode === "search") {
-        const shot = targets[0]!
-        const next = found(shot)
-        if (next) {
+        const shot = await footage.getShot(projectId, request.shotId)
+        const next = shot && found(shot)
+        if (shot && next) {
           const alternatives = withoutRepeats(
             [next.chosen, ...next.alternatives].filter(
               (pick) => pick.assetId !== shot.chosen.assetId
             )
           ).slice(0, FOOTAGE.alternatives + 1)
           for (const pick of alternatives) kept.add(pick.assetId)
-          await footage.refound(shot.id, { alternatives })
+          changed =
+            alternatives.length > 0 &&
+            !isDeepStrictEqual(alternatives, shot.alternatives)
+          if (changed) await footage.refound(shot.id, { alternatives })
         }
       } else {
-        const clips = clipRepository(tx)
-        const draft = (await clips.listForProject(projectId)).find(
-          (clip) => clip.format === "horizontal"
+        const sourcedIds = new Set(targets.map((shot) => shot.id))
+        const waiting = (await footage.waitingForYouTube(projectId)).filter(
+          (shot) => sourcedIds.has(shot.id)
         )
-        const clip = draft && (await clips.lock(draft.id))
         const before = clip ? [...clipParts(clip)] : []
         let parts: ClipPart[] = before
         const totalMs = Math.max(
@@ -152,7 +163,7 @@ export async function saveRefound(
         )
         const durationOf = (assetId: string) =>
           existing.get(assetId)?.durationMs ?? 0
-        for (const shot of targets) {
+        for (const shot of waiting) {
           const pick = found(shot)?.chosen
           const next =
             pick &&
@@ -172,6 +183,7 @@ export async function saveRefound(
             continue
           }
           parts = next
+          changed = true
           kept.add(pick.assetId)
           await footage.refound(shot.id, {
             chosen: pick,
@@ -183,6 +195,7 @@ export async function saveRefound(
           await clips.update(clip.id, {
             ...storedParts(parts),
             status: clip.status === "rendered" ? "approved" : clip.status,
+            version: clip.version + 1,
           })
         }
       }
@@ -225,4 +238,5 @@ export async function saveRefound(
       )
     )
   )
+  return changed
 }

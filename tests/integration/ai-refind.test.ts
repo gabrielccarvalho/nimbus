@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { accountRepository } from "@/features/accounts/repository"
+import { cancelDraftEditAction } from "@/features/ai/actions"
 import { chargeAiVideo } from "@/features/ai/metering"
 import { aiRepository } from "@/features/ai/repository"
 import type { Scene } from "@/features/ai/schema"
@@ -14,6 +15,8 @@ import {
   searchShotAgainAction,
 } from "@/features/footage/actions"
 import { FOOTAGE } from "@/features/footage/config"
+import { FakeCommons } from "@/features/footage/fake-commons"
+import { FakeStockLibrary } from "@/features/footage/fake-stock"
 import { stageFootage } from "@/features/footage/media"
 import { requestRefind } from "@/features/footage/refind"
 import { footageRepository } from "@/features/footage/repository"
@@ -25,11 +28,12 @@ import {
 } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
 import { startClipRenders } from "@/features/render/service"
+import { relayRepository } from "@/features/relay/repository"
 import { relayUnavailable } from "@/features/relay/session"
 import { buildSegments } from "@/features/transcription/normalize"
 import { transcriptRepository } from "@/features/transcription/repository"
 import type { Db } from "@/lib/db"
-import { projects, user } from "@/lib/db/schema"
+import { projects, relayTasks, user } from "@/lib/db/schema"
 import { getStorage } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
@@ -292,10 +296,69 @@ describe("finding a draft's footage again", () => {
     )
   })
 
+  it("leaves a shot that was edited while the search ran", async () => {
+    const { projectId, scriptId, shotOf } = await seedDraft()
+    const edited = shotOf("s2")
+    const listing = FakeDownloader.prototype.listing
+    vi.spyOn(FakeDownloader.prototype, "listing").mockImplementation(
+      async function (this: FakeDownloader, url) {
+        await footageRepository(db).markEdited(edited.id)
+        return listing.call(this, url)
+      }
+    )
+    const before = await draftClip(projectId)
+
+    await requestRefind(db, projectId, { mode: "youtube" })
+    await runJobs(db, ["refind_footage"])
+
+    const shots = await footageRepository(db).shotsFor(projectId, scriptId)
+    expect(shots.find((shot) => shot.id === edited.id)).toMatchObject({
+      chosen: edited.chosen,
+      alternatives: edited.alternatives,
+      youtubePending: true,
+    })
+    expect(
+      (await draftClip(projectId)).parts!.filter(
+        (part) => part.shotId === edited.id
+      )
+    ).toEqual(before.parts!.filter((part) => part.shotId === edited.id))
+  })
+
+  it("says when a search finds nothing new", async () => {
+    const { projectId, shotOf } = await seedDraft()
+    const shot = shotOf("s2")
+    vi.spyOn(FakeDownloader.prototype, "listing").mockResolvedValue([])
+    vi.spyOn(FakeStockLibrary.prototype, "videos").mockResolvedValue([])
+    vi.spyOn(FakeStockLibrary.prototype, "photos").mockResolvedValue([])
+    vi.spyOn(FakeCommons.prototype, "search").mockResolvedValue([])
+
+    await requestRefind(db, projectId, { mode: "search", shotId: shot.id })
+    await runJobs(db, ["refind_footage"])
+
+    const [job] = await refindJobs(projectId)
+    expect(job).toMatchObject({
+      status: "succeeded",
+      detail: { kind: "refind", outcome: "no_matches" },
+    })
+    expect(await footageRepository(db).getShot(projectId, shot.id)).toEqual(
+      shot
+    )
+  })
+
   it("finishes without changes when the browser isn't there", async () => {
     const { projectId, scriptId } = await seedDraft()
-    vi.spyOn(FakeDownloader.prototype, "listing").mockRejectedValue(
-      relayUnavailable()
+    const [person] = await db.select().from(user).limit(1)
+    vi.spyOn(FakeDownloader.prototype, "listing").mockImplementation(
+      async (url) => {
+        const [job] = await refindJobs(projectId)
+        await relayRepository(db).create({
+          jobId: job!.id,
+          userId: person!.id,
+          kind: "fetch",
+          request: { url, method: "GET", headers: {}, body: null },
+        })
+        throw relayUnavailable()
+      }
     )
     const shots = await footageRepository(db).shotsFor(projectId, scriptId)
     const assets = await assetRepository(db).listForProject(projectId)
@@ -315,6 +378,7 @@ describe("finding a draft's footage again", () => {
     expect(await assetRepository(db).listForProject(projectId)).toEqual(assets)
     expect((await draftClip(projectId)).parts).toEqual(clip.parts)
     expect(await searches(projectId)).toBe(1)
+    expect(await db.select().from(relayTasks)).toEqual([])
   })
 
   it("replaces a shot's alternatives with up to 3 fresh picks", async () => {
@@ -421,6 +485,54 @@ describe("finding a draft's footage again", () => {
     ).rejects.toMatchObject(busy)
     expect((await draftClip(projectId)).title).toBe(clip.title)
     expect(await status(projectId)).toBe("ready_for_review")
+  })
+
+  it("cancels a waiting update so the clip can save and render again", async () => {
+    const { projectId, shotOf } = await seedDraft()
+    const clip = await draftClip(projectId)
+    await clipRepository(db).update(clip.id, { status: "approved" })
+    await requestRefind(db, projectId, {
+      mode: "search",
+      shotId: shotOf("s1").id,
+    })
+
+    expect(await cancelDraftEditAction(projectId)).toEqual({
+      ok: true,
+      value: undefined,
+    })
+    expect(await refindJobs(projectId)).toMatchObject([{ status: "cancelled" }])
+    expect(await searches(projectId)).toBe(1)
+    await updateClip(db, projectId, clip.id, {
+      startMs: clip.startMs,
+      endMs: clip.endMs,
+      parts: clip.parts,
+      title: "A new title",
+      hook: clip.hook,
+      captionOverrides: { pages: [], added: [], lanes: [] },
+      layout: { ...clip.layout, camPosition: "top" },
+      effects: clip.effects,
+      audioMix: clip.audioMix,
+      textOverlays: clip.textOverlays,
+    })
+    await startClipRenders(db, projectId, [clip.id])
+    expect(await cancelDraftEditAction(projectId)).toMatchObject({
+      ok: false,
+      error: { code: "CONFLICT", message: "Nothing is updating" },
+    })
+  })
+
+  it("answers NOT_FOUND when cancelling another workspace's update", async () => {
+    const { projectId, shotOf } = await seedDraft()
+    await requestRefind(db, projectId, {
+      mode: "search",
+      shotId: shotOf("s1").id,
+    })
+    testViewer.workspaceId = await seedWorkspace()
+    expect(await cancelDraftEditAction(projectId)).toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND" },
+    })
+    expect(await refindJobs(projectId)).toMatchObject([{ status: "queued" }])
   })
 
   it("refuses a search while a clip renders and when no shot waits for YouTube", async () => {

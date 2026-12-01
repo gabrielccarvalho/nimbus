@@ -580,11 +580,11 @@ describe("getClipEditor on an AI video", () => {
     expect(data?.ai).toMatchObject({
       searchesLeft: FOOTAGE.searchesPerVideo,
       revoice: { usedCharacters: 0, capCharacters: 0 },
-      job: null,
+      revision: null,
     })
   })
 
-  it("counts the searches left and shows a running footage update", async () => {
+  it("counts the searches left and names the last footage update", async () => {
     const draft = await seedAiDraft(({ wide }) => [
       { assetId: wide, startMs: 0, endMs: 6_000 },
     ])
@@ -602,7 +602,6 @@ describe("getClipEditor on an AI video", () => {
       (await getClipEditor(draft.projectId, draft.clipId))?.ai
     ).toMatchObject({
       searchesLeft: FOOTAGE.searchesPerVideo - 3,
-      job: { type: "refind_footage", progress: 0 },
       revision: null,
     })
     await env.db
@@ -611,10 +610,7 @@ describe("getClipEditor on an AI video", () => {
       .where(eq(jobs.id, job.id))
     expect(
       (await getClipEditor(draft.projectId, draft.clipId))?.ai
-    ).toMatchObject({
-      job: null,
-      revision: job.id,
-    })
+    ).toMatchObject({ revision: job.id })
   })
 })
 

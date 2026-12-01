@@ -91,6 +91,14 @@ export const SINGLE_ATTEMPT_JOB_TYPES: ReadonlySet<JobType> = new Set([
   "refind_footage",
 ])
 
+// Jobs whose downloads may go through the browser relay; their tasks go when they end.
+export const RELAY_JOB_TYPES: ReadonlySet<JobType> = new Set([
+  "download",
+  "research",
+  "source",
+  "refind_footage",
+])
+
 export const RENDER_JOB_TYPES: ReadonlySet<JobType> = new Set([
   "render_clip",
   "render_edit",

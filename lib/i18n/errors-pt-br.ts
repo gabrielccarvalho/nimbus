@@ -105,6 +105,8 @@ const projects: Record<string, string> = {
   "Invalid script version": "Versão do roteiro inválida",
   "This script changed since you opened it. Reload to see the latest.":
     "Este roteiro mudou desde que você o abriu. Recarregue para ver a versão mais recente.",
+  "This clip changed since you opened it. Reload to keep editing.":
+    "Este corte mudou desde que você o abriu. Recarregue para continuar editando.",
   "Claude is writing a new script. Wait for it to finish.":
     "O Claude está escrevendo um novo roteiro. Espere terminar.",
   "This video is back at the angles. Pick one to write a script.":
@@ -270,8 +272,9 @@ const pipeline: Record<string, string> = {
   "Wait for the render to finish": "Espere a renderização terminar",
   "You've searched 30 times for this video.":
     "Você já buscou 30 vezes para este vídeo.",
+  "Nothing is updating": "Nada está sendo atualizado",
   "No shot is waiting for YouTube footage":
-    "Nenhuma imagem está esperando por imagens do YouTube",
+    "Nenhuma cena está esperando imagens do YouTube",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',
   "That isn't valid JSON": "Isso não é um JSON válido",

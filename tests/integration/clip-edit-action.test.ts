@@ -150,3 +150,64 @@ describe("updateClipAction", () => {
     })
   })
 })
+
+describe("updateClipAction versions", () => {
+  const edit = {
+    startMs: 1_000,
+    endMs: 20_000,
+    title: "Clip",
+    hook: "",
+    captionOverrides: { pages: [] },
+    layout: FILL_LAYOUT,
+  }
+
+  it("saves back to back from the version each save returns", async () => {
+    const { project, clip } = await seed()
+    expect(clip.version).toBe(0)
+    const first = await updateClipAction(project.id, clip.id, {
+      ...edit,
+      title: "One",
+      version: 0,
+    })
+    expect(first).toMatchObject({ ok: true, value: { version: 1 } })
+    const second = await updateClipAction(project.id, clip.id, {
+      ...edit,
+      title: "Two",
+      version: 1,
+    })
+    expect(second).toMatchObject({ ok: true, value: { version: 2 } })
+    expect(await clipRepository(env.db).get(clip.id)).toMatchObject({
+      title: "Two",
+      version: 2,
+    })
+  })
+
+  it("refuses a save made from a version that changed since", async () => {
+    const { project, clip } = await seed()
+    await updateClipAction(project.id, clip.id, { ...edit, version: 0 })
+    const stale = await updateClipAction(project.id, clip.id, {
+      ...edit,
+      title: "Stale",
+      version: 0,
+    })
+    expect(stale).toEqual({
+      ok: false,
+      error: {
+        code: "CONFLICT",
+        message:
+          "This clip changed since you opened it. Reload to keep editing.",
+      },
+    })
+    expect((await clipRepository(env.db).get(clip.id))?.title).toBe("Clip")
+  })
+
+  it("keeps the version when only the status changes", async () => {
+    const { project, clip } = await seed()
+    await clipRepository(env.db).setStatus([clip.id], "approved")
+    const saved = await updateClipAction(project.id, clip.id, {
+      ...edit,
+      version: 0,
+    })
+    expect(saved.ok).toBe(true)
+  })
+})

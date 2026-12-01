@@ -165,6 +165,7 @@ describe("relayRepository", () => {
   it.each([
     ["research", { requeued: 1 }],
     ["source", { failed: [expect.anything()] }],
+    ["refind_footage", { failed: [expect.anything()] }],
   ] as const)(
     "drops a %s job's tasks when its expired lease is recovered",
     async (type, recovered) => {

@@ -175,6 +175,9 @@ export async function setClipReviewStatus(
   return clips.update(clipId, { status })
 }
 
+const STALE_CLIP_MESSAGE =
+  "This clip changed since you opened it. Reload to keep editing."
+
 export async function updateClip(
   db: Db,
   projectId: string,
@@ -266,12 +269,14 @@ export async function updateClip(
     status: clip.status === "rendered" ? "approved" : clip.status,
   }
   const music = patch.audioMix?.music ?? []
-  if (music.length === 0 && !ai) return clips.update(clipId, patch)
   const { workspaceId } = project
   return withTransaction(db, async (tx) => {
     const current = await clipRepository(tx).lock(clipId)
     if (current.status === "rendering") {
       throw new AppError("CONFLICT", "Wait for this clip to finish rendering")
+    }
+    if (edit.version !== undefined && edit.version !== current.version) {
+      throw new AppError("CONFLICT", STALE_CLIP_MESSAGE)
     }
     if (ai) {
       await assertDraftIdle(tx, projectId)
@@ -309,6 +314,7 @@ export async function updateClip(
     return clipRepository(tx).update(clipId, {
       ...patch,
       status: current.status === "rendered" ? "approved" : current.status,
+      version: current.version + 1,
     })
   })
 }

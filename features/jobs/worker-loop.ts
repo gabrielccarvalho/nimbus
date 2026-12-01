@@ -8,7 +8,7 @@ import { withScratch } from "@/lib/storage/scratch"
 import { relayRepository } from "../relay/repository"
 
 import { jobQueue, type Job } from "./queue"
-import { RENDER_JOB_TYPES, type JobType } from "./schema"
+import { RELAY_JOB_TYPES, RENDER_JOB_TYPES, type JobType } from "./schema"
 
 export const workerShutdown = () =>
   new AppError("CANCELLED", "Worker shutting down", {
@@ -242,11 +242,7 @@ export function createWorker(options: WorkerOptions) {
         )
       }
     } finally {
-      if (
-        job.type === "download" ||
-        job.type === "research" ||
-        job.type === "source"
-      ) {
+      if (RELAY_JOB_TYPES.has(job.type)) {
         await relayRepository(db)
           .deleteForJob(job.id)
           .catch((error: unknown) =>

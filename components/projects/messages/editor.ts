@@ -31,6 +31,7 @@ export const editor = defineMessages({
         refind_footage: (percent: number) => `Updating footage · ${percent}%`,
         revoice: (percent: number) => `Updating narration · ${percent}%`,
       },
+      cancelUpdate: "Cancel update",
     },
     saveState: {
       failed: "Failed",
@@ -306,8 +307,12 @@ export const editor = defineMessages({
       noRoom: "No room at the playhead. Move the playhead or free a track.",
       noRoomForPart: "No room after the last part. Set a part's times instead.",
       cantSwap: "That footage can't fill this shot.",
-      noBrowser:
-        "Open Nimbus in a browser with the Nimbus extension, then fetch again.",
+      refind: {
+        no_browser:
+          "Open Nimbus in a browser with the Nimbus extension, then fetch again.",
+        no_matches: "No new footage turned up. The shots keep what they had.",
+      },
+      updateFailed: "The update failed. Try again.",
     },
   },
   "pt-BR": {
@@ -335,6 +340,7 @@ export const editor = defineMessages({
           `Atualizando imagens · ${percent}%`,
         revoice: (percent: number) => `Atualizando narração · ${percent}%`,
       },
+      cancelUpdate: "Cancelar atualização",
     },
     saveState: {
       failed: "Falhou",
@@ -616,8 +622,13 @@ export const editor = defineMessages({
       noRoomForPart:
         "Sem espaço depois da última parte. Defina os tempos de uma parte.",
       cantSwap: "Essas imagens não cobrem esta cena.",
-      noBrowser:
-        "Abra o Nimbus em um navegador com a extensão do Nimbus e busque de novo.",
+      refind: {
+        no_browser:
+          "Abra o Nimbus em um navegador com a extensão do Nimbus e busque de novo.",
+        no_matches:
+          "Nenhuma imagem nova apareceu. As cenas ficam com o que já tinham.",
+      },
+      updateFailed: "A atualização falhou. Tente de novo.",
     },
   },
 })

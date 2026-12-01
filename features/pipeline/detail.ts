@@ -75,7 +75,7 @@ export const stepDetailSchema = z.discriminatedUnion("kind", [
   }),
   z.object({
     kind: z.literal("refind"),
-    outcome: z.enum(["no_browser"]),
+    outcome: z.enum(["no_browser", "no_matches"]),
   }),
 ])
 export type StepDetail = z.infer<typeof stepDetailSchema>

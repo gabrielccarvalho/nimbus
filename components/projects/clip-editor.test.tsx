@@ -9,6 +9,7 @@ import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
+import { cancelDraftEditAction } from "@/features/ai/actions"
 import { setClipStatusAction, updateClipAction } from "@/features/clips/actions"
 import {
   fetchYouTubeMatchesAction,
@@ -49,6 +50,10 @@ vi.mock("@/features/clips/actions", () => ({
 vi.mock("@/features/footage/actions", () => ({
   fetchYouTubeMatchesAction: vi.fn(),
   searchShotAgainAction: vi.fn(),
+}))
+
+vi.mock("@/features/ai/actions", () => ({
+  cancelDraftEditAction: vi.fn(),
 }))
 
 vi.mock("@/features/render/actions", () => ({
@@ -95,6 +100,7 @@ const clip = {
   effects: null,
   audioMix: null,
   textOverlays: [],
+  version: 3,
 } as unknown as Clip
 
 const settings = {
@@ -201,6 +207,7 @@ describe("ClipEditor", () => {
     vi.mocked(updateClipAction).mockResolvedValue({
       ok: true,
       value: {
+        version: 4,
         effects: {
           edited: false,
           events: [
@@ -246,6 +253,7 @@ describe("ClipEditor", () => {
     vi.mocked(updateClipAction).mockResolvedValue({
       ok: true,
       value: {
+        version: 4,
         effects: {
           edited: true,
           events: [zoom(10_000), zoom(20_000), zoom(30_000)],
@@ -268,6 +276,54 @@ describe("ClipEditor", () => {
     expect(
       within(zoomTrack).getByRole("button", { pressed: true })
     ).toHaveAccessibleName("Zoom 1.4× at 0:00.0")
+  })
+
+  it("saves from the version each save returns", async () => {
+    vi.mocked(updateClipAction)
+      .mockResolvedValueOnce({ ok: true, value: { effects: null, version: 4 } })
+      .mockResolvedValueOnce({ ok: true, value: { effects: null, version: 5 } })
+    renderEditor()
+    await userEvent.type(screen.getByLabelText("Title"), "!")
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(1))
+    await userEvent.type(screen.getByLabelText("Title"), "?")
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(2))
+    expect(
+      vi.mocked(updateClipAction).mock.calls.map(([, , edit]) => edit)
+    ).toMatchObject([
+      { title: "Clip!", version: 3 },
+      { title: "Clip!?", version: 4 },
+    ])
+  })
+
+  it("stops and reloads when the clip changed since it opened", async () => {
+    const message =
+      "This clip changed since you opened it. Reload to keep editing."
+    vi.mocked(updateClipAction).mockResolvedValue({
+      ok: false,
+      error: { code: "CONFLICT", message },
+    })
+    refresh.mockClear()
+    renderEditor()
+    await userEvent.type(screen.getByLabelText("Title"), "!")
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+    expect(refresh).toHaveBeenCalled()
+    expect(screen.getByLabelText("Title")).toHaveAttribute("readonly")
+    expect(updateClipAction).toHaveBeenCalledTimes(1)
+  })
+
+  it("flushes an unsaved edit with its version when the editor closes", async () => {
+    vi.mocked(updateClipAction).mockResolvedValue({
+      ok: true,
+      value: { effects: null, version: 4 },
+    })
+    const { unmount } = renderEditor()
+    await userEvent.type(screen.getByLabelText("Title"), "!")
+    unmount()
+    expect(updateClipAction).toHaveBeenCalledWith(
+      "p1",
+      "c1",
+      expect.objectContaining({ title: "Clip!", version: 3 })
+    )
   })
 
   it("links to the neighbouring clips", () => {
@@ -625,7 +681,7 @@ describe("ClipEditor gameplay box", () => {
   it("saves a keyboard-moved gameplay box in the clip layout", async () => {
     vi.mocked(updateClipAction).mockResolvedValue({
       ok: true,
-      value: { effects: null },
+      value: { effects: null, version: 4 },
     })
     renderEditor()
     const before = gameplayBox(layout, W, H)!
@@ -680,7 +736,7 @@ describe("ClipEditor gameplay box", () => {
   it("finds the webcam inside the clip the first time it opens", async () => {
     vi.mocked(updateClipAction).mockResolvedValue({
       ok: true,
-      value: { effects: null },
+      value: { effects: null, version: 4 },
     })
     vi.mocked(detectWebcam).mockResolvedValue({
       ...layout,
@@ -931,7 +987,6 @@ describe("ClipEditor for an AI draft", () => {
     ],
     searchesLeft: 30,
     revoice: { usedCharacters: 0, capCharacters: 0 },
-    job: null,
     revision: null,
   }
   const renderAi = (
@@ -1068,7 +1123,7 @@ describe("ClipEditor for an AI draft", () => {
       detail: null,
     }
     const updating = {
-      ai: { ...ai, job: { type: "refind_footage" as const, progress: 40 } },
+      ai,
       snapshot: { ...snapshot, jobs: [job] },
     }
     const user = userEvent.setup()
@@ -1086,6 +1141,12 @@ describe("ClipEditor for an AI draft", () => {
     await user.keyboard("a")
     expect(updateClipAction).not.toHaveBeenCalled()
     expect(setClipStatusAction).not.toHaveBeenCalled()
+    vi.mocked(cancelDraftEditAction).mockResolvedValue({
+      ok: true,
+      value: undefined,
+    })
+    await user.click(screen.getByRole("button", { name: "Cancel update" }))
+    expect(cancelDraftEditAction).toHaveBeenCalledWith("p1")
     refresh.mockClear()
 
     rerender(
@@ -1117,6 +1178,59 @@ describe("ClipEditor for an AI draft", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled())
     expect(toast.info).toHaveBeenCalledWith(
       "Open Nimbus in a browser with the Nimbus extension, then fetch again."
+    )
+  })
+
+  it.each([
+    [
+      "a failed update with its error",
+      { status: "failed" as const, error: "Shot not found" },
+      "error",
+      "Shot not found",
+    ],
+    [
+      "a search that found nothing new",
+      {
+        status: "succeeded" as const,
+        detail: { kind: "refind" as const, outcome: "no_matches" as const },
+      },
+      "info",
+      "No new footage turned up. The shots keep what they had.",
+    ],
+  ] as const)("says when it ends with %s", async (_, end, kind, message) => {
+    const job = {
+      id: "j1",
+      type: "refind_footage" as const,
+      status: "running" as const,
+      progress: 40,
+      attempts: 1,
+      error: null,
+      clipId: null,
+      startedAt: null,
+      finishedAt: null,
+      detail: null,
+    }
+    const props = (jobs: (typeof job | Record<string, unknown>)[]) =>
+      editorProps(aiClip, {
+        format: "horizontal",
+        partSources: ["a", "b", "c", "alt-1", "alt-2"].map(file),
+        src: undefined,
+        sourceDurationMs: undefined,
+        sourceWidth: undefined,
+        sourceHeight: undefined,
+        narration: { url: "/media/voiceover-1.m4a", durationMs: 9_000 },
+        topic: "GTA 6",
+        ai,
+        snapshot: { ...snapshot, jobs: jobs as never },
+      })
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(toast.info).mockClear()
+    const { rerender } = render(<ClipEditor {...props([job])} />)
+    rerender(<ClipEditor {...props([{ ...job, ...end, progress: 100 }])} />)
+    await waitFor(() =>
+      expect(kind === "error" ? toast.error : toast.info).toHaveBeenCalledWith(
+        message
+      )
     )
   })
 

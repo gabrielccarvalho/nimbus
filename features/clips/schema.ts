@@ -119,6 +119,7 @@ export const clipEditSchema = clipTextSchema.extend({
   effects: clipEffectsSchema.nullable().default(null),
   audioMix: audioMixSchema.nullable().default(null),
   textOverlays: textOverlaysSchema.default([]),
+  version: z.number().int().nonnegative().optional(),
 })
 export type ClipEdit = z.infer<typeof clipEditSchema>
 

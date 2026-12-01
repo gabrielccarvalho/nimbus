@@ -420,6 +420,7 @@ export const clips = pgTable(
       onDelete: "set null",
     }),
     error: text("error"),
+    version: integer("version").notNull().default(0),
     ...timestamps,
   },
   (t) => [index("clips_project_idx").on(t.projectId, t.score)]

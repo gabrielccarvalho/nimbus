@@ -44,6 +44,7 @@ import {
   VideoPlayerProvider,
   VideoPlayerVideo,
 } from "@/components/ui/video-player"
+import { cancelDraftEditAction } from "@/features/ai/actions"
 import type { PageShotMedia } from "@/features/ai/queries"
 import { overlaysInClip } from "@/features/captions/overlay"
 import {
@@ -117,6 +118,7 @@ import type { Word } from "@/features/transcription/schema"
 import { formatDuration, formatTimestamp } from "@/lib/format"
 import { useLocale, useMessages } from "@/lib/i18n/client"
 import { common } from "@/lib/i18n/common"
+import { translateError } from "@/lib/i18n/errors"
 import { cn } from "@/lib/utils"
 
 import { ClipEffectsPreview } from "./clip-effects"
@@ -195,6 +197,25 @@ type ClipEditorProps = {
 }
 
 export function ClipEditor(props: ClipEditorProps) {
+  const [staleAt, setStaleAt] = React.useState<number | null>(null)
+  const [loads, setLoads] = React.useState(0)
+  if (staleAt !== null && props.clip.version > staleAt) {
+    setStaleAt(null)
+    setLoads(loads + 1)
+  }
+  return (
+    <LoadedClipEditor
+      key={loads}
+      {...props}
+      stale={staleAt !== null}
+      onStale={setStaleAt}
+    />
+  )
+}
+
+type Reload = { stale: boolean; onStale: (version: number) => void }
+
+function LoadedClipEditor(props: ClipEditorProps & Reload) {
   const editor = useClipEdit(() => initialClipEdit(props.clip, props.settings))
   return (
     <VideoPlayerProvider
@@ -238,8 +259,10 @@ function Editor({
   language,
   ai = null,
   topic = null,
+  stale,
+  onStale,
   editor: { edit, patch, undo, redo },
-}: ClipEditorProps & { editor: ReturnType<typeof useClipEdit> }) {
+}: ClipEditorProps & Reload & { editor: ReturnType<typeof useClipEdit> }) {
   const router = useRouter()
   const t = useMessages(messages)
   const c = useMessages(common)
@@ -481,16 +504,28 @@ function Editor({
   // Once the job ends, the clip it changed loads in a fresh editor; until then
   // nothing here may save over it.
   const reloading = !draftJob && watchedJob !== null
-  const updating = draftJob !== undefined || reloading
+  const updating = draftJob !== undefined || reloading || stale
   const ended = reloading
-    ? snapshot.jobs.find((job) => job.id === watchedJob)?.detail
+    ? snapshot.jobs.find((job) => job.id === watchedJob)
     : undefined
-  const noBrowser = ended?.kind === "refind" && ended.outcome === "no_browser"
+  const failure = ended?.status === "failed" ? (ended.error ?? "") : null
+  const outcome = ended?.detail?.kind === "refind" ? ended.detail.outcome : null
   React.useEffect(() => {
     if (!reloading) return
-    if (noBrowser) toast.info(toasts.noBrowser)
+    if (failure !== null) {
+      toast.error(
+        failure ? translateError(failure, locale) : toasts.updateFailed
+      )
+    } else if (outcome) {
+      toast.info(toasts.refind[outcome])
+    }
     router.refresh()
-  }, [reloading, noBrowser, router, toasts])
+  }, [reloading, failure, outcome, locale, router, toasts])
+  const cancelUpdate = () =>
+    startTransition(async () => {
+      const result = await cancelDraftEditAction(projectId)
+      if (!result.ok) toast.error(result.error.message)
+    })
   const status = useClipStatus(projectId, {
     ...clip,
     status: clipStatus,
@@ -594,6 +629,7 @@ function Editor({
   const [saveError, setSaveError] = React.useState<string | null>(null)
   const dirty = serialized !== saved
   const latest = React.useRef(payload)
+  const version = React.useRef(clip.version)
   const unsaved = React.useRef(false)
   React.useEffect(() => {
     latest.current = payload
@@ -604,12 +640,22 @@ function Editor({
     const snapshot = latest.current
     const text = JSON.stringify(snapshot)
     setSaving(true)
-    const result = await updateClipAction(projectId, clip.id, snapshot)
+    const result = await updateClipAction(projectId, clip.id, {
+      ...snapshot,
+      version: version.current,
+    })
     setSaving(false)
     if (!result.ok) {
       setSaveError(result.error.message)
+      // The clip moved on in another tab or a job; only a fresh copy can save.
+      if (result.error.code === "CONFLICT") {
+        onStale(version.current)
+        toast.error(result.error.message)
+        router.refresh()
+      }
       return false
     }
+    version.current = result.value.version
     setSaveError(null)
     const stored = result.value.effects
     const untouched =
@@ -637,7 +683,7 @@ function Editor({
       setSaved(text)
     }
     return true
-  }, [projectId, clip.id, patch])
+  }, [projectId, clip.id, patch, onStale, router])
 
   React.useEffect(() => {
     if (!dirty || rendering || updating) return
@@ -648,7 +694,10 @@ function Editor({
   React.useEffect(
     () => () => {
       if (unsaved.current)
-        void updateClipAction(projectId, clip.id, latest.current)
+        void updateClipAction(projectId, clip.id, {
+          ...latest.current,
+          version: version.current,
+        })
     },
     [projectId, clip.id]
   )
@@ -932,9 +981,19 @@ function Editor({
                   {saveError && <span className="sr-only">: {saveError}</span>}
                 </span>
                 {draftJob && isDraftEditJob(draftJob.type) && (
-                  <StatusPill tone="lav" className="ms-1">
-                    {t.header.updating[draftJob.type](draftJob.progress)}
-                  </StatusPill>
+                  <>
+                    <StatusPill tone="lav" className="ms-1">
+                      {t.header.updating[draftJob.type](draftJob.progress)}
+                    </StatusPill>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      disabled={pending}
+                      onClick={cancelUpdate}
+                    >
+                      {t.header.cancelUpdate}
+                    </Button>
+                  </>
                 )}
               </PageHeaderState>
             </PageHeaderTitleLine>
