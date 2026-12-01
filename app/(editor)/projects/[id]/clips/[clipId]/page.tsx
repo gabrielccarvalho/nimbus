@@ -46,7 +46,7 @@ export default async function ClipEditorPage({
 
   return (
     <ClipEditor
-      key={clip.id}
+      key={`${clip.id}:${data.ai?.revision ?? ""}`}
       projectId={project.id}
       projectName={project.name}
       clip={clip}

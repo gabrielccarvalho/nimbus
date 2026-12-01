@@ -192,6 +192,8 @@ const statusForJob: Record<JobType, RunningStatus | null> = {
   voice: "voicing",
   source: "sourcing",
   compose: "composing",
+  refind_footage: null,
+  revoice: null,
   sweep: null,
   publish_clip: null,
   sync_stats: null,

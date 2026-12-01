@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util"
 import { withTransaction, type Db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 
+import { assertDraftIdle } from "../ai/draft-lock"
 import { overlaysInClip } from "../captions/overlay"
 import { clipStartLayout } from "../layout/defaults"
 import { captionsInClip } from "../captions/pages"
@@ -272,7 +273,10 @@ export async function updateClip(
     if (current.status === "rendering") {
       throw new AppError("CONFLICT", "Wait for this clip to finish rendering")
     }
-    if (ai) await syncShotEdits(tx, projectId, clipParts(current), parts)
+    if (ai) {
+      await assertDraftIdle(tx, projectId)
+      await syncShotEdits(tx, projectId, clipParts(current), parts)
+    }
     const repo = musicRepository(tx)
     for (const trackId of [...new Set(music.map((m) => m.trackId))].sort()) {
       const track = await repo.lock(trackId, "share")

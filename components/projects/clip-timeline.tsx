@@ -2388,7 +2388,9 @@ export function ClipTimeline({
               details.reason === "focus-out") &&
             target instanceof Element &&
             (rootRef.current?.contains(target) ||
-              target.closest("[data-effect-focus-picker]"))
+              target.closest(
+                "[data-effect-focus-picker], [data-keeps-selection]"
+              ))
           ) {
             return
           }

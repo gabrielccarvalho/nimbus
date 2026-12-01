@@ -3,8 +3,10 @@
 import {
   ArrowCounterClockwiseIcon,
   MagicWandIcon,
+  MagnifyingGlassIcon,
   MinusIcon,
   PlusIcon,
+  YoutubeLogoIcon,
 } from "@phosphor-icons/react"
 import * as React from "react"
 
@@ -115,6 +117,7 @@ export function ShotSection({
   picks,
   canUse,
   onUse,
+  search,
 }: {
   index: number
   count: number
@@ -123,12 +126,19 @@ export function ShotSection({
   picks?: ShotPicks
   canUse?: (media: PageShotMedia) => boolean
   onUse?: (media: PageShotMedia) => void
+  search?: {
+    left: number
+    disabled: boolean
+    onSearchAgain: () => void
+    onFetchYouTube?: () => void
+  }
 }) {
   const id = React.useId()
   const t = useMessages(editor).inspector.shot
   return (
     <section
       aria-labelledby={`${id}-label`}
+      data-keeps-selection
       className={cn(
         "grid shrink-0 gap-1 px-4 pt-3.5 pb-3 shadow-[inset_0_-1px_0_var(--hair)]",
         picks && "max-h-[55%] content-start overflow-y-auto overscroll-contain"
@@ -187,6 +197,32 @@ export function ShotSection({
           </ul>
         </div>
       )}
+      {search && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={search.disabled || search.left === 0}
+            onClick={search.onSearchAgain}
+          >
+            <MagnifyingGlassIcon aria-hidden />
+            {t.searchAgain}
+          </Button>
+          {search.onFetchYouTube && (
+            <Button
+              size="sm"
+              disabled={search.disabled || search.left === 0}
+              onClick={search.onFetchYouTube}
+            >
+              <YoutubeLogoIcon aria-hidden />
+              {t.fetchYouTube}
+            </Button>
+          )}
+          <span className="font-mono text-xs text-tertiary tabular-nums">
+            {t.searchesLeft(search.left)}
+          </span>
+        </div>
+      )}
     </section>
   )
 }
@@ -227,6 +263,7 @@ export function DetailsPanel({
   score,
   reason,
   publication,
+  readOnly,
 }: {
   title: string
   onTitleChange: (title: string) => void
@@ -235,6 +272,7 @@ export function DetailsPanel({
   score: number
   reason: string | null
   publication?: PublicationState
+  readOnly?: boolean
 }) {
   const id = React.useId()
   const t = useMessages(editor).inspector.details
@@ -254,6 +292,7 @@ export function DetailsPanel({
           value={title}
           maxLength={TITLE_MAX}
           required
+          readOnly={readOnly}
           aria-describedby={`${id}-title-help`}
           onChange={(event) => onTitleChange(event.target.value)}
         />
@@ -270,6 +309,7 @@ export function DetailsPanel({
           value={hook}
           rows={2}
           maxLength={HOOK_MAX}
+          readOnly={readOnly}
           aria-describedby={`${id}-hook-help`}
           onChange={(event) => onHookChange(event.target.value)}
           className="min-h-16 rounded-xl border-0 bg-graphite-2 px-3.5 py-2.5 text-[15px] tracking-[-0.011em] inset-ring-1 inset-ring-hair transition-shadow duration-200 placeholder:text-tertiary focus-visible:ring-3 focus-visible:ring-lav/16 focus-visible:inset-ring-lav md:text-[15px] dark:bg-graphite-2"

@@ -1,6 +1,6 @@
 import "server-only"
 
-import { asc, eq, and, desc, gt, inArray, lte, ne } from "drizzle-orm"
+import { asc, eq, and, desc, gt, inArray, isNull, lte, ne } from "drizzle-orm"
 
 import { newId, now, type Db } from "@/lib/db"
 import {
@@ -105,6 +105,30 @@ export function footageRepository(db: Db) {
         .update(aiShots)
         .set({ chosen, alternatives, editedAt: now(), updatedAt: now() })
         .where(eq(aiShots.id, shotId))
+    },
+
+    async refound(
+      shotId: string,
+      patch: Partial<Pick<AiShot, "chosen" | "alternatives" | "youtubePending">>
+    ): Promise<void> {
+      await db
+        .update(aiShots)
+        .set({ ...patch, updatedAt: now() })
+        .where(eq(aiShots.id, shotId))
+    },
+
+    async waitingForYouTube(projectId: string): Promise<AiShot[]> {
+      return db
+        .select()
+        .from(aiShots)
+        .where(
+          and(
+            eq(aiShots.projectId, projectId),
+            eq(aiShots.youtubePending, true),
+            isNull(aiShots.editedAt)
+          )
+        )
+        .orderBy(asc(aiShots.startMs), asc(aiShots.slot))
     },
 
     async remapPicks(

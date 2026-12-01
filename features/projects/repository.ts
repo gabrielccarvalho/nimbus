@@ -288,6 +288,13 @@ export function projectRepository(db: Db) {
         .where(eq(projects.id, id))
     },
 
+    async countSearch(id: string): Promise<void> {
+      await db
+        .update(projects)
+        .set({ aiSearches: sql`${projects.aiSearches} + 1` })
+        .where(eq(projects.id, id))
+    },
+
     transition(id: string, to: ProjectStatus): Promise<Project> {
       return withTransaction(db, async (tx) => {
         const [current] = await tx

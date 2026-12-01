@@ -263,6 +263,15 @@ const pipeline: Record<string, string> = {
   "Shot not found": "Imagem não encontrada",
   "Pick one of this shot's alternatives":
     "Escolha uma das alternativas desta imagem",
+  "Wait for the footage or narration update to finish":
+    "Espere a atualização das imagens ou da narração terminar",
+  "Footage can change while the draft waits for review":
+    "As imagens podem mudar enquanto o rascunho aguarda revisão",
+  "Wait for the render to finish": "Espere a renderização terminar",
+  "You've searched 30 times for this video.":
+    "Você já buscou 30 vezes para este vídeo.",
+  "No shot is waiting for YouTube footage":
+    "Nenhuma imagem está esperando por imagens do YouTube",
   'Paste the JSON object that starts with {"clips":':
     'Cole o objeto JSON que começa com {"clips":',
   "That isn't valid JSON": "Isso não é um JSON válido",

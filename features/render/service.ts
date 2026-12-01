@@ -4,6 +4,7 @@ import { withTransaction, type Db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 
 import { assertRenderAllowance } from "../accounts/usage"
+import { assertDraftIdle } from "../ai/draft-lock"
 import { clipRepository } from "../clips/repository"
 import { jobQueue } from "../jobs/queue"
 import { enqueueClipRenders } from "../projects/service"
@@ -37,8 +38,13 @@ export async function startClipRenders(
   }
   await assertRenderAllowance(db, project.workspaceId, clips)
   await withTransaction(db, async (tx) => {
+    const projects = projectRepository(tx)
+    if (project.kind === "ai") {
+      await projects.lock(projectId)
+      await assertDraftIdle(tx, projectId)
+    }
     if (project.status !== "rendering") {
-      await projectRepository(tx).transition(projectId, "rendering")
+      await projects.transition(projectId, "rendering")
     }
     await enqueueClipRenders(tx, projectId, clipIds)
   })

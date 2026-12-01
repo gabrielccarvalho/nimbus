@@ -22,7 +22,9 @@ import { shotsEditable, type ShotPick } from "./schema"
 
 // Stills aren't limited by share. Footage saved before origins kept their
 // source key counts by its link, or a recording's by its name.
-export function footageSource(asset: Asset | undefined) {
+export function footageSource(
+  asset: Pick<Asset, "id" | "kind" | "origin"> | undefined
+) {
   if (asset?.kind !== "footage" || !asset.origin) return null
   const { origin } = asset
   return (

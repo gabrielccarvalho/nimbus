@@ -643,6 +643,52 @@ describe("sourceFootage", () => {
     ).toEqual(["s1", "s2"])
   })
 
+  it("sources only the scenes in scope and drops the excluded sources", async () => {
+    const stock = source("stock", [
+      match("pexels:1", "s2", { tier: 4, startMs: 0, endMs: 20_000 }),
+      match("pexels:2", "s2", { tier: 4, startMs: 0, endMs: 20_000 }),
+    ])
+    const sourced = await run([stock], {
+      scope: { sceneIds: new Set(["s2"]), exclude: new Set(["pexels:1"]) },
+    })
+    expect(
+      vi.mocked(stock.matches).mock.calls[0]![0].scenes.map((s) => s.id)
+    ).toEqual(["s2"])
+    expect(sourced.shots).toHaveLength(1)
+    expect(sourced.shots[0]).toMatchObject({
+      sceneId: "s2",
+      slot: 0,
+      chosen: { assetId: "pexels:2@0" },
+    })
+    expect(
+      sourced.shots.every((shot) =>
+        [shot.chosen, ...shot.alternatives].every(
+          (pick) => !pick.assetId.startsWith("pexels:1")
+        )
+      )
+    ).toBe(true)
+  })
+
+  it("leaves a scoped slot it can't fill out instead of carding it", async () => {
+    const sourced = await run([source("stock", [])], {
+      stills: [],
+      cards: designer(),
+      scope: { sceneIds: new Set(["s1"]), exclude: new Set() },
+    })
+    expect(sourced.shots).toEqual([])
+    expect(media.card).not.toHaveBeenCalled()
+    expect(media.designed).not.toHaveBeenCalled()
+  })
+
+  it("says when YouTube was skipped", async () => {
+    const youtube: FootageSource = {
+      ...source("youtube", []),
+      matches: vi.fn(async () => ({ matches: [], skipped: true })),
+    }
+    expect((await run([youtube])).youtubeSkipped).toBe(true)
+    expect((await run([source("youtube", [])])).youtubeSkipped).toBe(false)
+  })
+
   it("removes everything it staged when it's cancelled", async () => {
     const own = source("own", [match("own:a", "s1")])
     await expect(

@@ -172,6 +172,27 @@ test("researches, scripts, voices and sources an AI video", async ({
   )
   await expectNoSeriousA11yViolations(page)
 
+  await expect(shot.getByText("30 searches left")).toBeVisible()
+  await shot.getByRole("button", { name: "Search again" }).click()
+  // The editor reloads once the search ends, which clears the selection.
+  await expect(async () => {
+    if (!(await shot.isVisible())) {
+      await page
+        .getByRole("group", { name: "Shots" })
+        .getByRole("button", { name: new RegExp(`^Shot ${position} of`) })
+        .click()
+    }
+    await expect(shot.getByText("29 searches left")).toBeVisible({
+      timeout: 1_000,
+    })
+    await expect(
+      shot.getByRole("button", { name: "Search again" })
+    ).toBeEnabled({ timeout: 1_000 })
+  }).toPass({ timeout: 90_000 })
+  await expect(shot.locator("[data-slot=shot-current]")).toContainText(
+    title ?? tier!
+  )
+
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("0 of 1 left this month")).toBeVisible()
 })

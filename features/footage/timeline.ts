@@ -140,3 +140,26 @@ export function swapPart(
     durationOf
   )
 }
+
+// A shot's later parts (its repeats) give their time to its first part, which
+// then takes the new pick. Null when the clip lacks the shot or can't refit.
+export function swapShot(
+  parts: readonly ClipPart[],
+  shotId: string,
+  pick: ShotPick,
+  durationOf: (assetId: string) => number
+): ClipPart[] | null {
+  const first = parts.findIndex((part) => part.shotId === shotId)
+  if (first < 0) return null
+  const shotMs = parts
+    .filter((part) => part.shotId === shotId)
+    .reduce((sum, part) => sum + length(part), 0)
+  const merged = parts.flatMap((part, i) =>
+    part.shotId !== shotId
+      ? [part]
+      : i === first
+        ? [{ ...part, endMs: part.startMs + shotMs }]
+        : []
+  )
+  return swapPart(merged, first, pick, durationOf)
+}

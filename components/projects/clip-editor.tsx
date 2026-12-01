@@ -33,6 +33,7 @@ import {
 import { Kbd } from "@/components/ui/kbd"
 import { Segmented, SegmentedItem } from "@/components/ui/segmented"
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet"
+import { StatusPill } from "@/components/ui/status-pill"
 import { Switch } from "@/components/ui/switch"
 import {
   Tooltip,
@@ -80,7 +81,12 @@ import {
   CLIP_MIN_EDIT_MS,
   type ClipFormat,
 } from "@/features/clips/schema"
+import {
+  fetchYouTubeMatchesAction,
+  searchShotAgainAction,
+} from "@/features/footage/actions"
 import { swapPart } from "@/features/footage/timeline"
+import { isDraftEditJob } from "@/features/jobs/schema"
 import { detectWebcam } from "@/features/layout/detect-webcam"
 import { FRAMES, withDetection } from "@/features/layout/geometry"
 import {
@@ -463,6 +469,28 @@ function Editor({
       (job.status === "running" || job.status === "queued")
   )
   const rendering = clipStatus === "rendering"
+  const draftJob = ai
+    ? snapshot.jobs.find(
+        (job) =>
+          isDraftEditJob(job.type) &&
+          (job.status === "queued" || job.status === "running")
+      )
+    : undefined
+  const [watchedJob, setWatchedJob] = React.useState(draftJob?.id ?? null)
+  if (draftJob && draftJob.id !== watchedJob) setWatchedJob(draftJob.id)
+  // Once the job ends, the clip it changed loads in a fresh editor; until then
+  // nothing here may save over it.
+  const reloading = !draftJob && watchedJob !== null
+  const updating = draftJob !== undefined || reloading
+  const ended = reloading
+    ? snapshot.jobs.find((job) => job.id === watchedJob)?.detail
+    : undefined
+  const noBrowser = ended?.kind === "refind" && ended.outcome === "no_browser"
+  React.useEffect(() => {
+    if (!reloading) return
+    if (noBrowser) toast.info(toasts.noBrowser)
+    router.refresh()
+  }, [reloading, noBrowser, router, toasts])
   const status = useClipStatus(projectId, {
     ...clip,
     status: clipStatus,
@@ -569,7 +597,7 @@ function Editor({
   const unsaved = React.useRef(false)
   React.useEffect(() => {
     latest.current = payload
-    unsaved.current = dirty && !rendering
+    unsaved.current = dirty && !rendering && !updating
   })
 
   const persist = React.useCallback(async () => {
@@ -612,10 +640,10 @@ function Editor({
   }, [projectId, clip.id, patch])
 
   React.useEffect(() => {
-    if (!dirty || rendering) return
+    if (!dirty || rendering || updating) return
     const timer = setTimeout(() => void persist(), AUTOSAVE_MS)
     return () => clearTimeout(timer)
-  }, [serialized, dirty, rendering, persist])
+  }, [serialized, dirty, rendering, updating, persist])
 
   React.useEffect(
     () => () => {
@@ -663,7 +691,7 @@ function Editor({
 
   const saveState = saveError
     ? t.saveState.failed
-    : saving || (dirty && !rendering)
+    : saving || (dirty && !rendering && !updating)
       ? c.saving
       : dirty
         ? t.saveState.unsaved
@@ -671,14 +699,15 @@ function Editor({
 
   const approved = ["approved", "rendering", "rendered"].includes(clipStatus)
   const rejected = clipStatus === "rejected"
-  const locked = status.pending || rendering || clipStatus === "rendered"
+  const locked =
+    status.pending || rendering || updating || clipStatus === "rendered"
   const decide = (next: "approved" | "rejected") => {
     if (locked) return
     status.setStatus(
       (next === "approved" ? approved : rejected) ? "candidate" : next
     )
   }
-  const busy = pending || rendering
+  const busy = pending || rendering || updating
   const backHref = ai
     ? (`/ai/${projectId}/script` as const)
     : (`/projects/${projectId}/clips` as const)
@@ -728,6 +757,16 @@ function Editor({
           : next.findIndex((part) => part.shotId === shotId),
     })
   }
+  const refind = (
+    request: () => ReturnType<typeof fetchYouTubeMatchesAction>
+  ) => {
+    startTransition(async () => {
+      if (dirty && !(await persist())) return
+      const result = await request()
+      if (!result.ok) toast.error(result.error.message)
+      router.refresh()
+    })
+  }
   const selectedScene =
     selection?.type === "scene" ? ai?.scenes[selection.index] : undefined
 
@@ -762,6 +801,23 @@ function Editor({
           picks={picks}
           canUse={(media) => fileMs(media.assetId) >= CLIP_PART_MIN_MS}
           onUse={busy ? undefined : (media) => swapShot(shotIndex, media)}
+          search={
+            ai && selectedShot.shotId
+              ? {
+                  left: ai.searchesLeft,
+                  disabled: busy,
+                  onSearchAgain: () =>
+                    refind(() =>
+                      searchShotAgainAction(projectId, selectedShot.shotId)
+                    ),
+                  onFetchYouTube: ai.shots.some(
+                    (shot) => shot.youtubePending && !shot.edited
+                  )
+                    ? () => refind(() => fetchYouTubeMatchesAction(projectId))
+                    : undefined,
+                }
+              : undefined
+          }
         />
       )}
       {selection?.type === "scene" && selectedScene && ai && (
@@ -784,6 +840,7 @@ function Editor({
           score={clip.score}
           reason={clip.reason}
           publication={publishing.publications[clip.id]}
+          readOnly={updating}
         />
         <CaptionsPanel
           style={style}
@@ -874,6 +931,11 @@ function Editor({
                   {saveState}
                   {saveError && <span className="sr-only">: {saveError}</span>}
                 </span>
+                {draftJob && isDraftEditJob(draftJob.type) && (
+                  <StatusPill tone="lav" className="ms-1">
+                    {t.header.updating[draftJob.type](draftJob.progress)}
+                  </StatusPill>
+                )}
               </PageHeaderState>
             </PageHeaderTitleLine>
           </PageHeaderHeading>
@@ -932,7 +994,7 @@ function Editor({
             render={render}
             renderJob={renderJob}
             outdated={Boolean(render) && (dirty || clipStatus !== "rendered")}
-            busy={pending}
+            busy={pending || updating}
             durationMs={durationMs}
             quality={settings.renderQuality}
             onRender={renderNow}

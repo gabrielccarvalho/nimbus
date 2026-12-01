@@ -53,8 +53,9 @@ export async function getProjectSnapshot(
     clipId: typeof job.payload.clipId === "string" ? job.payload.clipId : null,
     startedAt: job.startedAt?.toISOString() ?? null,
     finishedAt: job.finishedAt?.toISOString() ?? null,
+    // A finished refind's detail says how it ended, for the editor.
     detail:
-      job.status === "running"
+      job.status === "running" || job.type === "refind_footage"
         ? (stepDetailSchema.safeParse(job.detail).data ?? null)
         : null,
   }))

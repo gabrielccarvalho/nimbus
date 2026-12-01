@@ -56,6 +56,12 @@ export type Sourced = {
   byTier: Record<FootageTier | "card" | "titleCard", number>
   visionCalls: number
   stillVisionCalls: number
+  youtubeSkipped: boolean
+}
+
+export type SourcingScope = {
+  sceneIds: ReadonlySet<string>
+  exclude: ReadonlySet<string>
 }
 
 const FETCH_ROUNDS = 3
@@ -90,10 +96,13 @@ export async function sourceFootage(input: {
   scratch: string
   signal: AbortSignal
   report: (detail: SourcingDetail, progress: number) => void
+  scope?: SourcingScope
 }): Promise<Sourced> {
-  const { project, voiceover, judge, scratch, signal } = input
+  const { project, voiceover, judge, scratch, signal, scope } = input
   const voiced = new Set(voiceover.scenes.map((scene) => scene.sceneId))
-  const scenes = input.scenes.filter((scene) => voiced.has(scene.id))
+  const scenes = input.scenes.filter(
+    (scene) => voiced.has(scene.id) && (!scope || scope.sceneIds.has(scene.id))
+  )
   const byId = new Map(scenes.map((scene) => [scene.id, scene]))
   const slots = shotSlots(voiceover.scenes, voiceover.durationMs).filter(
     (slot) => byId.has(slot.sceneId)
@@ -135,6 +144,7 @@ export async function sourceFootage(input: {
           continue
         }
         for (const match of found.matches) {
+          if (scope?.exclude.has(match.sourceKey)) continue
           if (!owners.has(match.key)) owners.set(match.key, source)
           matches.push(match)
         }
@@ -291,6 +301,7 @@ export async function sourceFootage(input: {
     })
     for (const asset of stills.values()) staged.set(asset.id, asset)
 
+    // A scoped run only looks for footage; a slot it can't fill keeps its own.
     const carded: typeof empty = []
     for (const entry of empty) {
       const still = stills.get(entry.scene.id)
@@ -308,7 +319,7 @@ export async function sourceFootage(input: {
           : null
       )
       if (!picks.every(Boolean)) {
-        carded.push(entry)
+        if (!scope) carded.push(entry)
         continue
       }
       entry.sceneSlots.forEach(({ i }, n) =>
@@ -371,11 +382,18 @@ export async function sourceFootage(input: {
     }
     throwIfAborted(signal)
 
-    const shots: NewShot[] = slots.map((slot, i) => ({
-      ...slot,
-      ...picked.get(i)!,
-      youtubePending: pending.has(`${slot.sceneId}:${slot.slot}`),
-    }))
+    const shots: NewShot[] = slots.flatMap((slot, i) => {
+      const pick = picked.get(i)
+      return pick
+        ? [
+            {
+              ...slot,
+              ...pick,
+              youtubePending: pending.has(`${slot.sceneId}:${slot.slot}`),
+            },
+          ]
+        : []
+    })
     const used = new Set(
       shots.flatMap((shot) =>
         [shot.chosen, ...shot.alternatives].map((pick) => pick.assetId)
@@ -408,6 +426,7 @@ export async function sourceFootage(input: {
       byTier,
       visionCalls: vision.used,
       stillVisionCalls: stillVision.used,
+      youtubeSkipped,
     }
   } catch (error) {
     await removeStaged([...staged.values()])

@@ -22,10 +22,11 @@ import { NICHE_PROFILES, resolveNiche } from "../highlights/niches"
 import { loadPlaybook } from "../insights/repository"
 import { buildManualPrompt } from "../highlights/prompt"
 import { jobQueue, type Job } from "../jobs/queue"
+import { isDraftEditJob, type DraftEditJobType } from "../jobs/schema"
 import { stepDetailSchema } from "../pipeline/detail"
 import { classifyAspect } from "../pipeline/steps/probe-parse"
 import { musicTracksFor } from "../music/queries"
-import { getProjectSnapshot } from "../pipeline/snapshot"
+import { getProjectSnapshot, type ProjectSnapshot } from "../pipeline/snapshot"
 import { transcriptRepository } from "../transcription/repository"
 import type { SkipReason } from "../transcription/schema"
 import { assetRepository, projectRepository, type Project } from "./repository"
@@ -380,9 +381,19 @@ export async function getClipEditor(projectId: string, clipId: string) {
           startMs: scene.startMs,
           endMs: scene.endMs,
         })),
-        searchesLeft: FOOTAGE.searchesPerVideo,
+        searchesLeft: Math.max(
+          0,
+          FOOTAGE.searchesPerVideo - project.aiSearches
+        ),
         revoice: { usedCharacters: 0, capCharacters: 0 },
-        job: null,
+        job: draftJob(snapshot),
+        revision:
+          snapshot?.jobs.find(
+            (job) =>
+              isDraftEditJob(job.type) &&
+              job.status !== "queued" &&
+              job.status !== "running"
+          )?.id ?? null,
       }
     : null
   const source = assets.find((a) => a.kind === "source")
@@ -488,12 +499,26 @@ function sourceLoudness(
 
 export type SourceLoudness = NonNullable<ReturnType<typeof sourceLoudness>>
 
+function draftJob(snapshot: ProjectSnapshot | undefined): ClipEditorAi["job"] {
+  for (const job of snapshot?.jobs ?? []) {
+    if (
+      isDraftEditJob(job.type) &&
+      (job.status === "queued" || job.status === "running")
+    ) {
+      return { type: job.type, progress: job.progress }
+    }
+  }
+  return null
+}
+
 export type ClipEditorAi = {
   shots: PageShot[]
   scenes: { id: string; narration: string; startMs: number; endMs: number }[]
   searchesLeft: number
   revoice: { usedCharacters: number; capCharacters: number }
-  job: { type: "refind_footage" | "revoice"; progress: number } | null
+  job: { type: DraftEditJobType; progress: number } | null
+  // The last footage or narration update, so the editor reloads the clip it changed.
+  revision: string | null
 }
 
 export type PartSource = NonNullable<

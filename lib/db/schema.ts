@@ -235,6 +235,7 @@ export const projects = pgTable(
     kind: text("kind").$type<ProjectKind>().notNull().default("stream"),
     brief: jsonb("brief").$type<AiBrief | null>(),
     aiGoes: integer("ai_goes").notNull().default(0),
+    aiSearches: integer("ai_searches").notNull().default(0),
     status: text("status").$type<ProjectStatus>().notNull(),
     failedStep: text("failed_step").$type<ProjectStatus>(),
     error: text("error"),

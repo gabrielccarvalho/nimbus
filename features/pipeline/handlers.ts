@@ -7,7 +7,7 @@ import { refundAiVideo } from "../ai/metering"
 import { AI_DRAFT_STEPS } from "../ai/schema"
 import { clipRepository } from "../clips/repository"
 import { jobQueue, type Job } from "../jobs/queue"
-import type { JobType } from "../jobs/schema"
+import { isDraftEditJob, type JobType } from "../jobs/schema"
 import type { JobHandlers } from "../jobs/worker-loop"
 import { failMusicProbe, probeMusicStep } from "../music/probe-step"
 import { projectRepository } from "../projects/repository"
@@ -22,6 +22,7 @@ import { settleRendering } from "../render/service"
 import { jobTypeForStep, statusForJobType } from "./state-machine"
 import { probeStep } from "./steps/probe"
 import { publishClipStep } from "./steps/publish-clip"
+import { refindStep } from "./steps/refind"
 import { renderClipStep } from "./steps/render-clip"
 import { renderEditStep } from "./steps/render-edit"
 import { researchStep } from "./steps/research"
@@ -57,6 +58,7 @@ export const pipelineHandlers: JobHandlers = {
   voice: voiceStep,
   source: sourceStep,
   compose: composeStep,
+  refind_footage: refindStep,
 }
 
 export const AI_DRAFT_JOB_TYPES: ReadonlySet<JobType> = new Set(
@@ -82,6 +84,7 @@ export function jobStallTimeoutMs(job: Job): number {
     case "sync_uploads":
     case "research":
     case "source":
+    case "refind_footage":
       return 15 * MINUTE
     case "sweep":
     case "sync_stats_batch":
@@ -91,6 +94,7 @@ export function jobStallTimeoutMs(job: Job): number {
     case "probe_music":
     case "voice":
     case "compose":
+    case "revoice":
       return 5 * MINUTE
   }
 }
@@ -137,7 +141,13 @@ export async function onJobFinalFailure(db: Db, job: Job, error: AppError) {
     await settleRendering(db, job.projectId)
     return
   }
-  if (job.type === "render_edit" || job.type === "sweep") return
+  if (
+    job.type === "render_edit" ||
+    job.type === "sweep" ||
+    isDraftEditJob(job.type)
+  ) {
+    return
+  }
   const projectId = job.projectId
   await withTransaction(db, async (tx) => {
     const failed = await projectRepository(tx).markFailed(

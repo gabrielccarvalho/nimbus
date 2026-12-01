@@ -6,9 +6,14 @@ import {
   within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 import { setClipStatusAction, updateClipAction } from "@/features/clips/actions"
+import {
+  fetchYouTubeMatchesAction,
+  searchShotAgainAction,
+} from "@/features/footage/actions"
 import type { Clip } from "@/features/clips/repository"
 import { detectWebcam } from "@/features/layout/detect-webcam"
 import { gameplayBox, refitGameplay } from "@/features/layout/geometry"
@@ -21,9 +26,10 @@ import { ClipEditor } from "./clip-editor"
 import { editorShortcuts } from "./clip-shortcuts"
 
 const push = vi.fn()
+const refresh = vi.fn()
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn(), push }),
+  useRouter: () => ({ refresh, push }),
 }))
 
 vi.mock("sonner", () => ({
@@ -38,6 +44,11 @@ vi.mock("@/features/clips/actions", () => ({
   updateClipAction: vi.fn(),
   setClipStatusAction: vi.fn(),
   planClipEffectsAction: vi.fn(),
+}))
+
+vi.mock("@/features/footage/actions", () => ({
+  fetchYouTubeMatchesAction: vi.fn(),
+  searchShotAgainAction: vi.fn(),
 }))
 
 vi.mock("@/features/render/actions", () => ({
@@ -110,42 +121,47 @@ async function add(...path: string[]) {
   }
 }
 
+function editorProps(
+  edit: Partial<Clip> = {},
+  props: Partial<React.ComponentProps<typeof ClipEditor>> = {}
+): React.ComponentProps<typeof ClipEditor> {
+  return {
+    projectId: "p1",
+    projectName: "Friday stream",
+    clip: { ...clip, ...edit },
+    src: "/media/proxy.mp4",
+    sourceDurationMs: 120_000,
+    sourceWidth: W,
+    sourceHeight: H,
+    fps: 30,
+    words: [],
+    format: "vertical",
+    partSources: [],
+    settings,
+    settingsData: {} as ProjectSettingsData,
+    installedFonts: [],
+    snapshot,
+    publishing: {
+      channel: null,
+      defaults: { privacy: "public", tags: [], hashtags: "" },
+      publications: {},
+      publishesLeftToday: null,
+    },
+    siblings: { index: 0, count: 2, previousId: null, nextId: "c2" },
+    musicTracks: [],
+    trendingMusic: Promise.resolve({ status: "no_channel" }),
+    loudness: null,
+    narration: null,
+    language: "en",
+    ...props,
+  }
+}
+
 function renderEditor(
   edit: Partial<Clip> = {},
   props: Partial<React.ComponentProps<typeof ClipEditor>> = {}
 ) {
-  return render(
-    <ClipEditor
-      projectId="p1"
-      projectName="Friday stream"
-      clip={{ ...clip, ...edit }}
-      src="/media/proxy.mp4"
-      sourceDurationMs={120_000}
-      sourceWidth={W}
-      sourceHeight={H}
-      fps={30}
-      words={[]}
-      format="vertical"
-      partSources={[]}
-      settings={settings}
-      settingsData={{} as ProjectSettingsData}
-      installedFonts={[]}
-      snapshot={snapshot}
-      publishing={{
-        channel: null,
-        defaults: { privacy: "public", tags: [], hashtags: "" },
-        publications: {},
-        publishesLeftToday: null,
-      }}
-      siblings={{ index: 0, count: 2, previousId: null, nextId: "c2" }}
-      musicTracks={[]}
-      trendingMusic={Promise.resolve({ status: "no_channel" })}
-      loudness={null}
-      narration={null}
-      language="en"
-      {...props}
-    />
-  )
+  return render(<ClipEditor {...editorProps(edit, props)} />)
 }
 
 function setViewport(wide: boolean) {
@@ -916,8 +932,11 @@ describe("ClipEditor for an AI draft", () => {
     searchesLeft: 30,
     revoice: { usedCharacters: 0, capCharacters: 0 },
     job: null,
+    revision: null,
   }
-  const renderAi = () =>
+  const renderAi = (
+    props: Partial<React.ComponentProps<typeof ClipEditor>> = {}
+  ) =>
     renderEditor(aiClip, {
       format: "horizontal",
       partSources: ["a", "b", "c", "alt-1", "alt-2"].map(file),
@@ -928,6 +947,7 @@ describe("ClipEditor for an AI draft", () => {
       narration: { url: "/media/voiceover-1.m4a", durationMs: 9_000 },
       ai,
       topic: "GTA 6",
+      ...props,
     })
   const lastSavedParts = () =>
     (vi.mocked(updateClipAction).mock.calls.at(-1)![2] as { parts: unknown[] })
@@ -1005,6 +1025,98 @@ describe("ClipEditor for an AI draft", () => {
     await user.click(uses[1]!)
     await waitFor(() =>
       expect(lastSavedParts()[1]).toMatchObject({ assetId: "alt-2" })
+    )
+  })
+
+  it("searches a shot again and fetches YouTube matches", async () => {
+    vi.mocked(searchShotAgainAction).mockResolvedValue({
+      ok: true,
+      value: undefined,
+    })
+    vi.mocked(fetchYouTubeMatchesAction).mockResolvedValue({
+      ok: true,
+      value: undefined,
+    })
+    const user = userEvent.setup()
+    renderAi()
+    await user.click(screen.getByRole("button", { name: /Shot 1 of 3/ }))
+    const section = screen.getByRole("region", { name: "Shot" })
+    expect(within(section).getByText("30 searches left")).toBeVisible()
+    await user.click(
+      within(section).getByRole("button", { name: "Search again" })
+    )
+    expect(searchShotAgainAction).toHaveBeenCalledWith("p1", "s1")
+    const fetch = () =>
+      screen.getByRole("button", { name: "Fetch YouTube matches" })
+    await waitFor(() => expect(fetch()).toBeEnabled())
+    await user.click(fetch())
+    expect(fetchYouTubeMatchesAction).toHaveBeenCalledWith("p1")
+    expect(refresh).toHaveBeenCalled()
+  })
+
+  it("locks the editor while footage is updating and reloads when it ends", async () => {
+    const job = {
+      id: "j1",
+      type: "refind_footage" as const,
+      status: "running" as const,
+      progress: 40,
+      attempts: 1,
+      error: null,
+      clipId: null,
+      startedAt: null,
+      finishedAt: null,
+      detail: null,
+    }
+    const updating = {
+      ai: { ...ai, job: { type: "refind_footage" as const, progress: 40 } },
+      snapshot: { ...snapshot, jobs: [job] },
+    }
+    const user = userEvent.setup()
+    const { rerender } = renderAi(updating)
+    expect(screen.getByText("Updating footage · 40%")).toBeVisible()
+    expect(screen.getByLabelText("Title")).toHaveAttribute("readonly")
+    await user.click(screen.getByRole("button", { name: /Shot 2 of 3/ }))
+    const section = screen.getByRole("region", { name: "Shot" })
+    for (const name of [/Use this/, /Search again/, /Fetch YouTube/]) {
+      for (const button of within(section).getAllByRole("button", { name })) {
+        expect(button).toBeDisabled()
+      }
+    }
+    await user.keyboard("w")
+    await user.keyboard("a")
+    expect(updateClipAction).not.toHaveBeenCalled()
+    expect(setClipStatusAction).not.toHaveBeenCalled()
+    refresh.mockClear()
+
+    rerender(
+      <ClipEditor
+        {...editorProps(aiClip, {
+          format: "horizontal",
+          partSources: ["a", "b", "c", "alt-1", "alt-2"].map(file),
+          src: undefined,
+          sourceDurationMs: undefined,
+          sourceWidth: undefined,
+          sourceHeight: undefined,
+          narration: { url: "/media/voiceover-1.m4a", durationMs: 9_000 },
+          topic: "GTA 6",
+          ai: updating.ai,
+          snapshot: {
+            ...snapshot,
+            jobs: [
+              {
+                ...job,
+                status: "succeeded",
+                progress: 100,
+                detail: { kind: "refind", outcome: "no_browser" },
+              },
+            ],
+          },
+        })}
+      />
+    )
+    await waitFor(() => expect(refresh).toHaveBeenCalled())
+    expect(toast.info).toHaveBeenCalledWith(
+      "Open Nimbus in a browser with the Nimbus extension, then fetch again."
     )
   })
 

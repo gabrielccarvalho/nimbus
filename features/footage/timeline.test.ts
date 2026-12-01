@@ -6,6 +6,7 @@ import {
   remapPick,
   shotTargets,
   swapPart,
+  swapShot,
   type ShotTarget,
 } from "./timeline"
 
@@ -373,6 +374,50 @@ describe("swapPart", () => {
     expect(
       swapPart(parts, 3, { assetId: "b", startMs: 0, endMs: 1_000 }, durationOf)
     ).toEqual(parts)
+  })
+})
+
+describe("swapShot", () => {
+  it("gives a shot's later parts to its first and swaps the new pick in", () => {
+    const parts = [
+      { shotId: "s1", assetId: "short", startMs: 0, endMs: 3_000 },
+      { shotId: "s2", assetId: "b", startMs: 0, endMs: 2_000 },
+      { shotId: "s1", assetId: "short", startMs: 0, endMs: 1_500 },
+    ]
+    const swapped = swapShot(
+      parts,
+      "s1",
+      { assetId: "a", startMs: 1_000, endMs: 4_000 },
+      durationOf
+    )
+    expect(swapped).toEqual([
+      { shotId: "s1", assetId: "a", startMs: 1_000, endMs: 5_500 },
+      { shotId: "s2", assetId: "b", startMs: 0, endMs: 2_000 },
+    ])
+    expect(partsDuration(swapped!)).toBe(partsDuration(parts))
+  })
+
+  it("refits when the new file can't hold the shot, and gives up on a shot the clip lacks", () => {
+    const parts = [
+      { shotId: "s1", assetId: "a", startMs: 0, endMs: 5_000 },
+      { shotId: "s2", assetId: "b", startMs: 0, endMs: 3_000 },
+    ]
+    const swapped = swapShot(
+      parts,
+      "s1",
+      { assetId: "two", startMs: 0, endMs: 2_000 },
+      durationOf
+    )
+    expect(swapped![0]).toMatchObject({ shotId: "s1", assetId: "two" })
+    expect(partsDuration(swapped!)).toBe(8_000)
+    expect(
+      swapShot(
+        parts,
+        "s9",
+        { assetId: "a", startMs: 0, endMs: 1_000 },
+        durationOf
+      )
+    ).toBeNull()
   })
 })
 

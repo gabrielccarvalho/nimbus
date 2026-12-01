@@ -27,6 +27,10 @@ export const editor = defineMessages({
       rejected: "Rejected",
       approved: "Approved",
       clipSettings: "Clip settings",
+      updating: {
+        refind_footage: (percent: number) => `Updating footage · ${percent}%`,
+        revoice: (percent: number) => `Updating narration · ${percent}%`,
+      },
     },
     saveState: {
       failed: "Failed",
@@ -227,6 +231,10 @@ export const editor = defineMessages({
         betterMatch: "Better match on YouTube",
         alternatives: "Alternatives",
         use: "Use this",
+        searchAgain: "Search again",
+        fetchYouTube: "Fetch YouTube matches",
+        searchesLeft: (count: number) =>
+          `${count} ${plural("en-US", count, { one: "search", other: "searches" })} left`,
       },
       scene: {
         label: "Scene",
@@ -298,6 +306,8 @@ export const editor = defineMessages({
       noRoom: "No room at the playhead. Move the playhead or free a track.",
       noRoomForPart: "No room after the last part. Set a part's times instead.",
       cantSwap: "That footage can't fill this shot.",
+      noBrowser:
+        "Open Nimbus in a browser with the Nimbus extension, then fetch again.",
     },
   },
   "pt-BR": {
@@ -320,6 +330,11 @@ export const editor = defineMessages({
       rejected: "Rejeitado",
       approved: "Aprovado",
       clipSettings: "Configurações do corte",
+      updating: {
+        refind_footage: (percent: number) =>
+          `Atualizando imagens · ${percent}%`,
+        revoice: (percent: number) => `Atualizando narração · ${percent}%`,
+      },
     },
     saveState: {
       failed: "Falhou",
@@ -522,6 +537,10 @@ export const editor = defineMessages({
         betterMatch: "Melhor opção no YouTube",
         alternatives: "Alternativas",
         use: "Usar esta",
+        searchAgain: "Buscar de novo",
+        fetchYouTube: "Buscar opções no YouTube",
+        searchesLeft: (count: number) =>
+          `${count} ${plural("pt-BR", count, { one: "busca restante", other: "buscas restantes" })}`,
       },
       scene: {
         label: "Cena",
@@ -597,6 +616,8 @@ export const editor = defineMessages({
       noRoomForPart:
         "Sem espaço depois da última parte. Defina os tempos de uma parte.",
       cantSwap: "Essas imagens não cobrem esta cena.",
+      noBrowser:
+        "Abra o Nimbus em um navegador com a extensão do Nimbus e busque de novo.",
     },
   },
 })

@@ -15,12 +15,13 @@ import { syncAutoEffects } from "@/features/effects/service"
 import { FOOTAGE } from "@/features/footage/config"
 import { footageRepository } from "@/features/footage/repository"
 import type { FootageOrigin } from "@/features/footage/schema"
+import { jobQueue } from "@/features/jobs/queue"
 import { getClipEditor, getProjectClips } from "@/features/projects/queries"
 import { assetRepository } from "@/features/projects/repository"
 import { startEditRender } from "@/features/render/service"
 import { transcriptRepository } from "@/features/transcription/repository"
 
-import { assets, projects, workspaces } from "@/lib/db/schema"
+import { assets, jobs, projects, workspaces } from "@/lib/db/schema"
 import { mediaUrl } from "@/lib/format"
 
 import { seedHorizontalClip, seedNarration } from "../utils/multi-source"
@@ -580,6 +581,39 @@ describe("getClipEditor on an AI video", () => {
       searchesLeft: FOOTAGE.searchesPerVideo,
       revoice: { usedCharacters: 0, capCharacters: 0 },
       job: null,
+    })
+  })
+
+  it("counts the searches left and shows a running footage update", async () => {
+    const draft = await seedAiDraft(({ wide }) => [
+      { assetId: wide, startMs: 0, endMs: 6_000 },
+    ])
+    await ownProject(draft.projectId)
+    await env.db
+      .update(projects)
+      .set({ aiSearches: 3 })
+      .where(eq(projects.id, draft.projectId))
+    const job = await jobQueue(env.db).enqueue({
+      type: "refind_footage",
+      projectId: draft.projectId,
+      payload: { mode: "youtube" },
+    })
+    expect(
+      (await getClipEditor(draft.projectId, draft.clipId))?.ai
+    ).toMatchObject({
+      searchesLeft: FOOTAGE.searchesPerVideo - 3,
+      job: { type: "refind_footage", progress: 0 },
+      revision: null,
+    })
+    await env.db
+      .update(jobs)
+      .set({ status: "succeeded" })
+      .where(eq(jobs.id, job.id))
+    expect(
+      (await getClipEditor(draft.projectId, draft.clipId))?.ai
+    ).toMatchObject({
+      job: null,
+      revision: job.id,
     })
   })
 })
