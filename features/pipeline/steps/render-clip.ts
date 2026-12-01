@@ -272,11 +272,16 @@ export const renderClipStep: JobHandler = async ({
     }))
     if (narration && audio?.voice) {
       music.push({
-        file: await storage.localCopy(
-          narration.asset.storageKey,
-          scratch,
-          signal
-        ),
+        file: await storage
+          .localCopy(narration.asset.storageKey, scratch, signal)
+          .catch((error: unknown) => {
+            if (error instanceof AppError && error.code === "NOT_FOUND") {
+              throw new AppError("CONFLICT", NARRATION_MISSING_MESSAGE, {
+                cause: error,
+              })
+            }
+            throw error
+          }),
         seekMs: 0,
       })
     }

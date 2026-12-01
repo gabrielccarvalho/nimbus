@@ -12,6 +12,7 @@ import { clipRepository } from "@/features/clips/repository"
 import { FRAMES } from "@/features/layout/geometry"
 import { assetRepository } from "@/features/projects/repository"
 import { runFfmpeg } from "@/features/render/ffmpeg-runner"
+import { audioGraph } from "@/features/render/filtergraph"
 import { concatList, segmentArgs } from "@/features/render/segments"
 import { startClipRenders } from "@/features/render/service"
 import { jobs } from "@/lib/db/schema"
@@ -137,6 +138,13 @@ describe("render_clip for an AI video", () => {
     expect((await render(seeded)).error).toBe(NARRATION_MISSING_MESSAGE)
   })
 
+  it("refuses a narration whose stored file is gone", async () => {
+    const seeded = await seedHorizontalClip(env.db, { kind: "ai" })
+    const { asset } = await seedNarration(env.db, seeded.projectId)
+    await getStorage().remove(asset.storageKey)
+    expect((await render(seeded)).error).toBe(NARRATION_MISSING_MESSAGE)
+  })
+
   it("refuses a narration of an older script", async () => {
     const seeded = await seedHorizontalClip(env.db, { kind: "ai" })
     await seedNarration(env.db, seeded.projectId)
@@ -147,6 +155,59 @@ describe("render_clip for an AI video", () => {
     )
     await ai.approve(latest.id, null)
     expect((await render(seeded)).error).toBe(NARRATION_MISSING_MESSAGE)
+  })
+})
+
+describe("the narration in the mix", () => {
+  it("plays a mono voiceover as loud as the same voice in stereo", async () => {
+    const plan = {
+      trackId: "voiceover",
+      startMs: 0,
+      inMs: 0,
+      musicDb: 0,
+      lengthMs: 3_000,
+      fadeInMs: 0,
+      fadeOutMs: 0,
+      duck: [],
+    }
+    const tone = "sine=f=440:d=3:sample_rate=48000"
+    const level = async (graph: string, voice: string) => {
+      const file = path.join(env.scratchDir, "mix.wav")
+      await runFfmpeg([
+        "-f",
+        "lavfi",
+        "-i",
+        "anullsrc=r=48000:cl=stereo:d=3",
+        "-f",
+        "lavfi",
+        "-i",
+        voice,
+        "-filter_complex",
+        graph,
+        "-map",
+        "[a]",
+        "-y",
+        file,
+      ])
+      return meanVolume(file)
+    }
+    const mono = await level(
+      audioGraph({
+        from: "0",
+        to: "3",
+        audio: { sourceDb: null, music: [], voice: plan },
+      }),
+      tone
+    )
+    const stereo = await level(
+      audioGraph({
+        from: "0",
+        to: "3",
+        audio: { sourceDb: null, music: [plan], voice: null },
+      }),
+      `${tone},pan=stereo|c0=c0|c1=c0`
+    )
+    expect(Math.abs(mono - stereo)).toBeLessThan(0.2)
   })
 })
 

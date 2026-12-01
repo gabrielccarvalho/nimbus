@@ -163,7 +163,7 @@ describe("audioGraph", () => {
     expect(graph).toContain("amix=inputs=3")
     expect(graph).toContain("volume=0")
     expect(graph.split(";\n")[2]).toBe(
-      "[2:a]atrim=end=15.000,asetpts=PTS-STARTPTS,aformat=sample_rates=48000:channel_layouts=stereo,volume=0dB[m1]"
+      "[2:a]atrim=end=15.000,asetpts=PTS-STARTPTS,pan=stereo|c0=c0|c1=c0,aformat=sample_rates=48000:channel_layouts=stereo[m1]"
     )
     expect(
       audioGraph({

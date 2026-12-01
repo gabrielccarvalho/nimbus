@@ -71,6 +71,8 @@ export const isJoined = (
 ): parts is readonly TimeRange[] => (parts?.length ?? 0) > 1
 
 const STEREO_48K = "aformat=sample_rates=48000:channel_layouts=stereo"
+// aformat up-mixes mono 3 dB down per side; Web Audio copies it at full level.
+const MONO_TO_STEREO = "pan=stereo|c0=c0|c1=c0"
 const LIMITER = "alimiter=limit=0.95:level=0:latency=1"
 
 function duckVolume(duck: MusicPlan["duck"]) {
@@ -86,13 +88,14 @@ function duckVolume(duck: MusicPlan["duck"]) {
   return `volume='pow(10,${DUCK_DB / 20}*(${terms.join("+")}))':eval=frame`
 }
 
-function musicBranch(music: MusicPlan, input: number) {
+function musicBranch(music: MusicPlan, input: number, mono = false) {
   const { startMs, musicDb, lengthMs, fadeInMs, fadeOutMs, duck } = music
   return [
     `[${input}:a]atrim=end=${seconds(lengthMs)}`,
     "asetpts=PTS-STARTPTS",
+    ...(mono ? [MONO_TO_STEREO] : []),
     STEREO_48K,
-    `volume=${musicDb}dB`,
+    ...(musicDb !== 0 ? [`volume=${musicDb}dB`] : []),
     ...(duck.length > 0 ? [duckVolume(duck)] : []),
     ...(fadeInMs > 0 ? [`afade=t=in:st=0:d=${seconds(fadeInMs)}`] : []),
     ...(fadeOutMs > 0
@@ -117,8 +120,8 @@ export function audioGraph({
 }) {
   const sourceDb = audio ? audio.sourceDb : 0
   const tracks = [
-    ...(audio?.music ?? []),
-    ...(audio?.voice ? [audio.voice] : []),
+    ...(audio?.music ?? []).map((plan) => ({ plan, mono: false })),
+    ...(audio?.voice ? [{ plan: audio.voice, mono: true }] : []),
   ]
   const source = [
     ...(joined
@@ -141,7 +144,8 @@ export function audioGraph({
   return [
     `${[...source, STEREO_48K].join(",")}[src]`,
     ...tracks.map(
-      (plan, i) => `${musicBranch(plan, i + (joined?.inputs ?? 1))}[m${i}]`
+      ({ plan, mono }, i) =>
+        `${musicBranch(plan, i + (joined?.inputs ?? 1), mono)}[m${i}]`
     ),
     `[src]${labels}amix=inputs=${tracks.length + 1}:duration=first:dropout_transition=0:normalize=0,${LIMITER}[a]`,
   ].join(";\n")
