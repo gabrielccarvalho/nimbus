@@ -251,8 +251,22 @@ describe("cardTexts", () => {
     const texts = cardTexts(quote)
     expect(Object.keys(texts)).toEqual(["text"])
     const lines = texts.text!.split("\n")
-    expect(lines).toHaveLength(4)
-    for (const line of lines) expect(line.length).toBeLessThanOrEqual(30)
+    expect(lines).toHaveLength(5)
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(40)
+  })
+
+  it("never cuts a quote or a subtitle at its cap", () => {
+    const words = (length: number) =>
+      "a cartographer's extraordinarily ".repeat(10).slice(0, length).trim()
+    const quote = cardTexts({ kind: "quote", text: words(140), source: null })
+    expect(quote.text).not.toContain("…")
+    const icon = cardTexts({
+      kind: "icon",
+      icon: "star",
+      title: "Title",
+      subtitle: words(80),
+    })
+    expect(icon.subtitle).not.toContain("…")
   })
 
   it("writes an icon as its font's character", () => {

@@ -409,20 +409,56 @@ it("draws a different glyph for every icon", async () => {
     title: "Same title",
     subtitle: null,
   }
-  const sums = new Set<string>()
-  for (const glyph of [
-    ...CARD_ICONS.map((icon) => CARD_ICON_CODEPOINTS[icon]),
-    "\ue000",
-  ]) {
-    const file = await drawCard(layout, { icon: glyph, title: "Same title" })
+  const contrast = (file: string) => {
     const icon = framePixels(file, 0, "400:300:760:120", "gray")
-    expect(
+    return (
       icon.reduce((a, b) => Math.max(a, b)) -
-        icon.reduce((a, b) => Math.min(a, b))
-    ).toBeGreaterThan(100)
+      icon.reduce((a, b) => Math.min(a, b))
+    )
+  }
+  const sums = new Set<string>()
+  for (const icon of CARD_ICONS) {
+    const file = await drawCard(layout, {
+      icon: CARD_ICON_CODEPOINTS[icon],
+      title: "Same title",
+    })
+    expect(contrast(file)).toBeGreaterThan(100)
     sums.add(await md5(file))
   }
-  expect(sums.size).toBe(CARD_ICONS.length + 1)
+  expect(sums.size).toBe(CARD_ICONS.length)
+
+  const unmapped = await drawCard(layout, {
+    icon: "\ue001",
+    title: "Same title",
+  })
+  expect(contrast(unmapped)).toBeLessThan(10)
+})
+
+it("keeps the longest quote and subtitle whole and inside the frame", async () => {
+  const words = (length: number) =>
+    "WE MADE THE BIGGEST WORLD WE HAVE EVER MADE ".repeat(4).slice(0, length)
+  const quote: CardLayout = {
+    kind: "quote",
+    text: words(140).toLowerCase().trim(),
+    source: null,
+  }
+  const icon: CardLayout = {
+    kind: "icon",
+    icon: "star",
+    title: "Title",
+    subtitle: words(80).trim(),
+  }
+  for (const layout of [quote, icon]) {
+    const card = await stageCard({ projectId, layout, scratch, signal })
+    const file = path.join(env.dataDir, card.storageKey)
+    const edges = [
+      framePixels(file, 0, "40:1080:0:0", "gray"),
+      framePixels(file, 0, "40:1080:1880:0", "gray"),
+    ]
+    for (const edge of edges) {
+      expect(Math.max(...edge) - Math.min(...edge)).toBeLessThan(10)
+    }
+  }
 })
 
 it("renders a quote holding %, :, \\ and ' literally", async () => {

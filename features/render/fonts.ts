@@ -9,7 +9,10 @@ import {
 
 export const CAPTION_FONTS_DIR = path.resolve(process.cwd(), "assets/fonts")
 
-export const ICON_FONT_PATH = path.join(CAPTION_FONTS_DIR, "Phosphor-Bold.ttf")
+export const ICON_FONT_PATH = path.resolve(
+  process.cwd(),
+  "assets/icons/Phosphor-Bold.ttf"
+)
 
 export const captionFontPath = (id: CaptionFontId) =>
   path.join(CAPTION_FONTS_DIR, CAPTION_FONTS[id].file)

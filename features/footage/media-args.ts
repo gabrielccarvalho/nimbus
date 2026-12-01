@@ -4,7 +4,7 @@ import {
   type CaptionColorToken,
 } from "../captions/styles"
 import { escapeFilterPath, seconds } from "../render/filtergraph"
-import { CARD_ICON_CODEPOINTS, type CardLayout } from "./cards"
+import { cardFields, type CardLayout } from "./cards"
 import { FOOTAGE } from "./config"
 
 const CAP_WIDTH = "scale='min(1920,iw)':-2"
@@ -313,32 +313,9 @@ const CARD_ELEMENTS: Record<CardLayout["kind"], CardElement[]> = {
 // Columns and lines per text; a text not listed fits on one line by its cap.
 const CARD_WRAP: Record<string, [number, number]> = {
   label: [34, 2],
-  text: [30, 4],
+  text: [40, 5],
   title: [26, 2],
-  subtitle: [34, 2],
-}
-
-function cardFields(layout: CardLayout): Record<string, string | null> {
-  switch (layout.kind) {
-    case "number":
-      return { value: layout.value, label: layout.label }
-    case "quote":
-      return { text: layout.text, source: layout.source }
-    case "icon":
-      return {
-        icon: CARD_ICON_CODEPOINTS[layout.icon],
-        title: layout.title,
-        subtitle: layout.subtitle,
-      }
-    case "comparison":
-      return {
-        title: layout.title,
-        "left.label": layout.left.label,
-        "left.value": layout.left.value,
-        "right.label": layout.right.label,
-        "right.value": layout.right.value,
-      }
-  }
+  subtitle: [46, 3],
 }
 
 export function cardTexts(layout: CardLayout): Record<string, string> {

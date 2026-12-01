@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { CARD_GLYPH_RANGES } from "./card-glyphs"
+
 export const CARD_ICONS = [
   "trophy",
   "chart-line-up",
@@ -19,7 +21,7 @@ export const CARD_ICONS = [
 export type CardIcon = (typeof CARD_ICONS)[number]
 
 // From src/bold/style.css of @phosphor-icons/web 2.1.2, the version of
-// assets/fonts/Phosphor-Bold.ttf.
+// assets/icons/Phosphor-Bold.ttf.
 export const CARD_ICON_CODEPOINTS: Record<CardIcon, string> = {
   trophy: "\ue67e",
   "chart-line-up": "\ue156",
@@ -92,30 +94,36 @@ export const cardLayoutSchema = z.discriminatedUnion("kind", [
 ])
 export type CardLayout = z.infer<typeof cardLayoutSchema>
 
-const CARD_SCRIPT =
-  /^[\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u
-const PICTOGRAPH = /\p{Extended_Pictographic}/u
-
-const layoutTexts = (layout: CardLayout) => {
+export function cardFields(layout: CardLayout): Record<string, string | null> {
   switch (layout.kind) {
     case "number":
-      return [layout.value, layout.label]
+      return { value: layout.value, label: layout.label }
     case "quote":
-      return [layout.text, layout.source]
+      return { text: layout.text, source: layout.source }
     case "icon":
-      return [layout.title, layout.subtitle]
+      return {
+        icon: CARD_ICON_CODEPOINTS[layout.icon],
+        title: layout.title,
+        subtitle: layout.subtitle,
+      }
     case "comparison":
-      return [
-        layout.title,
-        layout.left.label,
-        layout.left.value,
-        layout.right.label,
-        layout.right.value,
-      ]
+      return {
+        title: layout.title,
+        "left.label": layout.left.label,
+        "left.value": layout.left.value,
+        "right.label": layout.right.label,
+        "right.value": layout.right.value,
+      }
   }
 }
 
+const drawable = (char: string) => {
+  const code = char.codePointAt(0)!
+  return CARD_GLYPH_RANGES.some(([start, end]) => code >= start && code <= end)
+}
+
 export const cardFontsRender = (layout: CardLayout) =>
-  layoutTexts(layout).every(
-    (value) => !value || (CARD_SCRIPT.test(value) && !PICTOGRAPH.test(value))
+  Object.entries(cardFields(layout)).every(
+    ([key, value]) =>
+      key === "icon" || !value || [...value].every((char) => drawable(char))
   )

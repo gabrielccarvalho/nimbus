@@ -37,7 +37,8 @@
     "setup:vision": "tsx scripts/setup-vision.ts",
     "billing:product": "tsx --conditions=react-server scripts/billing-product.ts",
     "storage:push": "tsx --conditions=react-server scripts/storage-push.ts",
-    "extension:build": "tsx scripts/build-extension.ts"
+    "extension:build": "tsx scripts/build-extension.ts",
+    "cards:glyphs": "tsx scripts/card-glyphs.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.12.0",

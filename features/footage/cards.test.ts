@@ -110,13 +110,16 @@ describe("CARD_ICON_CODEPOINTS", () => {
 })
 
 describe("cardFontsRender", () => {
-  it("accepts Latin text and refuses scripts the card fonts don't have", () => {
+  it("accepts what both card fonts draw and refuses the rest", () => {
     const quote = (text: string) =>
       cardLayoutSchema.parse({ kind: "quote", text, source: null })
     expect(cardFontsRender(quote("Ça a coûté 3 500 € — «enfin»"))).toBe(true)
     expect(cardFontsRender(quote("ゲームの発売日"))).toBe(false)
     expect(cardFontsRender(quote("Игра года"))).toBe(false)
     expect(cardFontsRender(quote("Game of the year 🏆"))).toBe(false)
+    expect(cardFontsRender(quote("Nimbus© Clips® Pro™ STRAẞE"))).toBe(true)
+    expect(cardFontsRender(quote("Before → after"))).toBe(false)
+    expect(cardFontsRender(quote("ǅ is Latin but not in Oxanium"))).toBe(false)
     expect(
       cardFontsRender(
         cardLayoutSchema.parse({
