@@ -37,6 +37,33 @@ export const footageOriginSchema = z.object({
 })
 export type FootageOrigin = z.infer<typeof footageOriginSchema>
 
+// Postgres jsonb refuses NUL and lone surrogates, which provider text can carry.
+export function storableText(text: string, max: number) {
+  const capped = text
+    .replace(/[\p{Cc}\p{Cs}]/gu, (char) => (/\s/.test(char) ? " " : ""))
+    .slice(0, max)
+  return /[\ud800-\udbff]$/.test(capped) ? capped.slice(0, -1) : capped
+}
+
+const ORIGIN_TEXTS = [
+  "title",
+  "channel",
+  "sourceKey",
+  "prompt",
+  "licenceName",
+] as const
+
+export function storableOrigin(origin: FootageOrigin): FootageOrigin {
+  const stored = { ...origin }
+  for (const key of ORIGIN_TEXTS) {
+    const text = origin[key]
+    if (typeof text !== "string") continue
+    const max = footageOriginSchema.shape[key].unwrap().maxLength
+    stored[key] = storableText(text, max ?? text.length)
+  }
+  return stored
+}
+
 export const shotPickSchema = z.object({
   assetId: z.string().min(1),
   startMs: z.number().int().nonnegative(),

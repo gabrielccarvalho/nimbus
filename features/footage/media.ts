@@ -23,7 +23,7 @@ import {
   titleCardArgs,
   wrapCardLines,
 } from "./media-args"
-import type { FootageOrigin } from "./schema"
+import { type FootageOrigin, storableOrigin } from "./schema"
 import { photoSheetArgs } from "./sheets"
 
 export type StagedAsset = {
@@ -54,7 +54,7 @@ const TITLE_CARD_ORIGIN: FootageOrigin = {
 async function stage({
   projectId,
   kind,
-  origin,
+  origin: provided,
   scratch,
   signal,
   args,
@@ -86,6 +86,7 @@ async function stage({
     })
   }
   const { bytes } = stored
+  const origin = storableOrigin(provided)
   return kind === "footage"
     ? {
         id,

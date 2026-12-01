@@ -1,4 +1,5 @@
 import { cropsClean } from "./media-args"
+import { storableText } from "./schema"
 
 export const COMMONS_FILE_WIDTH = 1920
 
@@ -27,7 +28,9 @@ function decodeEntities(text: string) {
     (entity, decimal?: string, hex?: string, name?: string) => {
       if (name) return ENTITIES[name.toLowerCase()] ?? entity
       const code = decimal ? Number(decimal) : Number.parseInt(hex!, 16)
-      return code <= 0x10ffff ? String.fromCodePoint(code) : entity
+      const decodable =
+        code > 0x1f && code <= 0x10ffff && (code < 0xd800 || code > 0xdfff)
+      return decodable ? String.fromCodePoint(code) : entity
     }
   )
 }
@@ -70,7 +73,7 @@ export function plainArtist(html: string): {
     .replace(/\s+/g, " ")
     .trim()
   return {
-    name: Array.from(text).slice(0, MAX_ARTIST_LENGTH).join(""),
+    name: storableText(text, MAX_ARTIST_LENGTH),
     url: httpsLink(
       href ? decodeEntities(href[1] ?? href[2]!).trim() : undefined
     ),

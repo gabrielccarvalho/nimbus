@@ -95,6 +95,18 @@ describe("plainArtist", () => {
       plainArtist('<a href="https://u:p@evil.example/">Bo\u0000b‮</a>')
     ).toEqual({ name: "Bob", url: null })
   })
+
+  it("leaves entities for surrogates and control characters undecoded", () => {
+    const { name } = plainArtist("A&#xD800;B&#56320;C&#0;D&#x1f;E&#x1F600;")
+    expect(name).toBe("A&#xD800;B&#56320;C&#0;D&#x1f;E😀")
+    expect(name.isWellFormed()).toBe(true)
+  })
+
+  it("caps the name by UTF-16 length without splitting a pair", () => {
+    const name = plainArtist(`x${"😀".repeat(150)}`).name
+    expect(name).toHaveLength(199)
+    expect(name.isWellFormed()).toBe(true)
+  })
 })
 
 describe("usableImage", () => {

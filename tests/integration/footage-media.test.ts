@@ -21,6 +21,11 @@ import {
 } from "@/features/footage/media"
 import { photoSheetArgs } from "@/features/footage/sheets"
 import { FRAMES } from "@/features/layout/geometry"
+import {
+  assetRepository,
+  projectRepository,
+} from "@/features/projects/repository"
+import { defaultProjectSettings } from "@/features/projects/schema"
 import { captionFontPath, ICON_FONT_PATH } from "@/features/render/fonts"
 import { segmentArgs } from "@/features/render/segments"
 import { runFfmpeg, runFfprobe } from "@/features/render/ffmpeg-runner"
@@ -107,6 +112,36 @@ it("records the audio of a recording and its absence in a silent file", async ()
       output: "y",
     }).join(" ")
   ).toContain("anullsrc")
+})
+
+it("saves an origin whose provider text carries NUL and lone surrogates", async () => {
+  const project = await projectRepository(env.db).create({
+    name: "Stream",
+    settings: defaultProjectSettings,
+  })
+  const asset = await stageFootage({
+    projectId: project.id,
+    input: fixtures.wide,
+    startMs: 0,
+    endMs: 1_000,
+    origin: {
+      ...origin,
+      title: "Bad\u0000 title\ud800",
+      channel: "Jo\udc00ão",
+      licenceName: "CC0\u0000",
+    },
+    scratch,
+    signal,
+  })
+  const { id } = await assetRepository(env.db).create({
+    ...asset,
+    projectId: project.id,
+  })
+  expect((await assetRepository(env.db).get(id))?.origin).toMatchObject({
+    title: "Bad title",
+    channel: "João",
+    licenceName: "CC0",
+  })
 })
 
 it("makes a 1920×1080 title card", async () => {
