@@ -108,16 +108,16 @@ function moveItems<T extends Span>(
   })
 }
 
-const MUSIC_FIELDS = [
-  "trackId",
-  "startMs",
-  "endMs",
-  "inMs",
-  "db",
-  "fadeInMs",
-  "fadeOutMs",
-  "lane",
-] as const satisfies readonly (keyof MusicClip)[]
+const MUSIC_FIELDS = Object.keys({
+  trackId: true,
+  startMs: true,
+  endMs: true,
+  inMs: true,
+  db: true,
+  fadeInMs: true,
+  fadeOutMs: true,
+  lane: true,
+} satisfies Record<keyof MusicClip, true>) as (keyof MusicClip)[]
 
 const sameMusic = (a: readonly MusicClip[], b: readonly MusicClip[]) =>
   a.length === b.length &&
