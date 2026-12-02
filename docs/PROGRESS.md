@@ -625,7 +625,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Pick the voice and hear the narration on the script page
 - [x] End to end: pick a voice, Go, the narration plays in the dock, footage fails and the video is refunded
 - [x] Step 4 replaces the footage stub; until then every Go ends failed and refunded at sourcing, so don't deploy this phase to the hosted app alone
-- [ ] Re-voicing one scene (and its 50% cap) lands with the editor's voice lane in step 5
+- [x] Re-voicing one scene (and its 50% cap) lands with the editor's voice lane in step 5
 - [ ] Voice previews before Go, and native voices per language once verified
 - [ ] A first real ElevenLabs run: `pcm_24000`, the quota error body, the cost per video (B5)
 - [x] Index the foreign keys `ai_voiceovers.asset_id` and `script_id`
@@ -635,8 +635,8 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Cap ElevenLabs requests across jobs before a real run: two voice jobs make 6 at once; check the plan's concurrency limit (B5)
 - [x] Voiceover files under `projects/<id>/` aren't swept; move them under `renders/` or teach the sweep about them
 - [x] Step 4 matches the voiced transcript to `ai_voiceovers.scriptId`
-- [ ] Step 5's captions read the transcript only with `voiceoverFor`
-- [ ] `characters` counts UTF-16 units; settle code points or units before step 5's 50% re-voice cap
+- [x] Step 5's captions read the transcript only with `voiceoverFor`
+- [x] `characters` counts UTF-16 units; settle code points or units before step 5's 50% re-voice cap
 - [ ] `setVoice` should read the brief from the locked row
 - [ ] The doctor reports a 429 from ElevenLabs as a missing voice
 
@@ -655,8 +655,8 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] Footage on the script page: a Footage lane in the dock, the selected scene's shots with their source, tier and licence in the inspector, and a swap for an alternative that re-checks the 15% share
 - [x] End to end: Go to sourced footage, a swap that survives a reload, and the video ends failed at composing
 - [x] YouTube tiers 2 and 3 (part 2, Phase 58)
-- [ ] Composition replaces the compose stub (step 5); until then every Go ends failed and refunded at composing
-- [ ] Swap and trim in the editor's shots lane, and the shot keys (step 5)
+- [x] Composition replaces the compose stub (step 5); until then every Go ends failed and refunded at composing
+- [x] Swap and trim in the editor's shots lane, and the shot keys (step 5)
 - [ ] Tier 3's workspace allowlist and its settings (step 6)
 - [ ] A first real run: Pixabay, stock photos, Claude vision cost per video (B6)
 - [x] Pixabay as the default stock library, Pexels kept as an option, searches cached 24 h (ADR-0115)
@@ -664,7 +664,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] A swap can repeat seconds already used by another shot from the same source
 - [x] Fetch progress names the source being fetched
 - [x] The stills phase label shows when only title cards are made
-- [ ] The first moments before scene 1 have no shot (compose, step 5)
+- [x] The first moments before scene 1 have no shot (compose, step 5)
 - [x] ja/ko/zh captions and on-screen text burn in Noto Sans CJK, fetched by `pnpm fonts:cjk` and pinned (ADR-0120)
 - [x] ja/ko/zh title cards need the CJK font too; Hangul advances 0.92 em in Noto Sans KR, not 1 em (measured as 1 em, the set's widest)
 - [x] Clamp stock picks to the staged file's probed length, since Pexels rounds durations to whole seconds; an empty file or a pick under half its slot is dropped
@@ -684,7 +684,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [x] The downloader lists YouTube searches and channel pages, reads a video's licence, channel and storyboard, fetches `ytimg.com` images and cuts sections, relayed on the hosted app
 - [x] Tiers 2 and 3: one pool of yt-dlp searches per source run, rights checked on each video, judged on its storyboard, and only the chosen seconds fetched
 - [x] The source job runs the YouTube tiers between own media and stock, gives the relay at most 20 s while matching and 20 s while fetching, then skips YouTube for the run, and marks shots `youtubePending` (never a tier 1 shot) with a "YouTube footage pending" pill in the inspector
-- [ ] Fetch YouTube matches from the editor (step 5)
+- [x] Fetch YouTube matches from the editor (step 5)
 - [ ] Real storyboards, CC search and section downloads through the relay
 - [ ] Check the official channel handles
 - [ ] `downloads/` shouldn't import `footage/config`; pass the byte caps and format as options
@@ -711,6 +711,33 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] Dock thumbnails for designed cards
 - [x] Fit plain title card text by the font's advance widths, as designed cards do (long all-caps narration can clip)
 
+### Phase 60: AI video composition (ADR-0118 to ADR-0123)
+
+- [x] A composed AI video waits for review in the clip editor: `ready_for_review`, `rendering` and `done` for the `ai` kind, `/ai/{id}` opens the draft and the editor's back goes to the script (ADR-0118)
+- [x] The narration is the clip's audio: `narrationFor` is the only way to the voice file and its words, and `planAudio` mixes it at full level in the preview and the render
+- [x] Shots fit the narration's timeline (`shotTargets`, `fitTimeline`): the first shot covers the lead-in, short picks run on, carry over or repeat, at most 300 parts
+- [x] Zooms on narration beats and a music bed under the narration, planned at compose
+- [x] Compose the draft: cards held as still mp4s, a `candidate` horizontal clip with captions at the bottom, and a failed compose goes back to the script (ADR-0119)
+- [x] ja, ko and zh captions in Noto Sans CJK, fetched and pinned (ADR-0120)
+- [x] Cards and title cards in every brief language, fitted by the fonts' advance widths
+- [x] Swap and trim an AI draft's shots in the editor, with `W` and the shot keys, the 15% share checked for the sources a save brings time to
+- [x] Search again and Fetch YouTube matches (`refind_footage`), 30 searches a video, one draft job at a time with Cancel update (ADR-0121), and clip saves that name their version (`clips.version`, ADR-0122)
+- [x] Re-voice one scene in place, capped at half the characters voiced, counted in code points (`revoice`, ADR-0123)
+- [x] End to end: brief, angle, script, Go lands in the editor, a swap that survives a reload, Search again, a re-voice that moves the next scene, Approve; the script page of a draft opens it as its primary and says footage changes in the editor
+- [ ] Probe and store a music track's channels, so a mono upload isn't 3 dB down in the render (older than this phase)
+- [ ] Sweep held still mp4s and JPEGs left behind when the worker dies during a compose
+- [ ] zh uses the Simplified Chinese subset; Traditional text needs the TC one
+- [ ] The caption style settings preview and `/dev/components` don't know the language, so they show the Latin font for ja, ko and zh
+- [ ] The card width model measures Hangul at 1 em; it advances 0.92 em, so per-range advances would fit Korean cards tighter
+- [ ] `tests/integration/ai-footage.test.ts` is very slow on its own
+- [ ] A shot swapped onto a still keeps the zoom beats planned for the footage it replaced
+- [ ] The editor's Voice lane has no legend
+- [ ] The effects writers don't bump `clips.version`, so an open editor can save over an effects change
+- [ ] A trim and a swap in one autosave leave the trimmed shot unmarked as edited
+- [ ] A re-voice decodes the whole voiceover into memory (about 58 MB for 20 minutes); splice it as a stream before long videos
+
+Not verified: libass picking Noto Sans CJK by family on the Linux worker (checked with ffmpeg-full on macOS only); how ElevenLabs counts characters (we count code points; it only changes how fair the re-voice cap feels); real YouTube, Commons and card designer runs behind compose, Search again and Fetch YouTube matches, including storyboards, CC search and `--download-sections` through the relay.
+
 ### Phase 50: Link previews (ADR-0091)
 
 - [x] One 1200×630 preview image from `next/og`, Open Graph and Twitter tags in the request's language, crawlers let through the proxy
@@ -721,6 +748,7 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - AI video footage: the Pexels, Pixabay and Wikimedia Commons adapters, tested against MSW only; the Pixabay adapter's request shapes were checked by hand on a real key (B6) but not in a real run, and the Commons ones on live calls (B7); how long Pixabay's `pixabay.com/get/` photo links stay valid; whether Claude's frame ranges fit the scenes on real footage. The official channels' handles and topics in `features/footage/official-channels.ts` are unchecked: open each channel page before the first real run. Storyboard frame times come from yt-dlp's storyboard `fps` and assume the sheets fill row by row at that rate, which is checked against a captured fixture only, not a real sheet; the CC search filter `sp=EgIwAQ%253D%253D`, the channel search pages listed by `--flat-playlist`, and `--download-sections` through the relay are untested against real YouTube.
 - AI video cards: the card designer, tested against MSW only; whether Claude keeps to facts the narration states on real scripts, and how long Portuguese and Spanish labels wrap on the card.
 - AI video voice: the ElevenLabs adapter, tested against MSW only; how the premade voices sound in Portuguese and the other non-English languages.
+- AI video composition: libass matching Noto Sans CJK on the Linux worker; how ElevenLabs counts characters against the re-voice cap; a draft composed from real YouTube, Commons and card designer runs.
 - The relay against real YouTube from Vercel: tested with a fake extension client against the real routes and with unit tests only, no import has gone through a real browser extension yet.
 - AI video research and script: `ytsearch` and subtitles through the extension relay; the outlier constants and the speech rates on real runs; whether Claude's angles and scripts are good, which was only tested against parsing and the fake.
 

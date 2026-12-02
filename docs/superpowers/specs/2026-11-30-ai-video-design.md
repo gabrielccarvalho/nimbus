@@ -162,7 +162,7 @@ Each step is its own plan, shippable on its own:
 2. **The AI project, research and script:** brief form, outlier research, angles, script page, statuses and quota.
 3. **Voice:** ElevenLabs port, stock voices, transcript from alignment, re-voice.
 4. **Footage tiers 1–5:** pool, storyboard matching, partial downloads, origin records, swap.
-5. **Composition to draft:** effects, music, captions and the end-to-end happy path in e2e with fakes.
+5. **Composition to draft:** effects, music, captions and the end-to-end happy path in e2e with fakes. Built (Phase 60, ADR-0118 to ADR-0123).
 6. **Tier 6 opt-in, voice cloning, credits in publish, and quota UI on the plan page.**
 
 ## Left to the builder

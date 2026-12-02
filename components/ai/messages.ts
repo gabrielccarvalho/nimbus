@@ -104,6 +104,7 @@ export const aiVideo = defineMessages({
     script: {
       changeAngle: "Change angle",
       go: "Go",
+      openDraft: "Review the draft",
       scenes: "Scenes",
       scene: (n: number) => `Scene ${n}`,
       narration: "Narration",
@@ -189,7 +190,8 @@ export const aiVideo = defineMessages({
       } satisfies Record<FootageLicence, string>,
       alternatives: "Alternatives",
       use: "Use this",
-      locked: "Footage can change once it's found.",
+      locked: "Footage can change in the editor once the draft is ready.",
+      lockedDraft: "Change footage in the editor.",
       pending: "YouTube footage pending",
       pendingNote:
         "YouTube footage for this shot couldn't be fetched while sourcing.",
@@ -300,6 +302,7 @@ export const aiVideo = defineMessages({
     script: {
       changeAngle: "Trocar ângulo",
       go: "Gerar vídeo",
+      openDraft: "Revisar o rascunho",
       scenes: "Cenas",
       scene: (n: number) => `Cena ${n}`,
       narration: "Narração",
@@ -387,7 +390,9 @@ export const aiVideo = defineMessages({
       },
       alternatives: "Alternativas",
       use: "Usar esta",
-      locked: "As imagens podem mudar depois de encontradas.",
+      locked:
+        "As imagens podem mudar no editor quando o rascunho ficar pronto.",
+      lockedDraft: "Troque as imagens no editor.",
       pending: "Imagens do YouTube pendentes",
       pendingNote:
         "Não deu para trazer as imagens do YouTube deste trecho durante a busca.",

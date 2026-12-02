@@ -186,10 +186,12 @@ const thumb = "aspect-video w-full rounded-lg bg-graphite-2 object-cover"
 export function FootageInspector({
   shots,
   editable,
+  drafted = false,
   onChoose,
 }: {
   shots: readonly PageShot[]
   editable: boolean
+  drafted?: boolean
   onChoose: (shotId: string, assetId: string) => void
 }) {
   const t = useMessages(aiVideo).footage
@@ -253,7 +255,7 @@ export function FootageInspector({
                     id={`${id}-${shot.id}-locked`}
                     className="text-[13px] text-tertiary"
                   >
-                    {t.locked}
+                    {drafted ? t.lockedDraft : t.locked}
                   </p>
                 )}
               </div>

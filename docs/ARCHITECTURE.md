@@ -58,6 +58,7 @@ flowchart LR
 | Streaming job progress over SSE      | Probing music and its waveform peaks           |
 | Reading worker heartbeat in settings | Orphan sweeping, temp cleanup, disk checks     |
 | Creating an AI video, research again | AI video research (yt-dlp search, Claude)      |
+| Asking for a search or a re-voice    | Composing, refinding and re-voicing a draft    |
 
 A request never waits on ffmpeg, a transcription or an LLM call. Mutations that kick off work insert a row into `jobs` and return. The one exception is the Manual LLM selector, where the user pastes JSON that is validated and post-processed synchronously (pure code, milliseconds).
 
@@ -128,6 +129,17 @@ Import direction: `app → components → features → lib`. `features` never im
 On hosted instances YouTube answers datacenter addresses with a bot check, so the worker doesn't download YouTube links itself (ADR-0096). `features/downloads/relay.ts` runs yt-dlp through the local proxy in `features/relay/proxy.ts`, which writes each request as a `relay_tasks` row. The browser extension of the user who imported the link (`projects.imported_by`) picks the rows up from `GET /api/extension/tasks`, performs them from the user's connection and posts the result to `POST /api/extension/tasks/[id]`; for the media itself it uploads each 16 MiB part to the bucket with a presigned URL, signed as the part's task is created. It runs up to 4 tasks and asks for another as each one finishes; a claim hands out page fetches before part transfers. Worker and extension never talk directly: Vercel Daemons take no inbound connections, so everything goes through the web app and Postgres.
 
 The extension authenticates with a token (`features/relay/token.ts`): an HMAC of the user id and expiry, 12 hours, domain-separated from the upload tokens although both use `NIMBUS_SECRET_KEY`. It is not a cookie, and a 401 makes the extension forget it. The page mints a new one once its token is 11 hours old, before it next tells the extension an import is waiting or answers its hello. Pairing is a content script on `https://heycamps.dev` and `http://localhost:3000`: the page posts a message with `window.postMessage`, the content script checks `event.source` and origin and passes it on. `externally_connectable` would need no content script but Firefox doesn't support it. The page re-checks every 60 seconds, through a server action, whether an import is waiting, so the extension polls only then and Neon can sleep. The extension needs no cookies and fetches only the hosts it lists (`*.youtube.com`, `*.googlevideo.com`, `*.ytimg.com`, `youtubei.googleapis.com`) with `credentials: "omit"`.
+
+## AI video draft
+
+Composing runs in the worker as the last of the draft steps (`voicing`, `sourcing`, `composing`). `features/pipeline/steps/compose.ts` calls `composeDraft` (`features/ai/compose.ts`): it reads the narration through `narrationFor` (`features/ai/narration.ts`), the only way to an AI project's voice file and caption words (compose, `getClipEditor`, `render-clip` and the draft jobs never read `transcripts` directly), holds every still a shot picks as a still-frame mp4, fits the shots to the narration with `shotTargets` and `fitTimeline` (`features/footage/timeline.ts`, pure), plans zooms and music, and writes one `candidate` horizontal clip whose parts carry their `shotId`. The project then moves to `ready_for_review` and the clip editor is its review page (ADR-0118, ADR-0119).
+
+Two job types change a draft while the editor is open, and only one runs at a time (`DRAFT_EDIT_JOB_TYPES`):
+
+- `refind_footage` (`features/footage/refind.ts`, step `refind.ts`): `requestRefind` counts one of the project's 30 searches under its row lock and enqueues; the job searches again for one shot or fetches YouTube matches for pending shots, and `saveRefound` swaps parts through `swapShot` → `swapPart` (ADR-0121). It is single-attempt and its relay tasks go when it ends.
+- `revoice` (`features/ai/revoice-service.ts`, `revoice.ts`, step `revoice.ts`): `requestRevoice` counts the new narration's characters under the row lock and enqueues it; the job voices that scene, splices it into the decoded voiceover (`spliceTimeline`), and `saveRevoiced` writes the narration into the approved script, moves later words, shots and timeline items (`shiftShots`, `shiftClipEdit`) and refits the parts, or fails before saving when they can't be refit (ADR-0123).
+
+The draft-edit lock is the jobs table: while either job is queued or running, `assertDraftIdle` (`features/ai/draft-lock.ts`) refuses clip saves and renders of the draft, neither job starts while the clip renders or the other runs, and `cancelDraftEdit` cancels them without giving back what they counted. `clips.version` counts content changes: `updateClip` and a draft job that changes parts add one, status changes and renders don't; every editor save names the version it loaded and a mismatch answers `STALE`, so the editor reloads instead of saving over the job's change (ADR-0122).
 
 ## Adapter interfaces
 

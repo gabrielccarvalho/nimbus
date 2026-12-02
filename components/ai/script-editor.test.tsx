@@ -18,10 +18,11 @@ import type { ProjectSnapshot } from "@/features/pipeline/snapshot"
 import { ScriptEditor } from "./script-editor"
 
 const push = vi.fn()
+const replace = vi.fn()
 const refresh = vi.fn()
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push, refresh }),
+  useRouter: () => ({ push, replace, refresh }),
   usePathname: () => "/ai/p1/script",
 }))
 vi.mock("@/components/projects/use-project-events", () => ({
@@ -69,6 +70,7 @@ function page(
     voiceover?: AiProjectPage["voiceover"]
     shots?: AiProjectPage["shots"]
     shotsEditable?: boolean
+    draftClipId?: string | null
   } = {}
 ): AiProjectPage {
   const snapshot: ProjectSnapshot = {
@@ -113,10 +115,48 @@ function page(
     voiceover: overrides.voiceover ?? null,
     shots: overrides.shots ?? null,
     shotsEditable: overrides.shotsEditable ?? false,
+    draftClipId: overrides.draftClipId ?? null,
   } as unknown as AiProjectPage
 }
 
 const awaitingScript = page("awaiting_script")
+
+const media = (assetId: string, tier: 1 | 4, title: string) => ({
+  assetId,
+  url: `/api/media/${assetId}.mp4`,
+  kind: "footage" as const,
+  startMs: 0,
+  endMs: 6_000,
+  origin: {
+    tier,
+    licence: tier === 1 ? ("own" as const) : ("pexels" as const),
+    sourceUrl: null,
+    title,
+    channel: null,
+    channelUrl: null,
+    sourceStartMs: 0,
+  },
+})
+const shot = (id: string, sceneId: string, startMs: number) => ({
+  id,
+  sceneId,
+  slot: 0,
+  startMs,
+  endMs: startMs + 6_000,
+  youtubePending: false,
+  edited: false,
+  chosen: media(`${id}-a`, 4, `Stock ${id}`),
+  alternatives: [media(`${id}-b`, 1, `Mine ${id}`)],
+})
+const footageVoiceover = {
+  url: "/api/media/p1/voiceover.m4a",
+  durationMs: 12_000,
+  voice: "george" as const,
+  scenes: [
+    { sceneId: "s1", startMs: 0, endMs: 6_000 },
+    { sceneId: "s2", startMs: 6_000, endMs: 12_000 },
+  ],
+}
 
 function setViewport(wide: boolean) {
   window.matchMedia = vi.fn().mockReturnValue({
@@ -141,6 +181,7 @@ describe("ScriptEditor", () => {
     back.mockReset()
     back.mockResolvedValue({ ok: true, value: undefined })
     push.mockReset()
+    replace.mockReset()
     refresh.mockReset()
   })
   afterEach(() => vi.useRealTimers())
@@ -653,47 +694,11 @@ describe("ScriptEditor", () => {
         message: "Footage can only change once it's found",
       },
     })
-    const media = (assetId: string, tier: 1 | 4, title: string) => ({
-      assetId,
-      url: `/api/media/${assetId}.mp4`,
-      kind: "footage" as const,
-      startMs: 0,
-      endMs: 6_000,
-      origin: {
-        tier,
-        licence: tier === 1 ? ("own" as const) : ("pexels" as const),
-        sourceUrl: null,
-        title,
-        channel: null,
-        channelUrl: null,
-        sourceStartMs: 0,
-      },
-    })
-    const shot = (id: string, sceneId: string, startMs: number) => ({
-      id,
-      sceneId,
-      slot: 0,
-      startMs,
-      endMs: startMs + 6_000,
-      youtubePending: false,
-      edited: false,
-      chosen: media(`${id}-a`, 4, `Stock ${id}`),
-      alternatives: [media(`${id}-b`, 1, `Mine ${id}`)],
-    })
-    const voiceover = {
-      url: "/api/media/p1/voiceover.m4a",
-      durationMs: 12_000,
-      voice: "george" as const,
-      scenes: [
-        { sceneId: "s1", startMs: 0, endMs: 6_000 },
-        { sceneId: "s2", startMs: 6_000, endMs: 12_000 },
-      ],
-    }
     render(
       <ScriptEditor
         data={page("failed", {
           failedStep: "composing",
-          voiceover,
+          voiceover: footageVoiceover,
           shots: [shot("x", "s1", 0), shot("y", "s2", 6_000)],
           shotsEditable: true,
         })}
@@ -717,5 +722,34 @@ describe("ScriptEditor", () => {
       "Footage can only change once it's found"
     )
     expect(within(chosen() as HTMLElement).getByText("Stock y")).toBeVisible()
+  })
+
+  it("sends you to the draft once composing ends", () => {
+    const { rerender } = render(<ScriptEditor data={page("composing")} />)
+    rerender(
+      <ScriptEditor data={page("ready_for_review", { draftClipId: "c1" })} />
+    )
+    expect(replace).toHaveBeenCalledWith("/projects/p1/clips/c1")
+  })
+
+  it("stays on the script when you come back to a draft", async () => {
+    render(
+      <ScriptEditor
+        data={page("ready_for_review", {
+          draftClipId: "c1",
+          voiceover: footageVoiceover,
+          shots: [shot("x", "s1", 0)],
+        })}
+      />
+    )
+    expect(replace).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("button", { name: /Review the draft/ })
+    ).toHaveAttribute("href", "/projects/p1/clips/c1")
+    expect(screen.queryByRole("button", { name: /Go/ })).toBeNull()
+    expect(screen.getByText("Change footage in the editor.")).toBeVisible()
+    await user.keyboard("{Meta>}{Enter}{/Meta}")
+    expect(push).toHaveBeenCalledWith("/projects/p1/clips/c1")
+    expect(start).not.toHaveBeenCalled()
   })
 })

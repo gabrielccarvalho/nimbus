@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test"
 
+import { draftShotCount } from "./utils/ai"
 import { expectNoSeriousA11yViolations } from "./utils/axe"
 import { removeYouTubeChannel, seedYouTubeChannel } from "./utils/youtube"
 
@@ -8,7 +9,7 @@ const EDIT = "GTA 6 ends with a twist nobody saw coming, and here is why."
 test.beforeAll(seedYouTubeChannel)
 test.afterAll(removeYouTubeChannel)
 
-test("researches, scripts, voices and sources an AI video", async ({
+test("runs an AI video from the brief to an approvable draft", async ({
   page,
 }) => {
   test.setTimeout(240_000)
@@ -58,84 +59,40 @@ test("researches, scripts, voices and sources an AI video", async ({
   await expectNoSeriousA11yViolations(page)
   await page.getByRole("button", { name: /^Go/ }).click()
 
-  await expect(
-    page.locator("main").getByText("Ready", { exact: true })
-  ).toBeVisible({ timeout: 120_000 })
-  await page.reload()
-  await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT)
-  await expect(voice).toBeDisabled()
-
-  const dock = page.getByRole("region", { name: "Voiceover" })
-  await expect(dock).toBeVisible()
-  const src = await dock.locator("audio").getAttribute("src")
-  const media = await page.request.get(src!)
-  expect(media.ok()).toBe(true)
-  expect(media.headers()["content-type"]).toBe("audio/mp4")
-  await dock.getByRole("button", { name: "Scene 2", exact: true }).click()
-  await expect(
-    page.getByRole("list", { name: "Scenes" }).getByRole("listitem").nth(1)
-  ).toHaveAttribute("data-selected")
-  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
-  await page.keyboard.press("Space")
-  await expect(dock.getByRole("button", { name: /Pause/ })).toBeVisible()
-  await expect(dock.getByText(/^0:0[1-9]/)).toBeVisible({ timeout: 10_000 })
-  await page.keyboard.press("Space")
-  await expect(dock.getByRole("button", { name: /Play/ })).toBeVisible()
-
-  await dock
-    .getByRole("group", { name: "Footage" })
-    .getByRole("button", { name: "Shot 1", exact: true })
-    .click()
-  const footage = page.getByRole("region", { name: "Footage" })
-  const chosen = footage.locator("[data-slot=shot-chosen]").first()
-  await expect(chosen.getByText("Creative Commons")).toBeVisible()
-  await expect(
-    chosen.getByRole("link", { name: "Fake footage yt-cc-1" })
-  ).toHaveAttribute("href", "https://www.youtube.com/watch?v=yt-cc-1")
-  await expect(footage.getByText("YouTube footage pending")).toHaveCount(0)
-  const shotMedia = chosen.locator("video, img")
-  const before = (await shotMedia.getAttribute("src"))!
-  expect((await page.request.get(before.split("#")[0]!)).ok()).toBe(true)
-  const scenes = page
-    .getByRole("list", { name: "Scenes" })
-    .getByRole("listitem")
-  // The fake fills scenes 1–22 with footage and photos; the next 40 get cards.
-  await scenes.nth(30).click()
-  const carded = page.getByRole("region", { name: "Footage" })
-  await expect(
-    carded.locator("[data-slot=shot-chosen]").first().getByText("Designed card")
-  ).toHaveAttribute("data-tone", "pink")
-  await expect(
-    carded.getByText(/^Designed by Claude from the script/).first()
-  ).toBeVisible()
-  await scenes.last().click()
-  const lastScene = page.getByRole("region", { name: "Footage" })
-  await expect(
-    lastScene.getByText(/^(Image or card|Designed card|Title card)$/).first()
-  ).toBeVisible()
-  await expect(
-    lastScene
-      .getByText(
-        /Pixabay licence|Wikimedia Commons|Designed by Claude|No footage matched/
-      )
-      .first()
-  ).toBeVisible()
-  await expectNoSeriousA11yViolations(page)
-
-  const id = new URL(page.url()).pathname.split("/")[2]
-  await page.goto(`/ai/${id}`)
-  await expect(page).toHaveURL(/\/projects\/[^/]+\/clips\/[^/]+$/)
+  await expect(page).toHaveURL(/\/projects\/[^/]+\/clips\/[^/]+$/, {
+    timeout: 120_000,
+  })
+  const id = new URL(page.url()).pathname.split("/")[2]!
+  const draft = page.url()
   await expect(page.getByText(/^AI video · /)).toBeVisible()
-  const shot = page.getByRole("region", { name: "Shot" })
-  const useThis = shot.getByRole("button", { name: /^Use this/ })
+  const shotsLane = page.getByRole("group", { name: "Shots" })
+  await expect(
+    shotsLane.getByRole("button", { name: /^Shot \d+ of/ })
+  ).toHaveCount(await draftShotCount(id))
+  const voiceLane = page.getByRole("group", { name: "Voice" })
+  await expect(
+    voiceLane.getByRole("button", { name: "Scene 1", exact: true })
+  ).toBeVisible()
+  const scene = page.getByRole("region", { name: "Scene" })
   // The editor's first visit compiles in dev, so a click can land before hydration.
   await expect(async () => {
-    await page
-      .getByRole("group", { name: "Shots" })
-      .getByRole("button", { name: /^Shot 1 of/ })
+    await voiceLane
+      .getByRole("button", { name: "Scene 2", exact: true })
       .click()
-    await expect(shot).toBeVisible({ timeout: 1_000 })
+    await expect(scene).toBeVisible({ timeout: 1_000 })
   }).toPass({ timeout: 60_000 })
+  await expect(
+    page.locator("[data-slot=caption-preview-word]").first()
+  ).toBeVisible()
+
+  const shot = page.getByRole("region", { name: "Shot" })
+  const current = shot.locator("[data-slot=shot-current]")
+  await shotsLane.getByRole("button", { name: /^Shot 1 of/ }).click()
+  await expect(current.getByText("Creative Commons")).toBeVisible()
+  await expect(
+    current.getByRole("link", { name: "Fake footage yt-cc-1" })
+  ).toHaveAttribute("href", "https://www.youtube.com/watch?v=yt-cc-1")
+  const useThis = shot.getByRole("button", { name: /^Use this/ })
   for (let i = 0; i < 40 && (await useThis.count()) === 0; i++) {
     const label = await shot.locator(".mono-label").first().innerText()
     await page.keyboard.press("}")
@@ -155,30 +112,23 @@ test("researches, scripts, voices and sources an AI video", async ({
   const [tier, title] = next.split("\n").filter(Boolean)
   await page.keyboard.press("w")
   const saveState = page.getByTestId("save-state")
-  await expect(shot.locator("[data-slot=shot-current]")).toContainText(
-    title ?? tier!
-  )
+  await expect(current).toContainText(title ?? tier!)
   await expect(saveState).toHaveText("Saved", { timeout: 15_000 })
   await page.reload()
   await expect(async () => {
-    await page
-      .getByRole("group", { name: "Shots" })
+    await shotsLane
       .getByRole("button", { name: new RegExp(`^Shot ${position} of`) })
       .click()
     await expect(shot).toBeVisible({ timeout: 1_000 })
   }).toPass({ timeout: 30_000 })
-  await expect(shot.locator("[data-slot=shot-current]")).toContainText(
-    title ?? tier!
-  )
-  await expectNoSeriousA11yViolations(page)
+  await expect(current).toContainText(title ?? tier!)
 
   await expect(shot.getByText("30 searches left")).toBeVisible()
   await shot.getByRole("button", { name: "Search again" }).click()
   // The editor reloads once the search ends, which clears the selection.
   await expect(async () => {
     if (!(await shot.isVisible())) {
-      await page
-        .getByRole("group", { name: "Shots" })
+      await shotsLane
         .getByRole("button", { name: new RegExp(`^Shot ${position} of`) })
         .click()
     }
@@ -189,14 +139,12 @@ test("researches, scripts, voices and sources an AI video", async ({
       shot.getByRole("button", { name: "Search again" })
     ).toBeEnabled({ timeout: 1_000 })
   }).toPass({ timeout: 90_000 })
-  await expect(shot.locator("[data-slot=shot-current]")).toContainText(
-    title ?? tier!
-  )
+  await expect(current).toContainText(title ?? tier!)
 
-  const voiceLane = page.getByRole("group", { name: "Voice" })
-  const scene = page.getByRole("region", { name: "Scene" })
   const narration = scene.getByLabel("Narration")
-  await voiceLane.getByRole("button", { name: "Scene 1", exact: true }).click()
+  const scene3 = voiceLane.getByRole("button", { name: "Scene 3", exact: true })
+  const scene3Style = (await scene3.getAttribute("style"))!
+  await voiceLane.getByRole("button", { name: "Scene 2", exact: true }).click()
   const left = await scene.getByText(/characters left to re-voice$/).innerText()
   const [leftBefore = 0, cap = 0] = left.match(/\d+/g)!.map(Number)
   const revoiced = `${(await narration.inputValue()).trim()} Again.`
@@ -206,13 +154,80 @@ test("researches, scripts, voices and sources an AI video", async ({
   await expect(async () => {
     if (!(await scene.isVisible())) {
       await voiceLane
-        .getByRole("button", { name: "Scene 1", exact: true })
+        .getByRole("button", { name: "Scene 2", exact: true })
         .click()
     }
     await expect(narration).toHaveValue(revoiced, { timeout: 1_000 })
     await expect(scene.getByText(leftAfter)).toBeVisible({ timeout: 1_000 })
     await expect(narration).not.toHaveAttribute("readonly", { timeout: 1_000 })
   }).toPass({ timeout: 90_000 })
+  await expect(scene3).not.toHaveAttribute("style", scene3Style)
+
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.press("a")
+  const approved = page
+    .getByRole("group", { name: "Review decision" })
+    .getByRole("button", { name: "Approved" })
+  await expect(approved).toHaveAttribute("aria-pressed", "true")
+  await page.reload()
+  await expect(approved).toHaveAttribute("aria-pressed", "true")
+  await expectNoSeriousA11yViolations(page)
+
+  await page.getByRole("link", { name: "Back to the script" }).click()
+  await expect(page).toHaveURL(`/ai/${id}/script`)
+  await expect(page.getByLabel("Narration").first()).toHaveValue(EDIT, {
+    timeout: 30_000,
+  })
+  await expect(page.getByLabel("Narration").nth(1)).toHaveValue(revoiced)
+  await expect(voice).toBeDisabled()
+
+  const dock = page.getByRole("region", { name: "Voiceover" })
+  await expect(dock).toBeVisible()
+  const src = await dock.locator("audio").getAttribute("src")
+  const media = await page.request.get(src!)
+  expect(media.ok()).toBe(true)
+  expect(media.headers()["content-type"]).toBe("audio/mp4")
+  await dock.getByRole("button", { name: "Scene 2", exact: true }).click()
+  await expect(
+    page.getByRole("list", { name: "Scenes" }).getByRole("listitem").nth(1)
+  ).toHaveAttribute("data-selected")
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+  await page.keyboard.press("Space")
+  await expect(dock.getByRole("button", { name: /Pause/ })).toBeVisible()
+  await expect(dock.getByText(/^0:0[1-9]/)).toBeVisible({ timeout: 10_000 })
+  await page.keyboard.press("Space")
+  await expect(dock.getByRole("button", { name: /Play/ })).toBeVisible()
+
+  const scenes = page
+    .getByRole("list", { name: "Scenes" })
+    .getByRole("listitem")
+  // The fake fills scenes 1–22 with footage and photos; the next 40 get cards.
+  await scenes.nth(30).click()
+  const footage = page.getByRole("region", { name: "Footage" })
+  await expect(
+    footage
+      .locator("[data-slot=shot-chosen]")
+      .first()
+      .getByText("Designed card")
+  ).toHaveAttribute("data-tone", "pink")
+  await expect(
+    footage.getByText(/^Designed by Claude from the script/).first()
+  ).toBeVisible()
+  await expect(footage.getByText("YouTube footage pending")).toHaveCount(0)
+  await scenes.last().click()
+  await expect(
+    footage.getByText(/^(Image or card|Designed card|Title card)$/).first()
+  ).toBeVisible()
+  await expect(
+    footage
+      .getByText(
+        /Pixabay licence|Wikimedia Commons|Designed by Claude|No footage matched/
+      )
+      .first()
+  ).toBeVisible()
+  await expectNoSeriousA11yViolations(page)
+  await page.getByRole("button", { name: /^Review the draft/ }).click()
+  await expect(page).toHaveURL(draft)
 
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("0 of 1 left this month")).toBeVisible()

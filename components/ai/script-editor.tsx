@@ -5,6 +5,8 @@ import {
   ArrowClockwiseIcon,
   SidebarSimpleIcon,
 } from "@phosphor-icons/react"
+import type { Route } from "next"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import * as React from "react"
 import { toast } from "sonner"
@@ -26,10 +28,12 @@ import { Textarea } from "@/components/ui/textarea"
 import { backToAnglesAction, startAiVideoAction } from "@/features/ai/actions"
 import type { AiProjectPage } from "@/features/ai/queries"
 import {
+  AI_DRAFT_STEPS,
   AI_MAX_SEARCH_TERMS,
   AI_NARRATION_MAX,
   AI_ON_SCREEN_TEXT_MAX,
   AI_VISUAL_MAX,
+  aiPageFor,
   briefVoice,
   type Scene,
 } from "@/features/ai/schema"
@@ -63,6 +67,7 @@ const parseTerms = (text: string) =>
 const primaryKbd = "bg-black/8 text-primary-foreground/70 inset-ring-black/10"
 
 export function ScriptEditor({ data }: { data: AiProjectPage }) {
+  const router = useRouter()
   const snapshot = useProjectEvents(data.snapshot)
   const project = {
     ...data.project,
@@ -75,6 +80,20 @@ export function ScriptEditor({ data }: { data: AiProjectPage }) {
   if (data.script?.origin === "claude" && data.script.id !== draftOf) {
     setDraftOf(data.script.id)
   }
+  // Only a Go watched on this page ends in the editor, not a visit to a draft's script.
+  const drafting = AI_DRAFT_STEPS.some((step) => step === snapshot.status)
+  const [watched, setWatched] = React.useState(drafting)
+  if (drafting && !watched) setWatched(true)
+  const draftUrl =
+    data.draftClipId &&
+    aiPageFor(snapshot.status, snapshot.failedStep) === "draft"
+      ? (`/projects/${data.project.id}/clips/${data.draftClipId}` as Route)
+      : null
+  React.useEffect(() => {
+    if (watched && snapshot.status === "ready_for_review" && draftUrl) {
+      router.replace(draftUrl)
+    }
+  }, [watched, snapshot.status, draftUrl, router])
 
   if (snapshot.status === "scripting" || !data.script) {
     return (
@@ -115,6 +134,7 @@ export function ScriptEditor({ data }: { data: AiProjectPage }) {
       script={data.script}
       project={project}
       snapshot={snapshot}
+      draftUrl={draftUrl}
     />
   )
 }
@@ -124,11 +144,13 @@ function ScriptWorkspace({
   script,
   project,
   snapshot,
+  draftUrl,
 }: {
   data: AiProjectPage
   script: NonNullable<AiProjectPage["script"]>
   project: AiProjectPage["project"]
   snapshot: ProjectSnapshot
+  draftUrl: Route | null
 }) {
   const router = useRouter()
   const locale = useLocale()
@@ -247,10 +269,10 @@ function ScriptWorkspace({
         { keys: ["⌥", "⌫"], label: t.remove },
         { keys: ["⌘", "Z"], label: t.undo },
         { keys: ["⇧", "⌘", "Z"], label: t.redo },
-        { keys: ["⌘", "↵"], label: t.go },
+        { keys: ["⌘", "↵"], label: draftUrl ? t.openDraft : t.go },
         ...(voiceover ? [{ keys: ["Space"], label: t.playPause }] : []),
       ],
-      [t, voiceover]
+      [t, voiceover, draftUrl]
     )
   )
 
@@ -260,7 +282,8 @@ function ScriptWorkspace({
     const mod = event.metaKey || event.ctrlKey
     if (mod && !event.altKey && event.key === "Enter") {
       event.preventDefault()
-      go()
+      if (draftUrl) router.push(draftUrl)
+      else go()
       return
     }
     if (!editable) return
@@ -326,6 +349,7 @@ function ScriptWorkspace({
           <FootageInspector
             shots={sceneShots}
             editable={data.shotsEditable && !pending}
+            drafted={draftUrl !== null}
             onChoose={(shotId, assetId) => void chooseShot(shotId, assetId)}
           />
         )}
@@ -465,18 +489,32 @@ function ScriptWorkspace({
           </>
         }
         primary={
-          <Button
-            variant="primary"
-            disabled={!canGo}
-            onClick={go}
-            aria-keyshortcuts="Meta+Enter"
-          >
-            {pending && <Spinner data-icon="inline-start" />}
-            {t.go}
-            <Kbd aria-hidden className={primaryKbd}>
-              ⌘↵
-            </Kbd>
-          </Button>
+          draftUrl ? (
+            <Button
+              variant="primary"
+              nativeButton={false}
+              render={<Link href={draftUrl} />}
+              aria-keyshortcuts="Meta+Enter"
+            >
+              {t.openDraft}
+              <Kbd aria-hidden className={primaryKbd}>
+                ⌘↵
+              </Kbd>
+            </Button>
+          ) : (
+            <Button
+              variant="primary"
+              disabled={!canGo}
+              onClick={go}
+              aria-keyshortcuts="Meta+Enter"
+            >
+              {pending && <Spinner data-icon="inline-start" />}
+              {t.go}
+              <Kbd aria-hidden className={primaryKbd}>
+                ⌘↵
+              </Kbd>
+            </Button>
+          )
         }
       />
 

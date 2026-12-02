@@ -121,10 +121,14 @@ describe("FootageInspector", () => {
     const use = screen.getByRole("button", { name: "Use this" })
     expect(use).toBeDisabled()
     expect(
-      screen.getByText("Footage can change once it's found.")
+      screen.getByText(
+        "Footage can change in the editor once the draft is ready."
+      )
     ).toBeVisible()
     expect(use).toHaveAccessibleDescription(
-      expect.stringContaining("Footage can change once it's found.")
+      expect.stringContaining(
+        "Footage can change in the editor once the draft is ready."
+      )
     )
   })
 
