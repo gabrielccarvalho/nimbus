@@ -13,6 +13,7 @@ export const youtubeSoundSchema = z.object({
 export type YoutubeSound = z.infer<typeof youtubeSoundSchema>
 
 export const MAX_MUSIC_LANES = 4
+export const MAX_MUSIC_CLIPS = 8
 export const MIN_MUSIC_MS = 500
 
 const decibels = (range: { min: number; max: number; default: number }) =>
@@ -44,7 +45,7 @@ export const audioMixSchema = z.object({
   sourceDb: decibels(SOURCE_DB),
   sourceMuted: z.boolean().default(false),
   duck: z.boolean().default(true),
-  music: z.array(musicClipSchema).max(8).default([]),
+  music: z.array(musicClipSchema).max(MAX_MUSIC_CLIPS).default([]),
   youtubeSound: youtubeSoundSchema.nullable().optional(),
 })
 export type AudioMix = z.infer<typeof audioMixSchema>

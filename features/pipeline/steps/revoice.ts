@@ -48,19 +48,32 @@ export const revoiceStep: JobHandler = async ({
   }
   const { language } = project.brief
 
+  if (script.scenes[index]!.narration === narration) {
+    logger.info({ sceneId }, "scene already re-voiced")
+    return
+  }
+
+  const before = await decodeNarration({
+    storageKey: asset.storageKey,
+    durationMs: voiceover.durationMs,
+    scratch,
+    signal,
+  }).catch((error: unknown) => {
+    if (error instanceof AppError && error.code === "NOT_FOUND") {
+      throw new AppError("CONFLICT", NARRATION_MISSING_MESSAGE, {
+        cause: error,
+        retryable: false,
+      })
+    }
+    throw error
+  })
+  reportProgress(30)
   const clip = await getVoiceSynth().synthesize({
     text: narration,
     voiceId: STOCK_VOICES[voiceover.voice].elevenLabsId,
     language,
     previousText: script.scenes[index - 1]?.narration,
     nextText: script.scenes[index + 1]?.narration,
-    signal,
-  })
-  reportProgress(40)
-  const before = await decodeNarration({
-    storageKey: asset.storageKey,
-    durationMs: voiceover.durationMs,
-    scratch,
     signal,
   })
   reportProgress(60)

@@ -11,6 +11,7 @@ import { footageRepository } from "../footage/repository"
 import { jobQueue } from "../jobs/queue"
 import { jobPayloadSchemas } from "../jobs/schema"
 import { layoutInputSchema } from "../layout/schema"
+import { musicRepository } from "../music/repository"
 import { assetRepository, projectRepository } from "../projects/repository"
 import { buildSegments } from "../transcription/normalize"
 import { transcriptRepository } from "../transcription/repository"
@@ -23,6 +24,9 @@ import { shiftClipEdit, shiftShots, spliceTimeline } from "./revoice"
 import { NARRATION_MISSING_MESSAGE, type AiProject } from "./service"
 
 const REVIEWABLE = new Set(["ready_for_review", "done"])
+
+const REFIT_MESSAGE =
+  "The draft's shots can't be fitted to the new narration. Try a different length."
 
 export function revoiceCap(
   voiceover: Pick<AiVoiceover, "characters" | "revoicedCharacters">
@@ -134,7 +138,7 @@ export async function saveRevoiced(
   }
 ): Promise<void> {
   const scene = voiceover.scenes.find((each) => each.sceneId === sceneId)!
-  const { atMs, deltaMs } = spliced
+  const { deltaMs } = spliced
   let previousKey: string | undefined
   try {
     previousKey = await withTransaction(db, async (tx) => {
@@ -195,12 +199,23 @@ export async function saveRevoiced(
             each.durationMs ?? 0,
           ])
         )
+        const tracks = new Map<string, number | undefined>()
+        for (const { trackId } of clip.audioMix?.music ?? []) {
+          tracks.set(
+            trackId,
+            (await musicRepository(tx).get(trackId))?.durationMs ?? undefined
+          )
+        }
         const edit = shiftClipEdit(
           clipEdit(clip),
-          atMs,
+          scene,
           deltaMs,
-          (id) => durations.get(id) ?? 0
+          (id) => durations.get(id) ?? 0,
+          (id) => tracks.get(id)
         )
+        if (!edit) {
+          throw new AppError("CONFLICT", REFIT_MESSAGE, { retryable: false })
+        }
         await clips.update(clip.id, {
           startMs: edit.startMs,
           endMs: edit.endMs,

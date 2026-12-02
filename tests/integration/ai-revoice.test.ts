@@ -1,10 +1,11 @@
 import path from "node:path"
 
+import { and, eq } from "drizzle-orm"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { accountRepository } from "@/features/accounts/repository"
 import { revoiceSceneAction } from "@/features/ai/actions"
-import { DRAFT_BUSY_MESSAGE } from "@/features/ai/draft-lock"
+import { cancelDraftEdit, DRAFT_BUSY_MESSAGE } from "@/features/ai/draft-lock"
 import { chargeAiVideo } from "@/features/ai/metering"
 import { narrationFor } from "@/features/ai/narration"
 import { aiRepository } from "@/features/ai/repository"
@@ -26,13 +27,15 @@ import {
   projectRepository,
 } from "@/features/projects/repository"
 import { defaultProjectSettings } from "@/features/projects/schema"
+import { revoiceStep } from "@/features/pipeline/steps/revoice"
 import { startClipRenders } from "@/features/render/service"
 import { buildSegments } from "@/features/transcription/normalize"
 import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import { narrationCharacters, pcmMs } from "@/features/voice/timeline"
 import type { Db } from "@/lib/db"
-import { user } from "@/lib/db/schema"
+import { assets, user } from "@/lib/db/schema"
+import { logger } from "@/lib/logger"
 import { getStorage } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
@@ -203,6 +206,11 @@ const draftClip = async (projectId: string) =>
 const revoiceJobs = async (projectId: string) =>
   (await jobQueue(db).listForProject(projectId)).filter(
     (job) => job.type === "revoice"
+  )
+
+const voiceoverFiles = async (projectId: string) =>
+  (await getStorage().list(`projects/${projectId}/media/`)).filter((key) =>
+    key.includes("/voiceover-")
   )
 
 const voiceoverOf = async (projectId: string, scriptId: string) =>
@@ -423,5 +431,104 @@ describe("re-voicing one scene", () => {
       (await aiRepository(db).voiceoverFor(projectId, next.id))!
         .revoicedCharacters
     ).toBe(0)
+  })
+
+  async function unchanged(projectId: string) {
+    const before = (await narrationFor(db, projectId))!
+    const clip = await draftClip(projectId)
+    return async () => {
+      const after = (await narrationFor(db, projectId))!
+      expect(after.voiceover).toMatchObject({
+        assetId: before.voiceover.assetId,
+        durationMs: before.voiceover.durationMs,
+        scenes: before.voiceover.scenes,
+      })
+      expect(after.script.scenes).toEqual(before.script.scenes)
+      expect(after.words).toEqual(before.words)
+      expect(await draftClip(projectId)).toMatchObject({
+        version: clip.version,
+        parts: clip.parts,
+      })
+      expect(await voiceoverFiles(projectId)).toEqual([before.asset.storageKey])
+      expect(await getStorage().stat(before.asset.storageKey)).not.toBeNull()
+    }
+  }
+
+  it("changes nothing and leaves no file when the job is cancelled", async () => {
+    const { projectId } = await seedDraft()
+    const check = await unchanged(projectId)
+    await requestRevoice(db, projectId, "s2", longer)
+    const [queued] = await revoiceJobs(projectId)
+    await cancelDraftEdit(db, projectId)
+    const job = (await jobQueue(db).get(queued!.id))!
+    expect(job.status).toBe("cancelled")
+
+    await expect(
+      revoiceStep({
+        job,
+        db,
+        logger,
+        signal,
+        scratch: env.scratchDir,
+        reportProgress: () => {},
+        reportDetail: () => {},
+      })
+    ).rejects.toMatchObject({ code: "CANCELLED" })
+    await check()
+  })
+
+  it("fails before saving when the shots can't fit the new narration", async () => {
+    const { projectId } = await seedDraft()
+    const check = await unchanged(projectId)
+    await db
+      .update(assets)
+      .set({ durationMs: 500 })
+      .where(and(eq(assets.projectId, projectId), eq(assets.kind, "footage")))
+    await requestRevoice(db, projectId, "s2", longer)
+    await runJobs(db, ["revoice"])
+    expect(await revoiceJobs(projectId)).toMatchObject([
+      {
+        status: "failed",
+        error: expect.stringContaining(
+          "The draft's shots can't be fitted to the new narration."
+        ),
+      },
+    ])
+    await check()
+  })
+
+  it("fails without voicing when the voiceover file is missing", async () => {
+    const { projectId } = await seedDraft()
+    const synth = vi.spyOn(FakeVoiceSynth.prototype, "synthesize")
+    const { asset } = (await narrationFor(db, projectId))!
+    await getStorage().remove(asset.storageKey)
+    await requestRevoice(db, projectId, "s2", longer)
+    await runJobs(db, ["revoice"])
+    expect(await revoiceJobs(projectId)).toMatchObject([
+      { status: "failed", attempts: 1 },
+    ])
+    expect((await revoiceJobs(projectId))[0]!.error).toContain(
+      "The narration is missing for this script"
+    )
+    expect(synth).not.toHaveBeenCalled()
+  })
+
+  it("doesn't voice a scene again once its narration is saved", async () => {
+    const { projectId } = await seedDraft()
+    await requestRevoice(db, projectId, "s2", longer)
+    await runJobs(db, ["revoice"])
+    const done = (await narrationFor(db, projectId))!
+    const synth = vi.spyOn(FakeVoiceSynth.prototype, "synthesize")
+    await jobQueue(db).enqueue({
+      type: "revoice",
+      projectId,
+      payload: { sceneId: "s2", narration: longer },
+    })
+    await runJobs(db, ["revoice"])
+    expect(synth).not.toHaveBeenCalled()
+    expect((await narrationFor(db, projectId))!.voiceover).toMatchObject({
+      assetId: done.voiceover.assetId,
+      durationMs: done.voiceover.durationMs,
+    })
   })
 })

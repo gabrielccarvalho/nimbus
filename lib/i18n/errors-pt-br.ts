@@ -283,6 +283,8 @@ const pipeline: Record<string, string> = {
     "Escreva a narração antes de regravar a voz",
   "Keep the narration to 600 characters":
     "Mantenha a narração em até 600 caracteres",
+  "The draft's shots can't be fitted to the new narration. Try a different length.":
+    "As imagens do rascunho não se ajustam à nova narração. Tente outro tamanho.",
   "No shot is waiting for YouTube footage":
     "Nenhuma cena está esperando imagens do YouTube",
   'Paste the JSON object that starts with {"clips":':

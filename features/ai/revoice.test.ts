@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest"
 import { CLIP_PART_MIN_MS, partsDuration, type ClipPart } from "../clips/parts"
 import type { ClipEdit } from "../clips/schema"
 import { FILL_LAYOUT } from "../layout/schema"
+import { narrationMusic } from "../music/narration"
+import type { MusicClip } from "../music/schema"
 import type { Word } from "../transcription/schema"
 import { shiftClipEdit, shiftShots, spliceTimeline } from "./revoice"
 
@@ -126,10 +128,23 @@ const parts = [
   part("s3", "c", 2_000, 3_400),
   part("s4", "a", 5_000, 8_000),
 ]
+const b = { startMs: 4_300, endMs: 9_000 }
+const caption = (startMs: number, endMs: number) => ({
+  startMs,
+  endMs,
+  text: "Hi",
+})
+const overlay = (startMs: number, endMs: number) => ({
+  text: "Look",
+  position: "top" as const,
+  startMs,
+  endMs,
+  lane: 0,
+})
 
 describe("shiftClipEdit", () => {
   it("gives the part that ends the scene the difference", () => {
-    const out = shiftClipEdit(edit(parts), 9_000, 1_300, durationOf)
+    const out = shiftClipEdit(edit(parts), b, 1_300, durationOf)!
     expect(out.parts).toEqual([
       parts[0],
       parts[1],
@@ -140,7 +155,7 @@ describe("shiftClipEdit", () => {
   })
 
   it("refits parts when a scene gets shorter than its shot's minimum", () => {
-    const out = shiftClipEdit(edit(parts), 9_000, -900, durationOf)
+    const out = shiftClipEdit(edit(parts), b, -900, durationOf)!
     const next = out.parts!
     expect(next.map((p) => p.shotId)).toEqual(["s1", "s2", "s4"])
     expect(next.every((p) => p.endMs - p.startMs >= CLIP_PART_MIN_MS)).toBe(
@@ -151,40 +166,27 @@ describe("shiftClipEdit", () => {
   })
 
   it("takes a long cut from the parts before the one ending the scene", () => {
-    const out = shiftClipEdit(edit(parts), 9_000, -4_000, durationOf)
+    const out = shiftClipEdit(edit(parts), b, -4_000, durationOf)!
     expect(partsDuration(out.parts!)).toBe(8_000)
     expect(out.parts!.map((p) => p.shotId)).toEqual(["s1", "s4"])
     expect(out.parts![0]).toEqual(part("s1", "a", 0, 5_000))
   })
 
-  it("keeps the parts when they can't be refit", () => {
-    const out = shiftClipEdit(edit(parts), 9_000, 1_300, () => 0)
+  it("leaves the parts alone when the scene ends past the clip", () => {
+    const out = shiftClipEdit(
+      edit(parts),
+      { startMs: 10_000, endMs: 14_000 },
+      1_000,
+      durationOf
+    )!
     expect(out.parts).toEqual(parts)
   })
 
-  it("moves captions, text, effects and music after the scene and resets page edits", () => {
-    const caption = (startMs: number, endMs: number) => ({
-      startMs,
-      endMs,
-      text: "Hi",
-    })
-    const overlay = (startMs: number, endMs: number) => ({
-      text: "Look",
-      position: "top" as const,
-      startMs,
-      endMs,
-      lane: 0,
-    })
-    const music = (startMs: number, endMs: number) => ({
-      trackId: "t1",
-      startMs,
-      endMs,
-      inMs: 0,
-      db: -20,
-      fadeInMs: 0,
-      fadeOutMs: 1_500,
-      lane: 0,
-    })
+  it("refuses parts that can't be refit", () => {
+    expect(shiftClipEdit(edit(parts), b, 1_300, () => 0)).toBeNull()
+  })
+
+  it("moves captions, text and effects with the scene and resets page edits", () => {
     const out = shiftClipEdit(
       edit(parts, {
         captionOverrides: {
@@ -211,63 +213,130 @@ describe("shiftClipEdit", () => {
             },
           ],
         },
-        audioMix: {
-          sourceDb: 0,
-          sourceMuted: false,
-          duck: true,
-          music: [music(0, 12_000)],
-        },
       }),
-      9_000,
-      1_300,
+      { startMs: 4_000, endMs: 9_000 },
+      1_000,
       durationOf
-    )
+    )!
     expect(out.captionOverrides).toEqual({
       pages: [],
-      added: [caption(1_000, 2_000), caption(8_000, 10_800)],
-      lanes: [{ baseline: 0.5, captions: [caption(10_300, 11_100)] }],
+      added: [caption(1_000, 2_000), caption(8_800, 10_500)],
+      lanes: [{ baseline: 0.5, captions: [caption(10_000, 10_800)] }],
     })
     expect(out.textOverlays).toEqual([
       overlay(500, 2_000),
-      overlay(10_500, 13_200),
+      overlay(10_200, 12_900),
     ])
     expect(out.effects).toEqual({
       edited: true,
       events: [
         expect.objectContaining({
           kind: "zoom",
-          startMs: 8_500,
-          endMs: 10_800,
+          startMs: 9_400,
+          endMs: 10_500,
         }),
         expect.objectContaining({
           kind: "shake",
-          startMs: 12_300,
-          endMs: 12_800,
+          startMs: 12_000,
+          endMs: 12_500,
         }),
       ],
     })
-    expect(out.audioMix!.music).toEqual([music(0, 13_300)])
   })
 
-  it("drops what a shorter scene leaves no room for", () => {
+  it("keeps what sits inside a shorter scene inside it", () => {
     const out = shiftClipEdit(
       edit(parts, {
         captionOverrides: {
           pages: [],
-          added: [
-            { startMs: 8_000, endMs: 9_200, text: "Gone" },
-            { startMs: 11_000, endMs: 12_000, text: "Bye" },
-          ],
+          added: [caption(6_000, 8_000), caption(11_000, 12_000)],
           lanes: [],
         },
+        textOverlays: [overlay(8_000, 9_500)],
       }),
-      9_000,
-      -2_000,
+      b,
+      -2_350,
       durationOf
-    )
-    expect(partsDuration(out.parts!)).toBe(10_000)
+    )!
+    expect(partsDuration(out.parts!)).toBe(9_650)
     expect(out.captionOverrides.added).toEqual([
-      { startMs: 9_000, endMs: 10_000, text: "Bye" },
+      caption(5_150, 6_150),
+      caption(8_650, 9_650),
+    ])
+    expect(out.textOverlays).toEqual([overlay(6_150, 7_150)])
+  })
+})
+
+describe("shiftClipEdit's music", () => {
+  const track = { id: "t1", durationMs: 30_000 }
+  const trackMs = (id: string) => (id === "t1" ? 30_000 : undefined)
+  const long = (id: string) => (id === "long" ? 60_000 : 0)
+  // Scenes end at 20 000, 40 000 and 45 000.
+  const three = [
+    part("s1", "long", 0, 20_000),
+    part("s2", "long", 20_000, 40_000),
+    part("s3", "long", 40_000, 45_000),
+  ]
+  const middle = { startMs: 20_000, endMs: 40_000 }
+  const mixOf = (music: MusicClip[]) => ({
+    sourceDb: 0,
+    sourceMuted: true,
+    duck: true,
+    music,
+  })
+  const shift = (
+    music: MusicClip[],
+    deltaMs: number,
+    at = { parts: three, scene: middle }
+  ) =>
+    shiftClipEdit(
+      edit(at.parts, { audioMix: mixOf(music) }),
+      at.scene,
+      deltaMs,
+      long,
+      trackMs
+    )!.audioMix!.music
+
+  it("lays compose's bed again for the new length", () => {
+    const bed = narrationMusic(track, 45_000).music
+    expect(bed).toHaveLength(2)
+    expect(shift(bed, 5_000)).toEqual(narrationMusic(track, 50_000).music)
+    expect(shift(bed, -5_000)).toEqual(narrationMusic(track, 40_000).music)
+  })
+
+  it("keeps edited copies back to back and within their track", () => {
+    const [first, second] = narrationMusic(track, 45_000).music
+    const edited = [{ ...first!, db: -10 }, second!]
+    expect(shift(edited, 5_000)).toEqual([
+      { ...first!, db: -10 },
+      { ...second!, startMs: 30_000, endMs: 50_000 },
+    ])
+    expect(shift(edited, -5_000)).toEqual([
+      { ...first!, db: -10, endMs: 27_500 },
+      { ...second!, startMs: 27_500, endMs: 40_000 },
+    ])
+  })
+
+  it("adds a copy when the music must reach a longer end", () => {
+    const [only] = narrationMusic(track, 30_000).music
+    const edited = { ...only!, db: -10 }
+    expect(
+      shift([edited], 10_000, {
+        parts: [
+          part("s1", "long", 0, 10_000),
+          part("s2", "long", 10_000, 30_000),
+        ],
+        scene: { startMs: 10_000, endMs: 30_000 },
+      })
+    ).toEqual([
+      { ...edited, fadeOutMs: 0 },
+      {
+        ...edited,
+        startMs: 30_000,
+        endMs: 40_000,
+        fadeInMs: 0,
+        fadeOutMs: only!.fadeOutMs,
+      },
     ])
   })
 })
