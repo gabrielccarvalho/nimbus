@@ -266,7 +266,7 @@ export const aiVideo = defineMessages({
         saving: "Salvando as imagens",
       },
       composing: {
-        stills: "Preparando cartões",
+        stills: "Preparando cartelas",
         assembling: "Montando o vídeo",
       },
       count: (done: number, total: number) => ` · ${done} de ${total}`,
