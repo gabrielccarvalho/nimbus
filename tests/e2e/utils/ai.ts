@@ -1,34 +1,16 @@
 import { Client } from "pg"
 
-import type { ShotPick } from "../../../features/footage/schema"
-import { shotTargets } from "../../../features/footage/timeline"
-
-export async function draftShotCount(projectId: string) {
+export async function draftPartCount(projectId: string) {
   const client = new Client({ connectionString: process.env.E2E_DATABASE_URL })
   await client.connect()
   try {
-    const { rows } = await client.query<{
-      id: string
-      start_ms: number
-      end_ms: number
-      chosen: ShotPick
-      duration_ms: number
-    }>(
-      `select s.id, s.start_ms, s.end_ms, s.chosen, v.duration_ms
-       from ai_shots s
-       join ai_voiceovers v on v.project_id = s.project_id and v.script_id = s.script_id
-       where s.project_id = $1`,
+    const { rows } = await client.query<{ count: number }>(
+      `select jsonb_array_length(parts) as count
+       from clips
+       where project_id = $1 and format = 'horizontal'`,
       [projectId]
     )
-    return shotTargets(
-      rows.map((row) => ({
-        id: row.id,
-        startMs: row.start_ms,
-        endMs: row.end_ms,
-        chosen: row.chosen,
-      })),
-      rows[0]?.duration_ms ?? 0
-    ).length
+    return rows[0]?.count ?? 0
   } finally {
     await client.end()
   }

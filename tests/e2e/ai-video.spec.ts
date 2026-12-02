@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test"
 
-import { draftShotCount } from "./utils/ai"
+import { draftPartCount } from "./utils/ai"
 import { expectNoSeriousA11yViolations } from "./utils/axe"
 import { removeYouTubeChannel, seedYouTubeChannel } from "./utils/youtube"
 
@@ -68,7 +68,7 @@ test("runs an AI video from the brief to an approvable draft", async ({
   const shotsLane = page.getByRole("group", { name: "Shots" })
   await expect(
     shotsLane.getByRole("button", { name: /^Shot \d+ of/ })
-  ).toHaveCount(await draftShotCount(id))
+  ).toHaveCount(await draftPartCount(id))
   const voiceLane = page.getByRole("group", { name: "Voice" })
   await expect(
     voiceLane.getByRole("button", { name: "Scene 1", exact: true })
