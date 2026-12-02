@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
@@ -181,8 +182,11 @@ function setViewport(wide: boolean) {
 }
 
 beforeEach(() => {
+  vi.useRealTimers()
   setViewport(true)
-  vi.mocked(updateClipAction).mockReset()
+  vi.mocked(updateClipAction)
+    .mockReset()
+    .mockResolvedValue({ ok: true, value: { effects: null, version: 4 } })
   vi.mocked(detectWebcam).mockReset()
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
 })
@@ -340,11 +344,14 @@ describe("ClipEditor", () => {
         () => new Promise((resolve) => (finish = resolve))
       )
       .mockResolvedValueOnce({ ok: true, value: { effects: null, version: 5 } })
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     renderEditor()
-    await userEvent.type(screen.getByLabelText("Title"), "!")
+    await user.type(screen.getByLabelText("Title"), "!")
     await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(1))
-    await userEvent.type(screen.getByLabelText("Title"), "?")
-    await new Promise((resolve) => setTimeout(resolve, 900))
+    await user.type(screen.getByLabelText("Title"), "?")
+    await act(() => vi.advanceTimersByTimeAsync(1_000))
+    vi.useRealTimers()
     expect(updateClipAction).toHaveBeenCalledTimes(1)
     finish({ ok: true, value: { effects: null, version: 4 } })
     await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(2))

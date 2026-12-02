@@ -715,7 +715,7 @@ function Editor({
   })
   React.useEffect(
     () => () => {
-      if (unsaved.current) void flush.current()
+      if (unsaved.current) void flush.current().catch(() => {})
     },
     []
   )
