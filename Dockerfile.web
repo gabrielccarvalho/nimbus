@@ -11,7 +11,9 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 ENV NIMBUS_STANDALONE=1 NEXT_TELEMETRY_DISABLED=1
-RUN pnpm setup:vision && pnpm fonts:cjk && pnpm build
+RUN pnpm setup:vision \
+  && { pnpm fonts:cjk || echo "CJK fonts not installed: the preview falls back to the system font"; } \
+  && pnpm build
 
 FROM node:24-trixie-slim
 RUN apt-get update \
