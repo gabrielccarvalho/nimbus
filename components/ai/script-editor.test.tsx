@@ -732,6 +732,25 @@ describe("ScriptEditor", () => {
     expect(replace).toHaveBeenCalledWith("/projects/p1/clips/c1")
   })
 
+  it("follows a Go from another tab once the draft's clip arrives", () => {
+    const { rerender } = render(<ScriptEditor data={awaitingScript} />)
+    rerender(<ScriptEditor data={page("sourcing")} />)
+    rerender(<ScriptEditor data={page("ready_for_review")} />)
+    expect(replace).not.toHaveBeenCalled()
+    rerender(
+      <ScriptEditor data={page("ready_for_review", { draftClipId: "c1" })} />
+    )
+    expect(replace).toHaveBeenCalledWith("/projects/p1/clips/c1")
+  })
+
+  it("stays on the script when a draft lands without a Go seen here", () => {
+    const { rerender } = render(<ScriptEditor data={awaitingScript} />)
+    rerender(
+      <ScriptEditor data={page("ready_for_review", { draftClipId: "c1" })} />
+    )
+    expect(replace).not.toHaveBeenCalled()
+  })
+
   it("stays on the script when you come back to a draft", async () => {
     render(
       <ScriptEditor
