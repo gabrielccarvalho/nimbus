@@ -405,6 +405,7 @@ describe("composeDraft", () => {
     await seedComposing()
     await compose()
     const [first] = await clipRepository(db).listForProject(projectId)
+    const assets = await assetRepository(db).listForProject(projectId)
     await db
       .update(projects)
       .set({ status: "composing" })
@@ -414,6 +415,9 @@ describe("composeDraft", () => {
     expect(clips).toHaveLength(1)
     expect(clips[0]!.id).not.toBe(first!.id)
     expect(clips[0]!.parts).toEqual(first!.parts)
+    expect(await assetRepository(db).listForProject(projectId)).toHaveLength(
+      assets.length
+    )
     expect(await project()).toMatchObject({ status: "ready_for_review" })
   })
 
