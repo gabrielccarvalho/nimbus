@@ -103,6 +103,11 @@ function zodBound(origin: string, bound: string, value: string, unit = "") {
 
 const patternsPtBR: [RegExp, Build][] = [
   [
+    /^Re-voicing is capped at half the script: (\d+) characters left\.$/,
+    (left) =>
+      `A regravação de voz está limitada à metade do roteiro: restam ${left} caracteres.`,
+  ],
+  [
     /^At most (\d+)% of the video can come from one source$/,
     (share) => `No máximo ${share}% do vídeo pode vir de uma mesma fonte`,
   ],

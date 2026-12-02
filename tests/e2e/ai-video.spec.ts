@@ -193,6 +193,27 @@ test("researches, scripts, voices and sources an AI video", async ({
     title ?? tier!
   )
 
+  const voiceLane = page.getByRole("group", { name: "Voice" })
+  const scene = page.getByRole("region", { name: "Scene" })
+  const narration = scene.getByLabel("Narration")
+  await voiceLane.getByRole("button", { name: "Scene 1", exact: true }).click()
+  const left = await scene.getByText(/characters left to re-voice$/).innerText()
+  const [leftBefore = 0, cap = 0] = left.match(/\d+/g)!.map(Number)
+  const revoiced = `${(await narration.inputValue()).trim()} Again.`
+  const leftAfter = `${leftBefore - [...revoiced].length} of ${cap} characters left to re-voice`
+  await narration.fill(revoiced)
+  await scene.getByRole("button", { name: "Re-voice" }).click()
+  await expect(async () => {
+    if (!(await scene.isVisible())) {
+      await voiceLane
+        .getByRole("button", { name: "Scene 1", exact: true })
+        .click()
+    }
+    await expect(narration).toHaveValue(revoiced, { timeout: 1_000 })
+    await expect(scene.getByText(leftAfter)).toBeVisible({ timeout: 1_000 })
+    await expect(narration).not.toHaveAttribute("readonly", { timeout: 1_000 })
+  }).toPass({ timeout: 90_000 })
+
   await page.goto("/settings/workspace/plan")
   await expect(page.getByText("0 of 1 left this month")).toBeVisible()
 })

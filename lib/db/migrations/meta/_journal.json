@@ -295,6 +295,13 @@
       "when": 1796167482913,
       "tag": "0041_familiar_microbe",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1796170539560,
+      "tag": "0042_confused_blindfold",
+      "breakpoints": true
     }
   ]
 }

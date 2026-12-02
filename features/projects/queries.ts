@@ -8,6 +8,7 @@ import { mediaUrl, slugify } from "@/lib/format"
 import { getSession, requireViewer } from "../accounts/session"
 import { narrationFor } from "../ai/narration"
 import { pageShots, type PageShot } from "../ai/queries"
+import { revoiceCap } from "../ai/revoice-service"
 import { isYouTubeUrl } from "../downloads/url"
 import { claudeAvailable, transcriptionAvailable } from "../accounts/usage"
 import { normalizeLoudness } from "../analysis/loudness"
@@ -385,7 +386,12 @@ export async function getClipEditor(projectId: string, clipId: string) {
           0,
           FOOTAGE.searchesPerVideo - project.aiSearches
         ),
-        revoice: { usedCharacters: 0, capCharacters: 0 },
+        revoice: narration
+          ? {
+              usedCharacters: narration.voiceover.revoicedCharacters,
+              capCharacters: revoiceCap(narration.voiceover).capCharacters,
+            }
+          : { usedCharacters: 0, capCharacters: 0 },
         revision:
           snapshot?.jobs.find(
             (job) =>

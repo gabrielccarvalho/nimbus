@@ -20,7 +20,13 @@ import { assetRepository } from "@/features/projects/repository"
 import { startEditRender } from "@/features/render/service"
 import { transcriptRepository } from "@/features/transcription/repository"
 
-import { assets, jobs, projects, workspaces } from "@/lib/db/schema"
+import {
+  aiVoiceovers,
+  assets,
+  jobs,
+  projects,
+  workspaces,
+} from "@/lib/db/schema"
 import { mediaUrl } from "@/lib/format"
 
 import { seedHorizontalClip, seedNarration } from "../utils/multi-source"
@@ -579,12 +585,12 @@ describe("getClipEditor on an AI video", () => {
     ])
     expect(data?.ai).toMatchObject({
       searchesLeft: FOOTAGE.searchesPerVideo,
-      revoice: { usedCharacters: 0, capCharacters: 0 },
+      revoice: { usedCharacters: 0, capCharacters: 12 },
       revision: null,
     })
   })
 
-  it("counts the searches left and names the last footage update", async () => {
+  it("counts the searches and characters left and names the last update", async () => {
     const draft = await seedAiDraft(({ wide }) => [
       { assetId: wide, startMs: 0, endMs: 6_000 },
     ])
@@ -598,10 +604,15 @@ describe("getClipEditor on an AI video", () => {
       projectId: draft.projectId,
       payload: { mode: "youtube" },
     })
+    await env.db
+      .update(aiVoiceovers)
+      .set({ revoicedCharacters: 5 })
+      .where(eq(aiVoiceovers.projectId, draft.projectId))
     expect(
       (await getClipEditor(draft.projectId, draft.clipId))?.ai
     ).toMatchObject({
       searchesLeft: FOOTAGE.searchesPerVideo - 3,
+      revoice: { usedCharacters: 5, capCharacters: 12 },
       revision: null,
     })
     await env.db

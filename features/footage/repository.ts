@@ -117,6 +117,16 @@ export function footageRepository(db: Db) {
         .where(eq(aiShots.id, shotId))
     },
 
+    async moveSpan(
+      shotId: string,
+      span: Pick<AiShot, "startMs" | "endMs">
+    ): Promise<void> {
+      await db
+        .update(aiShots)
+        .set({ ...span, updatedAt: now() })
+        .where(eq(aiShots.id, shotId))
+    },
+
     async waitingForYouTube(projectId: string): Promise<AiShot[]> {
       return db
         .select()

@@ -8,6 +8,7 @@ import { parseId as parseAnyId, runAction as run } from "@/lib/server-action"
 
 import { forProject, requireActor } from "../accounts/session"
 import { cancelDraftEdit } from "./draft-lock"
+import { requestRevoice } from "./revoice-service"
 import {
   backToAngles,
   backToScript,
@@ -50,6 +51,20 @@ export async function cancelDraftEditAction(projectId: unknown) {
   return run(
     "cancelDraftEdit",
     forProject(id, () => cancelDraftEdit(getDb(), id)),
+    [`/projects/${id}/clips`]
+  )
+}
+
+export async function revoiceSceneAction(
+  projectId: unknown,
+  sceneId: unknown,
+  narration: unknown
+) {
+  const id = parseId(projectId)
+  const scene = parseAnyId(sceneId, "scene id")
+  return run(
+    "revoiceScene",
+    forProject(id, () => requestRevoice(getDb(), id, scene, narration)),
     [`/projects/${id}/clips`]
   )
 }

@@ -4,6 +4,7 @@ import {
   ArrowCounterClockwiseIcon,
   MagicWandIcon,
   MagnifyingGlassIcon,
+  MicrophoneIcon,
   MinusIcon,
   PlusIcon,
   YoutubeLogoIcon,
@@ -23,6 +24,7 @@ import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Textarea } from "@/components/ui/textarea"
 import type { PageShotMedia } from "@/features/ai/queries"
+import { AI_NARRATION_MAX } from "@/features/ai/schema"
 import {
   CAPTION_FONTS,
   type CaptionFontId,
@@ -36,6 +38,7 @@ import {
   type LayoutMode,
 } from "@/features/layout/schema"
 import type { ProjectSettings } from "@/features/projects/schema"
+import { narrationCharacters } from "@/features/voice/timeline"
 import type { CaptionState } from "@/features/timeline/captions"
 import { formatTimestamp } from "@/lib/format"
 import { useMessages } from "@/lib/i18n/client"
@@ -231,16 +234,34 @@ export function SceneSection({
   index,
   count,
   scene,
+  revoice,
 }: {
   index: number
   count: number
   scene: { narration: string; startMs: number; endMs: number }
+  revoice: {
+    leftCharacters: number
+    capCharacters: number
+    disabled: boolean
+    onRevoice: (narration: string) => void
+  }
 }) {
   const id = React.useId()
   const t = useMessages(editor).inspector.scene
+  const [text, setText] = React.useState(scene.narration)
+  const narration = text.trim()
+  const reason =
+    narration === scene.narration
+      ? t.unchanged
+      : !narration
+        ? t.empty
+        : narrationCharacters(narration) > revoice.leftCharacters
+          ? t.overCap(revoice.leftCharacters)
+          : null
   return (
     <section
       aria-labelledby={`${id}-label`}
+      data-keeps-selection
       className="grid shrink-0 gap-1 px-4 pt-3.5 pb-3 shadow-[inset_0_-1px_0_var(--hair)]"
     >
       <span className="mono-label text-tertiary">
@@ -250,7 +271,43 @@ export function SceneSection({
       <span className="font-mono text-xs text-muted-foreground tabular-nums">
         {formatTimestamp(scene.startMs)} → {formatTimestamp(scene.endMs)}
       </span>
-      <p className="text-sm">{scene.narration}</p>
+      <div className="mt-2 grid gap-2">
+        <Label htmlFor={`${id}-narration`} className={FIELD_LABEL}>
+          {t.narration}
+        </Label>
+        <Textarea
+          id={`${id}-narration`}
+          value={text}
+          rows={4}
+          maxLength={AI_NARRATION_MAX}
+          readOnly={revoice.disabled}
+          aria-describedby={`${id}-left`}
+          onChange={(event) => setText(event.target.value)}
+          className="min-h-24 rounded-xl border-0 bg-graphite-2 px-3.5 py-2.5 text-sm inset-ring-1 inset-ring-hair transition-shadow duration-200 focus-visible:ring-3 focus-visible:ring-lav/16 focus-visible:inset-ring-lav dark:bg-graphite-2"
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            disabled={revoice.disabled || reason !== null}
+            aria-describedby={reason ? `${id}-reason` : undefined}
+            onClick={() => revoice.onRevoice(narration)}
+          >
+            <MicrophoneIcon aria-hidden />
+            {t.revoice}
+          </Button>
+          <span
+            id={`${id}-left`}
+            className="font-mono text-xs text-tertiary tabular-nums"
+          >
+            {t.left(revoice.leftCharacters, revoice.capCharacters)}
+          </span>
+        </div>
+        {reason && (
+          <p id={`${id}-reason`} className={HELP}>
+            {reason}
+          </p>
+        )}
+      </div>
     </section>
   )
 }

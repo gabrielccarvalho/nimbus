@@ -354,6 +354,7 @@ export const aiVoiceovers = pgTable(
     voice: text("voice").$type<VoiceKey>().notNull(),
     durationMs: integer("duration_ms").notNull(),
     characters: integer("characters").notNull(),
+    revoicedCharacters: integer("revoiced_characters").notNull().default(0),
     scenes: jsonb("scenes").$type<VoicedScene[]>().notNull(),
     ...timestamps,
   },

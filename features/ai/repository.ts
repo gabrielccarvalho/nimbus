@@ -197,8 +197,9 @@ export function aiRepository(db: Db) {
       return row
     },
 
+    // A new script starts the re-voice count again; the same script keeps it.
     async saveVoiceover(
-      input: Omit<typeof aiVoiceovers.$inferInsert, "id">
+      input: Omit<typeof aiVoiceovers.$inferInsert, "id" | "revoicedCharacters">
     ): Promise<{ previousAssetId: string | null }> {
       const [previous] = await db
         .select({ assetId: aiVoiceovers.assetId })
@@ -210,9 +211,44 @@ export function aiRepository(db: Db) {
         .values({ id: newId(), ...input })
         .onConflictDoUpdate({
           target: aiVoiceovers.projectId,
-          set: { ...input, updatedAt: now() },
+          set: {
+            ...input,
+            revoicedCharacters: sql`case when ${aiVoiceovers.scriptId} = ${input.scriptId} then ${aiVoiceovers.revoicedCharacters} else 0 end`,
+            updatedAt: now(),
+          },
         })
       return { previousAssetId: previous?.assetId ?? null }
+    },
+
+    async countRevoiced(projectId: string, characters: number) {
+      await db
+        .update(aiVoiceovers)
+        .set({
+          revoicedCharacters: sql`${aiVoiceovers.revoicedCharacters} + ${characters}`,
+          updatedAt: now(),
+        })
+        .where(eq(aiVoiceovers.projectId, projectId))
+    },
+
+    async reviseNarration(
+      scriptId: string,
+      sceneId: string,
+      narration: string
+    ) {
+      const [script] = await db
+        .select({ scenes: aiScripts.scenes })
+        .from(aiScripts)
+        .where(eq(aiScripts.id, scriptId))
+      if (!script) throw new AppError("NOT_FOUND", "Script not found")
+      await db
+        .update(aiScripts)
+        .set({
+          scenes: script.scenes.map((scene) =>
+            scene.id === sceneId ? { ...scene, narration } : scene
+          ),
+          updatedAt: now(),
+        })
+        .where(eq(aiScripts.id, scriptId))
     },
   }
 }

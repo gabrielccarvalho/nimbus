@@ -10,7 +10,10 @@ import userEvent from "@testing-library/user-event"
 import { toast } from "sonner"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-import { cancelDraftEditAction } from "@/features/ai/actions"
+import {
+  cancelDraftEditAction,
+  revoiceSceneAction,
+} from "@/features/ai/actions"
 import { setClipStatusAction, updateClipAction } from "@/features/clips/actions"
 import {
   fetchYouTubeMatchesAction,
@@ -55,6 +58,7 @@ vi.mock("@/features/footage/actions", () => ({
 
 vi.mock("@/features/ai/actions", () => ({
   cancelDraftEditAction: vi.fn(),
+  revoiceSceneAction: vi.fn(),
 }))
 
 vi.mock("@/features/render/actions", () => ({
@@ -1321,8 +1325,88 @@ describe("ClipEditor for an AI draft", () => {
     ).toEqual(["Scene 1", "Scene 2"])
     await user.click(within(lane).getByRole("button", { name: "Scene 2" }))
     expect(screen.getByTestId("timeline-playhead")).toHaveTextContent("0:04")
-    expect(screen.getByRole("region", { name: "Scene" })).toHaveTextContent(
-      "Nobody saw it coming."
+    expect(
+      within(screen.getByRole("region", { name: "Scene" })).getByLabelText(
+        "Narration"
+      )
+    ).toHaveValue("Nobody saw it coming.")
+  })
+
+  it("re-voices the selected scene within the characters left", async () => {
+    vi.mocked(revoiceSceneAction).mockResolvedValue({
+      ok: true,
+      value: undefined,
+    })
+    const user = userEvent.setup()
+    renderAi({
+      ai: { ...ai, revoice: { usedCharacters: 10, capCharacters: 30 } },
+    })
+    const lane = screen.getByRole("group", { name: "Voice" })
+    await user.click(within(lane).getByRole("button", { name: "Scene 2" }))
+    const section = screen.getByRole("region", { name: "Scene" })
+    const field = within(section).getByLabelText("Narration")
+    const revoice = within(section).getByRole("button", { name: "Re-voice" })
+    expect(
+      within(section).getByText("20 of 30 characters left to re-voice")
+    ).toBeVisible()
+    expect(revoice).toBeDisabled()
+    expect(
+      within(section).getByText("Change the narration to re-voice it.")
+    ).toBeVisible()
+
+    await user.clear(field)
+    expect(
+      within(section).getByText("Write the narration first.")
+    ).toBeVisible()
+    await user.type(field, "Nobody saw that twist coming at all.")
+    expect(revoice).toBeDisabled()
+    expect(
+      within(section).getByText("That's more than the 20 characters left.")
+    ).toBeVisible()
+
+    await user.clear(field)
+    await user.type(field, "Nobody saw it.")
+    expect(revoice).toBeEnabled()
+    await user.click(revoice)
+    expect(revoiceSceneAction).toHaveBeenCalledWith(
+      "p1",
+      "sc2",
+      "Nobody saw it."
     )
+    await waitFor(() => expect(refresh).toHaveBeenCalled())
+  })
+
+  it("locks the narration while a scene is re-voiced", async () => {
+    const user = userEvent.setup()
+    renderAi({
+      ai: { ...ai, revoice: { usedCharacters: 0, capCharacters: 30 } },
+      snapshot: {
+        ...snapshot,
+        jobs: [
+          {
+            id: "j1",
+            type: "revoice" as const,
+            status: "running" as const,
+            progress: 60,
+            attempts: 1,
+            error: null,
+            clipId: null,
+            startedAt: null,
+            finishedAt: null,
+            detail: null,
+          },
+        ],
+      },
+    })
+    expect(screen.getByText("Re-voicing · 60%")).toBeVisible()
+    const lane = screen.getByRole("group", { name: "Voice" })
+    await user.click(within(lane).getByRole("button", { name: "Scene 1" }))
+    const section = screen.getByRole("region", { name: "Scene" })
+    expect(within(section).getByLabelText("Narration")).toHaveAttribute(
+      "readonly"
+    )
+    expect(
+      within(section).getByRole("button", { name: "Re-voice" })
+    ).toBeDisabled()
   })
 })

@@ -15,6 +15,14 @@ export function pcmMs(bytes: number, sampleRate = VOICE_SAMPLE_RATE): number {
   return Math.round((bytes / 2 / sampleRate) * 1000)
 }
 
+export function pcmBytesAt(ms: number, sampleRate = VOICE_SAMPLE_RATE): number {
+  return Math.round((ms * sampleRate) / 1000) * 2
+}
+
+export function narrationCharacters(text: string): number {
+  return [...text].length
+}
+
 export function silence(ms: number, sampleRate = VOICE_SAMPLE_RATE): Buffer {
   return Buffer.alloc(Math.round((ms * sampleRate) / 1000) * 2)
 }

@@ -1,6 +1,8 @@
 import "server-only"
 
-import { open } from "node:fs/promises"
+import { randomUUID } from "node:crypto"
+import { open, readFile, rm } from "node:fs/promises"
+import path from "node:path"
 
 import { withTransaction, type Db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
@@ -19,6 +21,7 @@ import {
   type CharAlignment,
   evenAlignment,
   layoutScenes,
+  narrationCharacters,
   SCENE_PAUSE_MS,
   silence,
   usableAlignment,
@@ -131,9 +134,70 @@ export async function voiceScript({
       ...ranges[index]!,
     })),
     characters: scenes.reduce(
-      (total, scene) => total + scene.narration.length,
+      (total, scene) => total + narrationCharacters(scene.narration),
       0
     ),
+  }
+}
+
+const PCM_FORMAT = ["-f", "s16le", "-ar", String(VOICE_SAMPLE_RATE), "-ac", "1"]
+
+export async function encodeNarration({
+  projectId,
+  pcmFile,
+  durationMs,
+  scratch,
+  signal,
+}: {
+  projectId: string
+  pcmFile: string
+  durationMs: number
+  scratch: string
+  signal: AbortSignal
+}): Promise<{ key: string; bytes: number }> {
+  const key = storageKeys.voiceover(projectId, Date.now())
+  await produceFile(scratch, key, (file) =>
+    runFfmpeg(
+      [
+        ...PCM_FORMAT,
+        "-i",
+        pcmFile,
+        "-c:a",
+        "aac",
+        "-b:a",
+        "128k",
+        "-movflags",
+        "+faststart",
+        file,
+      ],
+      { signal, expectedDurationMs: durationMs }
+    )
+  )
+  return { key, bytes: (await getStorage().stat(key))?.bytes ?? 0 }
+}
+
+// AAC's priming is trimmed on decode, so the PCM is as long as what was encoded.
+export async function decodeNarration({
+  storageKey,
+  durationMs,
+  scratch,
+  signal,
+}: {
+  storageKey: string
+  durationMs: number
+  scratch: string
+  signal: AbortSignal
+}): Promise<Buffer> {
+  const input = await getStorage().localCopy(storageKey, scratch, signal)
+  const output = path.join(scratch, `${randomUUID()}-narration.pcm`)
+  try {
+    await runFfmpeg(["-i", input, ...PCM_FORMAT, output], {
+      signal,
+      expectedDurationMs: durationMs,
+    })
+    return await readFile(output)
+  } finally {
+    await rm(output, { force: true })
   }
 }
 
@@ -160,30 +224,13 @@ export async function storeNarration(
   }
 ): Promise<void> {
   const storage = getStorage()
-  const key = storageKeys.voiceover(project.id, Date.now())
-  await produceFile(scratch, key, (file) =>
-    runFfmpeg(
-      [
-        "-f",
-        "s16le",
-        "-ar",
-        String(VOICE_SAMPLE_RATE),
-        "-ac",
-        "1",
-        "-i",
-        pcmFile,
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        file,
-      ],
-      { signal, expectedDurationMs: narration.durationMs }
-    )
-  )
-  const bytes = (await storage.stat(key))?.bytes ?? 0
+  const { key, bytes } = await encodeNarration({
+    projectId: project.id,
+    pcmFile,
+    durationMs: narration.durationMs,
+    scratch,
+    signal,
+  })
 
   let previousKey: string | undefined
   try {

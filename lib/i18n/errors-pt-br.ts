@@ -21,6 +21,7 @@ const general: Record<string, string> = {
   "Invalid suggestion id": "ID da sugestão inválido",
   "Invalid track id": "ID da faixa inválido",
   "Invalid shot id": "ID da imagem inválido",
+  "Invalid scene id": "ID da cena inválido",
   "Invalid asset id": "ID do arquivo inválido",
   "Invalid approval": "Aprovação inválida",
   "Invalid rule": "Regra inválida",
@@ -273,6 +274,15 @@ const pipeline: Record<string, string> = {
   "You've searched 30 times for this video.":
     "Você já buscou 30 vezes para este vídeo.",
   "Nothing is updating": "Nada está sendo atualizado",
+  "Narration can change while the draft waits for review":
+    "A narração pode mudar enquanto o rascunho aguarda revisão",
+  "Scene not found": "Cena não encontrada",
+  "Change the narration before re-voicing":
+    "Mude a narração antes de regravar a voz",
+  "Write the narration before re-voicing":
+    "Escreva a narração antes de regravar a voz",
+  "Keep the narration to 600 characters":
+    "Mantenha a narração em até 600 caracteres",
   "No shot is waiting for YouTube footage":
     "Nenhuma cena está esperando imagens do YouTube",
   'Paste the JSON object that starts with {"clips":':

@@ -29,7 +29,7 @@ export const editor = defineMessages({
       clipSettings: "Clip settings",
       updating: {
         refind_footage: (percent: number) => `Updating footage · ${percent}%`,
-        revoice: (percent: number) => `Updating narration · ${percent}%`,
+        revoice: (percent: number) => `Re-voicing · ${percent}%`,
       },
       cancelUpdate: "Cancel update",
     },
@@ -240,6 +240,14 @@ export const editor = defineMessages({
       scene: {
         label: "Scene",
         position: (index: number, count: number) => `${index} / ${count}`,
+        narration: "Narration",
+        revoice: "Re-voice",
+        left: (left: number, cap: number) =>
+          `${left} of ${cap} characters left to re-voice`,
+        unchanged: "Change the narration to re-voice it.",
+        empty: "Write the narration first.",
+        overCap: (left: number) =>
+          `That's more than the ${left} characters left.`,
       },
       captions: {
         styles: {
@@ -338,7 +346,7 @@ export const editor = defineMessages({
       updating: {
         refind_footage: (percent: number) =>
           `Atualizando imagens · ${percent}%`,
-        revoice: (percent: number) => `Atualizando narração · ${percent}%`,
+        revoice: (percent: number) => `Regravando voz · ${percent}%`,
       },
       cancelUpdate: "Cancelar atualização",
     },
@@ -551,6 +559,14 @@ export const editor = defineMessages({
       scene: {
         label: "Cena",
         position: (index: number, count: number) => `${index} / ${count}`,
+        narration: "Narração",
+        revoice: "Regravar voz",
+        left: (left: number, cap: number) =>
+          `${left} de ${cap} caracteres restantes para regravar`,
+        unchanged: "Mude a narração para regravar a voz.",
+        empty: "Escreva a narração primeiro.",
+        overCap: (left: number) =>
+          `Isso passa dos ${left} caracteres restantes.`,
       },
       captions: {
         styles: {

@@ -5,6 +5,8 @@ import {
   type CharAlignment,
   evenAlignment,
   layoutScenes,
+  narrationCharacters,
+  pcmBytesAt,
   pcmMs,
   SCENE_PAUSE_MS,
   silence,
@@ -233,5 +235,23 @@ describe("pcm helpers", () => {
     const buffer = silence(10, 16_000)
     expect(buffer.length).toBe(320)
     expect(buffer.every((byte) => byte === 0)).toBe(true)
+  })
+})
+
+describe("narrationCharacters", () => {
+  it("counts characters as code points", () => {
+    expect(narrationCharacters("𠮷野家")).toBe(3)
+    expect(narrationCharacters("café")).toBe(4)
+  })
+})
+
+describe("pcmBytesAt", () => {
+  it("is an even byte offset that pcmMs reads back", () => {
+    for (const ms of [0, 1, 333, 9_000, 61_237]) {
+      const bytes = pcmBytesAt(ms)
+      expect(bytes % 2).toBe(0)
+      expect(pcmMs(bytes)).toBe(ms)
+    }
+    expect(pcmBytesAt(1_000)).toBe(48_000)
   })
 })

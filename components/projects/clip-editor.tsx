@@ -44,7 +44,10 @@ import {
   VideoPlayerProvider,
   VideoPlayerVideo,
 } from "@/components/ui/video-player"
-import { cancelDraftEditAction } from "@/features/ai/actions"
+import {
+  cancelDraftEditAction,
+  revoiceSceneAction,
+} from "@/features/ai/actions"
 import type { PageShotMedia } from "@/features/ai/queries"
 import { overlaysInClip } from "@/features/captions/overlay"
 import {
@@ -824,7 +827,7 @@ function Editor({
           : next.findIndex((part) => part.shotId === shotId),
     })
   }
-  const refind = (
+  const requestUpdate = (
     request: () => ReturnType<typeof fetchYouTubeMatchesAction>
   ) => {
     startTransition(async () => {
@@ -874,13 +877,16 @@ function Editor({
                   left: ai.searchesLeft,
                   disabled: busy,
                   onSearchAgain: () =>
-                    refind(() =>
+                    requestUpdate(() =>
                       searchShotAgainAction(projectId, selectedShot.shotId)
                     ),
                   onFetchYouTube: ai.shots.some(
                     (shot) => shot.youtubePending && !shot.edited
                   )
-                    ? () => refind(() => fetchYouTubeMatchesAction(projectId))
+                    ? () =>
+                        requestUpdate(() =>
+                          fetchYouTubeMatchesAction(projectId)
+                        )
                     : undefined,
                 }
               : undefined
@@ -889,9 +895,22 @@ function Editor({
       )}
       {selection?.type === "scene" && selectedScene && ai && (
         <SceneSection
+          key={selectedScene.id}
           index={selection.index}
           count={ai.scenes.length}
           scene={selectedScene}
+          revoice={{
+            leftCharacters: Math.max(
+              0,
+              ai.revoice.capCharacters - ai.revoice.usedCharacters
+            ),
+            capCharacters: ai.revoice.capCharacters,
+            disabled: busy,
+            onRevoice: (narration) =>
+              requestUpdate(() =>
+                revoiceSceneAction(projectId, selectedScene.id, narration)
+              ),
+          }}
         />
       )}
       <ClipInspector

@@ -24,6 +24,7 @@ import { probeStep } from "./steps/probe"
 import { publishClipStep } from "./steps/publish-clip"
 import { refindStep } from "./steps/refind"
 import { renderClipStep } from "./steps/render-clip"
+import { revoiceStep } from "./steps/revoice"
 import { renderEditStep } from "./steps/render-edit"
 import { researchStep } from "./steps/research"
 import { selectStep } from "./steps/select"
@@ -59,6 +60,7 @@ export const pipelineHandlers: JobHandlers = {
   source: sourceStep,
   compose: composeStep,
   refind_footage: refindStep,
+  revoice: revoiceStep,
 }
 
 export const AI_DRAFT_JOB_TYPES: ReadonlySet<JobType> = new Set(

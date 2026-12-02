@@ -1,0 +1,1 @@
+ALTER TABLE "ai_voiceovers" ADD COLUMN "revoiced_characters" integer DEFAULT 0 NOT NULL;
