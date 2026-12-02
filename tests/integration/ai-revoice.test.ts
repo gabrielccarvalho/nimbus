@@ -36,7 +36,7 @@ import { transcriptRepository } from "@/features/transcription/repository"
 import { FakeVoiceSynth } from "@/features/voice/fake"
 import { narrationCharacters, pcmMs } from "@/features/voice/timeline"
 import type { Db } from "@/lib/db"
-import { assets, user } from "@/lib/db/schema"
+import { assets, clips, user } from "@/lib/db/schema"
 import { logger } from "@/lib/logger"
 import { getStorage } from "@/lib/storage"
 
@@ -506,6 +506,27 @@ describe("re-voicing one scene", () => {
         status: "failed",
         error: expect.stringContaining(
           "The draft's shots can't be fitted to the new narration."
+        ),
+      },
+    ])
+    await check()
+  })
+
+  it("fails once when the draft's stored settings can't be read", async () => {
+    const { projectId } = await seedDraft()
+    await db
+      .update(clips)
+      .set({ textOverlays: [{ text: 1 }] as never })
+      .where(eq(clips.projectId, projectId))
+    const check = await unchanged(projectId)
+    await requestRevoice(db, projectId, "s2", longer)
+    await runJobs(db, ["revoice"])
+    expect(await revoiceJobs(projectId)).toMatchObject([
+      {
+        status: "failed",
+        attempts: 1,
+        error: expect.stringContaining(
+          "The draft's settings can't be read. Save it in the editor, then try again."
         ),
       },
     ])

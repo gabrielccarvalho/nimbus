@@ -1,5 +1,7 @@
 import "server-only"
 
+import { z } from "zod"
+
 import { withTransaction, type Db } from "@/lib/db"
 import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logger"
@@ -30,6 +32,9 @@ const REVIEWABLE = new Set(["ready_for_review", "done"])
 
 const REFIT_MESSAGE =
   "The draft's shots can't be fitted to the new narration. Try a different length."
+
+const UNREADABLE_CLIP_MESSAGE =
+  "The draft's settings can't be read. Save it in the editor, then try again."
 
 export function revoiceCap(
   voiceover: Pick<AiVoiceover, "characters" | "revoicedCharacters">
@@ -104,18 +109,34 @@ export async function requestRevoice(
   })
 }
 
+const storedEditSchema = z.object({
+  captionOverrides: captionOverridesSchema,
+  layout: layoutInputSchema,
+  effects: clipEffectsSchema.nullable(),
+  audioMix: audioMixSchema.nullable(),
+  textOverlays: textOverlaysSchema,
+})
+
 function clipEdit(clip: Clip): ClipEdit {
+  const stored = storedEditSchema.safeParse({
+    captionOverrides: clip.captionOverrides ?? {},
+    layout: clip.layout,
+    effects: clip.effects,
+    audioMix: clip.audioMix,
+    textOverlays: clip.textOverlays,
+  })
+  if (!stored.success) {
+    throw new AppError("CONFLICT", UNREADABLE_CLIP_MESSAGE, {
+      retryable: false,
+    })
+  }
   return {
     title: clip.title,
     hook: clip.hook,
     startMs: clip.startMs,
     endMs: clip.endMs,
     parts: clip.parts,
-    captionOverrides: captionOverridesSchema.parse(clip.captionOverrides ?? {}),
-    layout: layoutInputSchema.parse(clip.layout),
-    effects: clip.effects && clipEffectsSchema.parse(clip.effects),
-    audioMix: clip.audioMix && audioMixSchema.parse(clip.audioMix),
-    textOverlays: textOverlaysSchema.parse(clip.textOverlays),
+    ...stored.data,
     version: clip.version,
   }
 }
