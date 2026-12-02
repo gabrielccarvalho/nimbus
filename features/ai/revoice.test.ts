@@ -304,6 +304,36 @@ describe("shiftClipEdit's music", () => {
     expect(shift(bed, -5_000)).toEqual(narrationMusic(track, 40_000).music)
   })
 
+  it("knows the bed whatever order its fields come back in", () => {
+    const reordered = narrationMusic(track, 45_000).music.map(
+      ({ db, inMs, lane, endMs, startMs, trackId, fadeInMs, fadeOutMs }) => ({
+        db,
+        inMs,
+        lane,
+        endMs,
+        startMs,
+        trackId,
+        fadeInMs,
+        fadeOutMs,
+      })
+    )
+    expect(shift(reordered, -5_000)).toEqual(
+      narrationMusic(track, 40_000).music
+    )
+  })
+
+  it("adds no empty copies of a track with no length", () => {
+    const [first] = narrationMusic(track, 45_000).music
+    const out = shiftClipEdit(
+      edit(three, { audioMix: mixOf([{ ...first!, db: -10 }]) }),
+      middle,
+      5_000,
+      long,
+      () => 0
+    )!
+    expect(out.audioMix!.music).toEqual([])
+  })
+
   it("keeps edited copies back to back and within their track", () => {
     const [first, second] = narrationMusic(track, 45_000).music
     const edited = [{ ...first!, db: -10 }, second!]

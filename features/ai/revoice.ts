@@ -108,8 +108,22 @@ function moveItems<T extends Span>(
   })
 }
 
+const MUSIC_FIELDS = [
+  "trackId",
+  "startMs",
+  "endMs",
+  "inMs",
+  "db",
+  "fadeInMs",
+  "fadeOutMs",
+  "lane",
+] as const satisfies readonly (keyof MusicClip)[]
+
 const sameMusic = (a: readonly MusicClip[], b: readonly MusicClip[]) =>
-  JSON.stringify(a) === JSON.stringify(b)
+  a.length === b.length &&
+  a.every((clip, i) =>
+    MUSIC_FIELDS.every((field) => clip[field] === b[i]![field])
+  )
 
 // Compose's untouched bed is laid again for the new length. Otherwise each
 // lane's back-to-back copies stay back to back, a copy never runs past its
@@ -151,24 +165,35 @@ function moveMusic(
       moved.push(next)
       previous = { from: clip, to: next }
     }
-    const last = previous
-    if (!last || last.from.endMs < lengths.fromMs) continue
-    let tail = last.to
-    tail.endMs = Math.min(lengths.toMs, tail.startMs + room(tail))
-    const fadeOutMs = tail.fadeOutMs
+    if (!previous || previous.from.endMs < lengths.fromMs) continue
+    const tail = moved.pop()!
     const copyMs = trackMs(tail.trackId) ?? Infinity
-    while (tail.endMs < lengths.toMs && moved.length < MAX_MUSIC_CLIPS) {
-      tail.fadeOutMs = 0
-      tail = {
+    const copies = [
+      {
         ...tail,
-        startMs: tail.endMs,
-        endMs: Math.min(lengths.toMs, tail.endMs + copyMs),
+        endMs: Math.min(lengths.toMs, tail.startMs + room(tail)),
+      },
+    ]
+    for (
+      let end = copies[0]!.endMs;
+      lengths.toMs - end >= MIN_MUSIC_MS &&
+      copyMs >= MIN_MUSIC_MS &&
+      moved.length + copies.length < MAX_MUSIC_CLIPS;
+      end = copies.at(-1)!.endMs
+    ) {
+      copies.push({
+        ...tail,
+        startMs: end,
+        endMs: Math.min(lengths.toMs, end + copyMs),
         inMs: 0,
         fadeInMs: 0,
-        fadeOutMs,
-      }
-      moved.push(tail)
+      })
     }
+    moved.push(
+      ...copies.map((clip, i) =>
+        i < copies.length - 1 ? { ...clip, fadeOutMs: 0 } : clip
+      )
+    )
   }
   return moved.toSorted((a, b) => a.startMs - b.startMs)
 }

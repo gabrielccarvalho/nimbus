@@ -5,13 +5,16 @@ import { AppError } from "@/lib/errors"
 import { logger } from "@/lib/logger"
 import { getStorage } from "@/lib/storage"
 
+import { textOverlaysSchema } from "../captions/overlay"
 import { captionOverridesSchema, type ClipEdit } from "../clips/schema"
 import { clipRepository, type Clip } from "../clips/repository"
+import { clipEffectsSchema } from "../effects/schema"
 import { footageRepository } from "../footage/repository"
 import { jobQueue } from "../jobs/queue"
 import { jobPayloadSchemas } from "../jobs/schema"
 import { layoutInputSchema } from "../layout/schema"
 import { musicRepository } from "../music/repository"
+import { audioMixSchema } from "../music/schema"
 import { assetRepository, projectRepository } from "../projects/repository"
 import { buildSegments } from "../transcription/normalize"
 import { transcriptRepository } from "../transcription/repository"
@@ -110,9 +113,9 @@ function clipEdit(clip: Clip): ClipEdit {
     parts: clip.parts,
     captionOverrides: captionOverridesSchema.parse(clip.captionOverrides ?? {}),
     layout: layoutInputSchema.parse(clip.layout),
-    effects: clip.effects,
-    audioMix: clip.audioMix,
-    textOverlays: clip.textOverlays,
+    effects: clip.effects && clipEffectsSchema.parse(clip.effects),
+    audioMix: clip.audioMix && audioMixSchema.parse(clip.audioMix),
+    textOverlays: textOverlaysSchema.parse(clip.textOverlays),
     version: clip.version,
   }
 }

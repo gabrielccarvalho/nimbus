@@ -22,6 +22,8 @@ import { stageFootage } from "@/features/footage/media"
 import { footageRepository } from "@/features/footage/repository"
 import type { FootageOrigin } from "@/features/footage/schema"
 import { jobQueue } from "@/features/jobs/queue"
+import { narrationMusic } from "@/features/music/narration"
+import { musicRepository } from "@/features/music/repository"
 import {
   assetRepository,
   projectRepository,
@@ -100,7 +102,10 @@ async function seedWorkspace() {
   return workspace.id
 }
 
-async function seedDraft() {
+async function seedDraft({
+  script: sceneList = scenes,
+  trackMs,
+}: { script?: Scene[]; trackMs?: number } = {}) {
   const projectRows = projectRepository(db)
   const project = await projectRows.create({
     workspaceId,
@@ -113,7 +118,7 @@ async function seedDraft() {
   const script = await aiRepository(db).addScript(projectId, {
     angleIndex: 0,
     origin: "claude",
-    scenes,
+    scenes: sceneList,
   })
   for (const status of [
     "awaiting_angle",
@@ -129,7 +134,7 @@ async function seedDraft() {
 
   const pcmFile = path.join(env.scratchDir, `${projectId}.pcm`)
   const narration = await voiceScript({
-    scenes,
+    scenes: sceneList,
     language: "en",
     voiceId: "george",
     synth: new FakeVoiceSynth(),
@@ -192,6 +197,16 @@ async function seedDraft() {
       youtubePending: false,
     }))
   )
+  if (trackMs) {
+    await musicRepository(db).create({
+      id: `track-${projectId}`,
+      workspaceId,
+      title: "Bed",
+      storageKey: `workspaces/${workspaceId}/music/bed.m4a`,
+      mime: "audio/mp4",
+      durationMs: trackMs,
+    })
+  }
   await jobQueue(db).enqueue({ type: "compose", projectId })
   await runJobs(db, ["compose"])
   expect((await projectRepository(db).getOrThrow(projectId)).status).toBe(
@@ -530,5 +545,36 @@ describe("re-voicing one scene", () => {
       assetId: done.voiceover.assetId,
       durationMs: done.voiceover.durationMs,
     })
+  })
+
+  it.each([
+    ["a longer", longer],
+    ["a shorter", "Then it changed."],
+  ])("lays compose's music bed again for %s scene", async (_, narration) => {
+    const trackMs = 30_000
+    const { projectId } = await seedDraft({
+      script: [
+        ...scenes.slice(0, 2),
+        {
+          ...scenes[2]!,
+          narration: Array(7).fill(scenes[2]!.narration).join(" "),
+        },
+      ],
+      trackMs,
+    })
+    const track = { id: `track-${projectId}`, durationMs: trackMs }
+    const before = await draftClip(projectId)
+    expect(before.audioMix!.music).toEqual(
+      narrationMusic(track, partsDuration(before.parts!)).music
+    )
+    expect(before.audioMix!.music).toHaveLength(2)
+
+    await requestRevoice(db, projectId, "s2", narration)
+    await runJobs(db, ["revoice"])
+    const after = await draftClip(projectId)
+    expect(partsDuration(after.parts!)).not.toBe(partsDuration(before.parts!))
+    expect(after.audioMix!.music).toEqual(
+      narrationMusic(track, partsDuration(after.parts!)).music
+    )
   })
 })
