@@ -163,6 +163,8 @@ function editorProps(
   }
 }
 
+type Saved = Awaited<ReturnType<typeof updateClipAction>>
+
 function renderEditor(
   edit: Partial<Clip> = {},
   props: Partial<React.ComponentProps<typeof ClipEditor>> = {}
@@ -300,7 +302,7 @@ describe("ClipEditor", () => {
       "This clip changed since you opened it. Reload to keep editing."
     vi.mocked(updateClipAction).mockResolvedValue({
       ok: false,
-      error: { code: "CONFLICT", message },
+      error: { code: "STALE", message },
     })
     refresh.mockClear()
     renderEditor()
@@ -309,6 +311,73 @@ describe("ClipEditor", () => {
     expect(refresh).toHaveBeenCalled()
     expect(screen.getByLabelText("Title")).toHaveAttribute("readonly")
     expect(updateClipAction).toHaveBeenCalledTimes(1)
+  })
+
+  it("keeps editing after a conflict that isn't about the version", async () => {
+    vi.mocked(updateClipAction).mockResolvedValue({
+      ok: false,
+      error: {
+        code: "CONFLICT",
+        message: "Wait for this clip to finish rendering",
+      },
+    })
+    refresh.mockClear()
+    renderEditor()
+    await userEvent.type(screen.getByLabelText("Title"), "!")
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveTextContent(
+        "Failed: Wait for this clip to finish rendering"
+      )
+    )
+    expect(screen.getByLabelText("Title")).not.toHaveAttribute("readonly")
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it("sends one save at a time, each from the version the last returned", async () => {
+    let finish: (value: Saved) => void = () => {}
+    vi.mocked(updateClipAction)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finish = resolve))
+      )
+      .mockResolvedValueOnce({ ok: true, value: { effects: null, version: 5 } })
+    renderEditor()
+    await userEvent.type(screen.getByLabelText("Title"), "!")
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(1))
+    await userEvent.type(screen.getByLabelText("Title"), "?")
+    await new Promise((resolve) => setTimeout(resolve, 900))
+    expect(updateClipAction).toHaveBeenCalledTimes(1)
+    finish({ ok: true, value: { effects: null, version: 4 } })
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(2))
+    expect(
+      vi.mocked(updateClipAction).mock.calls.map(([, , edit]) => edit)
+    ).toMatchObject([
+      { title: "Clip!", version: 3 },
+      { title: "Clip!?", version: 4 },
+    ])
+    await waitFor(() =>
+      expect(screen.getByTestId("save-state")).toHaveTextContent("Saved")
+    )
+  })
+
+  it("flushes after the save in flight when the editor closes", async () => {
+    let finish: (value: Saved) => void = () => {}
+    vi.mocked(updateClipAction)
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (finish = resolve))
+      )
+      .mockResolvedValueOnce({ ok: true, value: { effects: null, version: 5 } })
+    const { unmount } = renderEditor()
+    await userEvent.type(screen.getByLabelText("Title"), "!")
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(1))
+    await userEvent.type(screen.getByLabelText("Title"), "?")
+    unmount()
+    expect(updateClipAction).toHaveBeenCalledTimes(1)
+    finish({ ok: true, value: { effects: null, version: 4 } })
+    await waitFor(() => expect(updateClipAction).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(updateClipAction).mock.calls[1]![2]).toMatchObject({
+      title: "Clip!?",
+      version: 4,
+    })
   })
 
   it("flushes an unsaved edit with its version when the editor closes", async () => {

@@ -630,15 +630,20 @@ function Editor({
   const dirty = serialized !== saved
   const latest = React.useRef(payload)
   const version = React.useRef(clip.version)
+  const inFlight = React.useRef<Promise<unknown> | null>(null)
+  const lastSaved = React.useRef(serialized)
+  const refused = React.useRef(false)
   const unsaved = React.useRef(false)
   React.useEffect(() => {
     latest.current = payload
     unsaved.current = dirty && !rendering && !updating
   })
 
-  const persist = React.useCallback(async () => {
+  const save = React.useCallback(async () => {
+    if (refused.current) return false
     const snapshot = latest.current
     const text = JSON.stringify(snapshot)
+    if (text === lastSaved.current) return true
     setSaving(true)
     const result = await updateClipAction(projectId, clip.id, {
       ...snapshot,
@@ -647,8 +652,8 @@ function Editor({
     setSaving(false)
     if (!result.ok) {
       setSaveError(result.error.message)
-      // The clip moved on in another tab or a job; only a fresh copy can save.
-      if (result.error.code === "CONFLICT") {
+      if (result.error.code === "STALE") {
+        refused.current = true
         onStale(version.current)
         toast.error(result.error.message)
         router.refresh()
@@ -656,6 +661,7 @@ function Editor({
       return false
     }
     version.current = result.value.version
+    lastSaved.current = text
     setSaveError(null)
     const stored = result.value.effects
     const untouched =
@@ -685,21 +691,33 @@ function Editor({
     return true
   }, [projectId, clip.id, patch, onStale, router])
 
+  const persist = React.useCallback(async () => {
+    // One save at a time: the next one needs the version this one returns.
+    while (inFlight.current) await Promise.allSettled([inFlight.current])
+    const run = save()
+    inFlight.current = run
+    try {
+      return await run
+    } finally {
+      if (inFlight.current === run) inFlight.current = null
+    }
+  }, [save])
+
   React.useEffect(() => {
     if (!dirty || rendering || updating) return
     const timer = setTimeout(() => void persist(), AUTOSAVE_MS)
     return () => clearTimeout(timer)
   }, [serialized, dirty, rendering, updating, persist])
 
+  const flush = React.useRef(persist)
+  React.useEffect(() => {
+    flush.current = persist
+  })
   React.useEffect(
     () => () => {
-      if (unsaved.current)
-        void updateClipAction(projectId, clip.id, {
-          ...latest.current,
-          version: version.current,
-        })
+      if (unsaved.current) void flush.current()
     },
-    [projectId, clip.id]
+    []
   )
 
   const renderNow = () =>

@@ -33,6 +33,8 @@ describe("errors", () => {
     ).toBe(false)
     expect(isUserError(new AppError("VALIDATION", "x"))).toBe(true)
     expect(isUserError(new AppError("STORAGE", "x"))).toBe(false)
+    expect(isUserError(new AppError("STALE", "x"))).toBe(true)
+    expect(isRetryable(new AppError("STALE", "x"))).toBe(false)
   })
 
   it("builds results", () => {

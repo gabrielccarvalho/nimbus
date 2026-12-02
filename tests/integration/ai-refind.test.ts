@@ -8,7 +8,6 @@ import { aiRepository } from "@/features/ai/repository"
 import type { Scene } from "@/features/ai/schema"
 import { partsDuration } from "@/features/clips/parts"
 import { clipRepository } from "@/features/clips/repository"
-import { updateClip } from "@/features/clips/service"
 import { FakeDownloader } from "@/features/downloads/fake"
 import {
   fetchYouTubeMatchesAction,
@@ -38,6 +37,7 @@ import { getStorage } from "@/lib/storage"
 
 import { fixtures } from "../../scripts/make-fixtures"
 import { runJobs } from "../utils/pipeline"
+import { saveClip } from "../utils/clips"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 import { testViewer } from "../utils/viewer"
 
@@ -467,7 +467,7 @@ describe("finding a draft's footage again", () => {
       message: "Wait for the footage or narration update to finish",
     }
     await expect(
-      updateClip(db, projectId, clip.id, {
+      saveClip(db, projectId, clip.id, {
         startMs: clip.startMs,
         endMs: clip.endMs,
         parts: clip.parts,
@@ -502,7 +502,7 @@ describe("finding a draft's footage again", () => {
     })
     expect(await refindJobs(projectId)).toMatchObject([{ status: "cancelled" }])
     expect(await searches(projectId)).toBe(1)
-    await updateClip(db, projectId, clip.id, {
+    await saveClip(db, projectId, clip.id, {
       startMs: clip.startMs,
       endMs: clip.endMs,
       parts: clip.parts,

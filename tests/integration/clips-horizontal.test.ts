@@ -9,7 +9,6 @@ import {
   applyManualSelection,
   createClipFromRange,
   planClipEffects,
-  updateClip,
 } from "@/features/clips/service"
 import { syncAutoEffects } from "@/features/effects/service"
 import { FOOTAGE } from "@/features/footage/config"
@@ -25,6 +24,7 @@ import { assets, jobs, projects, workspaces } from "@/lib/db/schema"
 import { mediaUrl } from "@/lib/format"
 
 import { seedHorizontalClip, seedNarration } from "../utils/multi-source"
+import { saveClip } from "../utils/clips"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 
 const viewer: { workspaceId: string } = { workspaceId: "" }
@@ -53,7 +53,7 @@ const camTop: ClipEdit["layout"] = {
 const editFrom = (
   clip: Awaited<ReturnType<ReturnType<typeof clipRepository>["getOrThrow"]>>,
   overrides: Partial<ClipEdit> = {}
-): ClipEdit => ({
+): Omit<ClipEdit, "version"> => ({
   startMs: clip.startMs,
   endMs: clip.endMs,
   parts: clip.parts,
@@ -181,7 +181,7 @@ describe("updateClip on a horizontal clip", () => {
     const parts = clip.parts!.map((p, i) =>
       i === 0 ? { ...p, endMs: p.endMs - 500 } : p
     )
-    await updateClip(env.db, projectId, clipId, editFrom(clip, { parts }))
+    await saveClip(env.db, projectId, clipId, editFrom(clip, { parts }))
     const saved = await clipRepository(env.db).getOrThrow(clipId)
     expect(saved.parts![0]).toMatchObject({ assetId: assetIds[0] })
     expect(saved.startMs).toBe(0)
@@ -192,7 +192,7 @@ describe("updateClip on a horizontal clip", () => {
     const { projectId, clipId } = await seedHorizontalClip(env.db)
     const clip = await clipRepository(env.db).getOrThrow(clipId)
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         projectId,
         clipId,
@@ -211,7 +211,7 @@ describe("updateClip on a horizontal clip", () => {
       startMs: 0,
       endMs: 3_000,
     }))
-    await updateClip(env.db, projectId, clipId, editFrom(clip, { parts }))
+    await saveClip(env.db, projectId, clipId, editFrom(clip, { parts }))
     const saved = await clipRepository(env.db).getOrThrow(clipId)
     expect(saved.endMs).toBe(240_000)
   })
@@ -227,7 +227,7 @@ describe("updateClip on an AI draft", () => {
     const parts = draft.parts.map((part, i) =>
       i === 1 ? { ...part, assetId: draft.noAudio, endMs: 3_000 } : part
     )
-    await updateClip(
+    await saveClip(
       env.db,
       draft.projectId,
       draft.clipId,
@@ -269,7 +269,7 @@ describe("updateClip on an AI draft", () => {
       i === 0 ? { ...part, assetId: draft.noAudio, endMs: 3_000 } : part
     )
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         draft.projectId,
         draft.clipId,
@@ -298,7 +298,7 @@ describe("updateClip on an AI draft", () => {
     const parts = draft.parts.map((part, i) =>
       i === 2 ? { ...part, endMs: part.endMs + 500 } : part
     )
-    await updateClip(
+    await saveClip(
       env.db,
       draft.projectId,
       draft.clipId,
@@ -326,7 +326,7 @@ describe("updateClip on an AI draft", () => {
       i === 2 ? { ...part, assetId: draft.noAudio } : part
     )
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         draft.projectId,
         draft.clipId,
@@ -344,7 +344,7 @@ describe("updateClip on an AI draft", () => {
     const parts = draft.parts.map((part, i) =>
       i === 1 ? { ...part, assetId: draft.noAudio, endMs: 3_000 } : part
     )
-    await updateClip(
+    await saveClip(
       env.db,
       draft.projectId,
       draft.clipId,
@@ -363,7 +363,7 @@ describe("updateClip on an AI draft", () => {
       i === 1 ? { ...part, assetId: draft.extra, endMs: 3_000 } : part
     )
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         draft.projectId,
         draft.clipId,
@@ -388,7 +388,7 @@ describe("updateClip on an AI draft", () => {
           ? { ...part, startMs: 5_000 }
           : part
     )
-    await updateClip(
+    await saveClip(
       env.db,
       draft.projectId,
       draft.clipId,
@@ -412,7 +412,7 @@ describe("updateClip on an AI draft", () => {
       i === 0 ? { ...part, assetId: other.assetIds[0]! } : part
     )
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         draft.projectId,
         draft.clipId,
@@ -433,7 +433,7 @@ describe("updateClip on an AI draft", () => {
       i === 1 ? { ...part, shotId: other.shots[0]!.id } : part
     )
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         draft.projectId,
         draft.clipId,
@@ -451,7 +451,7 @@ describe("updateClip on an AI draft", () => {
       i === 1 ? part : { ...part, shotId }
     )
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         draft.projectId,
         draft.clipId,
@@ -469,7 +469,7 @@ describe("updateClip on an AI draft", () => {
     const parts = draft.parts.map((part, i) =>
       i === 1 ? { ...part, endMs: 5_000 } : part
     )
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       draft.projectId,
       draft.clipId,

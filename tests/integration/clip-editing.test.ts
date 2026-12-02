@@ -9,7 +9,6 @@ import {
   createClipFromRange,
   planClipEffects,
   setClipReviewStatus,
-  updateClip,
 } from "@/features/clips/service"
 import { musicRepository } from "@/features/music/repository"
 import {
@@ -25,6 +24,7 @@ import { assets, projects, workspaces } from "@/lib/db/schema"
 
 import { fixtures } from "../../scripts/make-fixtures"
 import { runJobs, setClipLayouts, uploadFixture } from "../utils/pipeline"
+import { saveClip } from "../utils/clips"
 import { createTestEnv, type TestEnv } from "../utils/test-env"
 
 vi.mock(
@@ -60,7 +60,7 @@ const camTop: ClipEdit["layout"] = {
   camPosition: "top",
 }
 
-const edit = (overrides: Partial<Parameters<typeof updateClip>[3]> = {}) => ({
+const edit = (overrides: Partial<Parameters<typeof saveClip>[3]> = {}) => ({
   startMs: 2000,
   endMs: 12_000,
   title: "Edited",
@@ -129,7 +129,7 @@ describe("updateClip", () => {
       mode: "split-50" as const,
       camPosition: "bottom" as const,
     }
-    const saved = await updateClip(env.db, projectId, clip.id, edit({ layout }))
+    const saved = await saveClip(env.db, projectId, clip.id, edit({ layout }))
     expect(saved.layout).toEqual(layout)
     expect(
       (await clipRepository(env.db).listForProject(projectId))
@@ -140,7 +140,7 @@ describe("updateClip", () => {
 
   it("saves trim, text and caption edits", async () => {
     const { projectId, clip } = await reviewedProject()
-    const saved = await updateClip(env.db, projectId, clip.id, {
+    const saved = await saveClip(env.db, projectId, clip.id, {
       ...edit(),
       startMs: clip.startMs,
       endMs: clip.endMs,
@@ -150,7 +150,7 @@ describe("updateClip", () => {
       { index: 0, text: "fixed text" },
     ])
 
-    const trimmed = await updateClip(env.db, projectId, clip.id, edit())
+    const trimmed = await saveClip(env.db, projectId, clip.id, edit())
     expect(trimmed).toMatchObject({ startMs: 2000, endMs: 12_000 })
     expect(trimmed.captionOverrides?.pages).toEqual([])
   })
@@ -158,18 +158,18 @@ describe("updateClip", () => {
   it("rejects out-of-range, too short and rendering clips", async () => {
     const { projectId, clip } = await reviewedProject()
     await expect(
-      updateClip(env.db, projectId, clip.id, edit({ endMs: 25_000 }))
+      saveClip(env.db, projectId, clip.id, edit({ endMs: 25_000 }))
     ).rejects.toThrow(/inside the recording/)
     await expect(
-      updateClip(env.db, projectId, clip.id, edit({ endMs: 4000 }))
+      saveClip(env.db, projectId, clip.id, edit({ endMs: 4000 }))
     ).rejects.toThrow(/between 3 and 180/)
-    await expect(updateClip(env.db, "nope", clip.id, edit())).rejects.toThrow(
+    await expect(saveClip(env.db, "nope", clip.id, edit())).rejects.toThrow(
       /not found/
     )
     await clipRepository(env.db).setStatus([clip.id], "rendering")
-    await expect(
-      updateClip(env.db, projectId, clip.id, edit())
-    ).rejects.toThrow(/rendering/)
+    await expect(saveClip(env.db, projectId, clip.id, edit())).rejects.toThrow(
+      /rendering/
+    )
   })
 })
 
@@ -220,7 +220,7 @@ describe("clip music and text", () => {
     const track = await projectTrack(projectId)
     const audioMix = withTrack(track.id)
     const later = { ...overlay, text: "Now", startMs: 5000, endMs: 7000 }
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -233,7 +233,7 @@ describe("clip music and text", () => {
       textOverlays: [overlay, later],
     })
 
-    const cleared = await updateClip(env.db, projectId, clip.id, edit())
+    const cleared = await saveClip(env.db, projectId, clip.id, edit())
     expect(cleared.audioMix).toBeNull()
     expect(cleared.textOverlays).toEqual([])
   })
@@ -241,7 +241,7 @@ describe("clip music and text", () => {
   it("cuts texts, music and hand-written captions at the clip's end", async () => {
     const { projectId, clip } = await reviewedProject()
     const track = await projectTrack(projectId)
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -291,7 +291,7 @@ describe("clip music and text", () => {
     const own = await projectTrack(projectId)
     const other = await addTrack(await addWorkspace())
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         projectId,
         clip.id,
@@ -303,7 +303,7 @@ describe("clip music and text", () => {
     })
     await musicRepository(env.db).delete(own.id)
     await expect(
-      updateClip(
+      saveClip(
         env.db,
         projectId,
         clip.id,
@@ -323,7 +323,7 @@ describe("clip music and text", () => {
     const track = await projectTrack(projectId, 30_000)
     for (const inMs of [30_000, 45_000]) {
       await expect(
-        updateClip(
+        saveClip(
           env.db,
           projectId,
           clip.id,
@@ -336,7 +336,7 @@ describe("clip music and text", () => {
         message: "Start the music before the track ends",
       })
     }
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -351,7 +351,7 @@ describe("clip music and text", () => {
     const { projectId, clip } = await reviewedProject()
     const ready = await projectTrack(projectId)
     const save = (trackId: string) =>
-      updateClip(
+      saveClip(
         env.db,
         projectId,
         clip.id,
@@ -374,7 +374,7 @@ describe("clip music and text", () => {
 
   it("saves a mix without a track", async () => {
     const { projectId, clip } = await reviewedProject()
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -396,7 +396,7 @@ describe("clip effects", () => {
 
   it("clips edited effects to a new trim", async () => {
     const { projectId, clip } = await reviewedProject()
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -417,7 +417,7 @@ describe("clip effects", () => {
 
   it("replans an auto track when the trim changes", async () => {
     const { projectId, clip } = await reviewedProject()
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -433,7 +433,7 @@ describe("clip effects", () => {
   it("doesn't create a track when a trim saves over none", async () => {
     const { projectId, clip } = await reviewedProject()
     await clipRepository(env.db).update(clip.id, { effects: null })
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -457,7 +457,7 @@ describe("clip effects", () => {
       beats: [{ ms: 7000, kind: "reaction" }],
       effects: { edited: false, events: [] },
     })
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -495,7 +495,7 @@ describe("clip effects", () => {
       webcamRect: { x: 0.78, y: 0.77, w: 0.2, h: 0.2 },
       mode: "cam-top" as const,
     }
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -508,7 +508,7 @@ describe("clip effects", () => {
       events: [zoom(clip.startMs, clip.startMs + 2000)],
     }
     await clips.update(clip.id, { effects: edited })
-    const kept = await updateClip(
+    const kept = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -526,11 +526,11 @@ describe("clip effects", () => {
       events: [zoom(clip.startMs, clip.startMs + 2000)],
     }
     await clips.update(clip.id, { effects: edited })
-    await updateClip(env.db, projectId, clip.id, edit({ ...same }))
+    await saveClip(env.db, projectId, clip.id, edit({ ...same }))
     expect((await clips.getOrThrow(clip.id)).effects).toEqual(edited)
     const auto = { edited: false, events: [] }
     await clips.update(clip.id, { effects: auto })
-    await updateClip(env.db, projectId, clip.id, edit({ ...same }))
+    await saveClip(env.db, projectId, clip.id, edit({ ...same }))
     expect((await clips.getOrThrow(clip.id)).effects).toEqual(auto)
   })
 
@@ -540,7 +540,7 @@ describe("clip effects", () => {
     await clips.update(clip.id, {
       effects: { edited: true, events: [zoom(1000, 6000)] },
     })
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -572,7 +572,7 @@ describe("clip effects", () => {
       autoEffects: false,
     })
     await clipRepository(env.db).update(clip.id, { effects: null })
-    const saved = await updateClip(env.db, projectId, clip.id, edit())
+    const saved = await saveClip(env.db, projectId, clip.id, edit())
     expect(saved.effects).toBeNull()
   })
 
@@ -623,7 +623,7 @@ describe("clip effects", () => {
   it("moves a rendered clip back to approved when effects are saved", async () => {
     const { projectId, clip } = await reviewedProject()
     await clipRepository(env.db).update(clip.id, { status: "rendered" })
-    const saved = await updateClip(
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -682,7 +682,7 @@ describe("export", () => {
     expect(text).toContain("clips.json")
     expect(body.length).toBeGreaterThan(100_000)
 
-    const updated = await updateClip(env.db, projectId, clip.id, {
+    const updated = await saveClip(env.db, projectId, clip.id, {
       ...edit(),
       startMs: clip.startMs,
       endMs: clip.endMs,
@@ -700,15 +700,15 @@ describe("clips joined from parts", () => {
 
   it("stores the parts and puts the clip on its own timeline", async () => {
     const { projectId, clip } = await reviewedProject()
-    const saved = await updateClip(env.db, projectId, clip.id, edit({ parts }))
+    const saved = await saveClip(env.db, projectId, clip.id, edit({ parts }))
     expect(saved).toMatchObject({ startMs: 12_000, endMs: 20_000, parts })
     expect(saved.captionOverrides?.pages).toEqual([])
   })
 
   it("is an ordinary clip again when its parts continue each other", async () => {
     const { projectId, clip } = await reviewedProject()
-    await updateClip(env.db, projectId, clip.id, edit({ parts }))
-    const saved = await updateClip(
+    await saveClip(env.db, projectId, clip.id, edit({ parts }))
+    const saved = await saveClip(
       env.db,
       projectId,
       clip.id,
@@ -725,7 +725,7 @@ describe("clips joined from parts", () => {
   it("rejects parts that overlap, leave the recording or add up too short", async () => {
     const { projectId, clip } = await reviewedProject()
     const save = (next: typeof parts) =>
-      updateClip(env.db, projectId, clip.id, edit({ parts: next }))
+      saveClip(env.db, projectId, clip.id, edit({ parts: next }))
     await expect(
       save([
         { startMs: 2000, endMs: 8000 },
@@ -748,7 +748,7 @@ describe("clips joined from parts", () => {
 
   it("renders the parts back to back", async () => {
     const { projectId, clip } = await reviewedProject()
-    await updateClip(
+    await saveClip(
       env.db,
       projectId,
       clip.id,

@@ -85,6 +85,7 @@ describe("workspace isolation", () => {
         title: "Stolen",
         hook: "",
         captionOverrides: { pages: [] },
+        version: 0,
       }),
       createClip: createClipAction(p, range),
       planClipEffects: planClipEffectsAction(p, c, range),

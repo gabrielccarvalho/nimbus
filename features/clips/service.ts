@@ -275,8 +275,8 @@ export async function updateClip(
     if (current.status === "rendering") {
       throw new AppError("CONFLICT", "Wait for this clip to finish rendering")
     }
-    if (edit.version !== undefined && edit.version !== current.version) {
-      throw new AppError("CONFLICT", STALE_CLIP_MESSAGE)
+    if (edit.version !== current.version) {
+      throw new AppError("STALE", STALE_CLIP_MESSAGE)
     }
     if (ai) {
       await assertDraftIdle(tx, projectId)

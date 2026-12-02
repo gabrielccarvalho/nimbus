@@ -31,6 +31,7 @@ type AppErrorCode =
   | "VALIDATION"
   | "NOT_FOUND"
   | "CONFLICT"
+  | "STALE" // a save made from a version that changed since
   | "INVALID_TRANSITION"
   | "DEPENDENCY_MISSING"
   | "EXTERNAL"

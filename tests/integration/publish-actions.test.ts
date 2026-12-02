@@ -193,6 +193,7 @@ describe("publishClipAction", () => {
       const saved = await updateClipAction(project.id, clip.id, {
         ...unchanged,
         ...change,
+        version: (await clipRepository(env.db).getOrThrow(clip.id)).version,
       })
       expect(saved.ok).toBe(true)
       expect((await clipRepository(env.db).getOrThrow(clip.id)).status).toBe(

@@ -71,6 +71,7 @@ describe("updateClipAction", () => {
       hook: "",
       captionOverrides: { pages: [] },
       layout: FILL_LAYOUT,
+      version: 0,
       effects: {
         edited: true,
         events: [
@@ -111,6 +112,7 @@ describe("updateClipAction", () => {
       hook: "",
       captionOverrides: { pages: [] },
       layout: FILL_LAYOUT,
+      version: 0,
     }
     const textOverlay = {
       text: "a".repeat(81),
@@ -193,12 +195,20 @@ describe("updateClipAction versions", () => {
     expect(stale).toEqual({
       ok: false,
       error: {
-        code: "CONFLICT",
+        code: "STALE",
         message:
           "This clip changed since you opened it. Reload to keep editing.",
       },
     })
     expect((await clipRepository(env.db).get(clip.id))?.title).toBe("Clip")
+  })
+
+  it("refuses a save that doesn't name its version", async () => {
+    const { project, clip } = await seed()
+    expect(await updateClipAction(project.id, clip.id, edit)).toMatchObject({
+      ok: false,
+      error: { code: "VALIDATION" },
+    })
   })
 
   it("keeps the version when only the status changes", async () => {

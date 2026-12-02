@@ -5,7 +5,6 @@ import path from "node:path"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 
 import { clipRepository } from "@/features/clips/repository"
-import { updateClip } from "@/features/clips/service"
 import { FILL_LAYOUT } from "@/features/layout/schema"
 import { trackInUseMessage } from "@/features/music/media"
 import { musicRepository } from "@/features/music/repository"
@@ -20,6 +19,7 @@ import { withTransaction, type Db } from "@/lib/db"
 import { workspaces } from "@/lib/db/schema"
 import { LocalStorage } from "@/lib/storage/local"
 
+import { saveClip } from "../utils/clips"
 import {
   connect,
   dropDatabase,
@@ -101,7 +101,7 @@ describe.runIf(reachable)(
         let saving: Promise<unknown> | undefined
         await withTransaction(db, async (tx) => {
           await deleteTrack(tx, storage, workspaceId, track.id)
-          saving = updateClip(db, projectId, clip.id, edit).catch(
+          saving = saveClip(db, projectId, clip.id, edit).catch(
             (error: unknown) => error
           )
           await pause()
@@ -127,7 +127,7 @@ describe.runIf(reachable)(
 
         let deleting: Promise<unknown> | undefined
         await withTransaction(db, async (tx) => {
-          await updateClip(tx, projectId, clip.id, edit)
+          await saveClip(tx, projectId, clip.id, edit)
           deleting = deleteTrack(db, storage, workspaceId, track.id).catch(
             (error: unknown) => error
           )
