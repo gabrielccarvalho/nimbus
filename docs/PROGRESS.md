@@ -735,6 +735,17 @@ Spec: `docs/UX_PATTERNS.md` and the "Nimbus pages redesign" canvas. The clip edi
 - [ ] The effects writers don't bump `clips.version`, so an open editor can save over an effects change
 - [ ] A trim and a swap in one autosave leave the trimmed shot unmarked as edited
 - [ ] A re-voice decodes the whole voiceover into memory (about 58 MB for 20 minutes); splice it as a stream before long videos
+- [ ] Sweep voiceover files left behind when the worker dies during a re-voice
+- [ ] Hide Retry when the failed step's error isn't retryable (store the flag on the project); today a compose with no footage charges, fails and refunds again
+- [ ] `outputFileTracingExcludes` for `NotoSans*` outside `/api/fonts` (check the function sizes on the next deploy first)
+- [ ] Serve the CJK fonts `public` with a long max-age, and `immutable` once the URL carries the pin's hash
+- [ ] `pnpm fonts:cjk` and the doctor check each font by size and hash, not only that the file exists
+- [ ] Map `yue` and zh-Hant to a Traditional Chinese font instead of falling back to SC
+- [ ] `MAX_COPIES` duplicates `audioMixSchema`'s max of 8
+- [ ] `narrationBeats` assumes the scenes are sorted
+- [ ] `zoomAround`'s 1.4 default in the stream planner (older than this phase)
+- [ ] `getAiProject` loads full clip rows
+- [ ] `markFailed` and `resumeFailed` bypass `assertTransition` (older than this phase)
 
 Not verified: libass picking Noto Sans CJK by family on the Linux worker (checked with ffmpeg-full on macOS only); how ElevenLabs counts characters (we count code points; it only changes how fair the re-voice cap feels); real YouTube, Commons and card designer runs behind compose, Search again and Fetch YouTube matches, including storyboards, CC search and `--download-sections` through the relay.
 
