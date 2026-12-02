@@ -20,6 +20,7 @@ import { stageFootage } from "@/features/footage/media"
 import { requestRefind } from "@/features/footage/refind"
 import { footageRepository } from "@/features/footage/repository"
 import type { FootageOrigin } from "@/features/footage/schema"
+import { swapShot } from "@/features/footage/timeline"
 import { jobQueue } from "@/features/jobs/queue"
 import {
   assetRepository,
@@ -420,6 +421,65 @@ describe("finding a draft's footage again", () => {
         .map((asset) => asset.storageKey)
         .sort()
     )
+  })
+
+  it("holds the photos a search keeps so the editor can swap them in", async () => {
+    const { projectId, scriptId, shotOf } = await seedDraft()
+    const shot = shotOf("s2")
+    vi.spyOn(FakeDownloader.prototype, "listing").mockResolvedValue([])
+    vi.spyOn(FakeStockLibrary.prototype, "videos").mockResolvedValue([])
+
+    await requestRefind(db, projectId, { mode: "search", shotId: shot.id })
+    await runJobs(db, ["refind_footage"])
+
+    expect((await refindJobs(projectId))[0]!.status).toBe("succeeded")
+    const after = (
+      await footageRepository(db).shotsFor(projectId, scriptId)
+    ).find((each) => each.id === shot.id)!
+    expect(after.alternatives.length).toBeGreaterThan(0)
+    const assets = await assetRepository(db).listForProject(projectId)
+    const byId = new Map(assets.map((asset) => [asset.id, asset]))
+    for (const pick of after.alternatives) {
+      const asset = byId.get(pick.assetId)!
+      expect(asset.kind).toBe("footage")
+      expect(asset.origin!.tier).toBe(5)
+      expect(asset.durationMs!).toBeGreaterThanOrEqual(pick.endMs)
+    }
+    expect(assets.some((asset) => asset.kind === "still")).toBe(false)
+    expect(
+      (await getStorage().list(`projects/${projectId}/media`)).sort()
+    ).toEqual(
+      assets
+        .filter((asset) => asset.kind !== "voiceover")
+        .map((asset) => asset.storageKey)
+        .sort()
+    )
+
+    const clip = await draftClip(projectId)
+    const parts = swapShot(
+      clip.parts!,
+      shot.id,
+      after.alternatives[0]!,
+      (assetId) => byId.get(assetId)?.durationMs ?? 0
+    )
+    expect(parts).not.toBeNull()
+    await saveClip(db, projectId, clip.id, {
+      startMs: clip.startMs,
+      endMs: clip.endMs,
+      parts: parts!,
+      title: clip.title,
+      hook: clip.hook,
+      captionOverrides: { pages: [], added: [], lanes: [] },
+      layout: { ...clip.layout, camPosition: "top" },
+      effects: clip.effects,
+      audioMix: clip.audioMix,
+      textOverlays: clip.textOverlays,
+    })
+    expect(
+      (await draftClip(projectId)).parts!.filter(
+        (part) => part.shotId === shot.id
+      )
+    ).toMatchObject([{ assetId: after.alternatives[0]!.assetId }])
   })
 
   it("refuses a 31st search", async () => {
